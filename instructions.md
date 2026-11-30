@@ -431,7 +431,7 @@ else if (window.top === window) iniciarPainel();
 | → Negativação PEFIN (`pf`) | Lista de clientes para o gerador do arquivo PEFIN (Serasa): cadastro da Mesa de Crédito + dívida do CAC, cópia em texto/CSV (somente leitura; lista só em memória; ver docs/script/07-cac.md) |
 | → Analisar proposta (`an`) | Conferência de uma proposta: política de faixa, Receita, documentos, contato, MobFacil, itens da análise e KYC da BMP (somente leitura; ver docs/script/14) |
 | → Impeditivos BMP (`ib`) | Fila de Propostas (ícone 🚫 do KYC da BMP) + Histórico da Mesa (somente leitura) |
-| → RD Atendimento (`rd`) | Análise com Gemini e encerramento do dia |
+| → RD Atendimento (`rd`) | Análise com IA (Gemini ou Claude) e encerramento do dia |
 | Boleto+ (`bp`, `iniciarBoletoPlus`, em `paymobi.com.br`) | Responde ao ER o primeiro acesso no app do Boleto+ por CPF (Acesso ao APP das Efetivadas; somente leitura) |
 
 ### Variáveis globais compartilhadas
@@ -497,6 +497,7 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 | `navAuto` | Navegação automática | Navegação |
 | `tmExpediente/tmVolume` | Config de timers | Timers |
 | `geminiChave/geminiModelo` | Chave e modelo Gemini | RD |
+| `claudeChave` / `rdIA` | Chave do Claude e IA escolhida na análise (`gemini`/`claude`) | RD |
 | `rdAnalises/rdLinhas/erBase` | Dados do RD | RD |
 | `gruposCfg/buscaAberta/buscaComCac` | Config e busca | Config/Busca |
 | `pdRecolhido` | Seção Pendências recolhida (padrão: sim) | Relatório de Pendências |
