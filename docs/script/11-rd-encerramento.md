@@ -2,17 +2,17 @@
 
 **Função:** `iniciarRD()` (bloco `RD ATENDIMENTO: ENCERRAMENTO COM IA`)
 **Página:** `https://app.tallos.com.br/*` (RD Atendimento / RD Conversas)
-**Prefixo das chaves:** `rd`, `gemini`, `claude`
+**Prefixo das chaves:** `rd`, `gemini`
 
 ---
 
 ## Responsabilidade
 
-Encerra os atendimentos com cadeado da lista "Meus atendimentos" (ícone com título **"Janela de 24 horas fechada"**). A IA (Gemini ou Claude, escolhida em "Configuração da IA") só lê a conversa para escolher a tabulação e resumir a solicitação: **nenhuma mensagem é enviada ao cliente**.
+Encerra os atendimentos com cadeado da lista "Meus atendimentos" (ícone com título **"Janela de 24 horas fechada"**). A IA (Gemini) só lê a conversa para escolher a tabulação e resumir a solicitação: **nenhuma mensagem é enviada ao cliente**.
 
 ## Fluxo
 
-1. **Analisar conversas com cadeado** — para cada item com cadeado: abre a conversa, lê as mensagens (`#chat-show-messages .card`, cliente = `.bg-message-from-customer`, atendente = `.bg-message-from-employee`), lê o Perfil do contato (`[data-cy=cy-simple-form-name|cpf|email]`) e pede à IA escolhida a tabulação e os campos da planilha. **Nada é encerrado nesta etapa.**
+1. **Analisar conversas com cadeado** — para cada item com cadeado: abre a conversa, lê as mensagens (`#chat-show-messages .card`, cliente = `.bg-message-from-customer`, atendente = `.bg-message-from-employee`), lê o Perfil do contato (`[data-cy=cy-simple-form-name|cpf|email]`) e pede ao Gemini a tabulação e os campos da planilha. **Nada é encerrado nesta etapa.**
 2. **Revisão** — cada conversa aparece com a categoria sugerida (pode ser trocada), solicitação, tipo, CPF/proposta e avisos (ex.: CPF da conversa diferente do Perfil). Dá para desmarcar.
 3. **Encerrar marcados** — confirma com um resumo por categoria e encerra uma a uma pelo fluxo da tela: botão `Encerrar` → janela "Encerrar atendimento" → opção da lista (`[role=option]`, texto exato) → botão `Encerrar` da janela. Antes de encerrar, confere que o telefone da conversa aberta é o da análise (últimos 8 dígitos, só números ou formatado; topo sem telefone vale o nome).
 
@@ -32,7 +32,7 @@ Encerra os atendimentos com cadeado da lista "Meus atendimentos" (ícone com tí
 
 ## Categorias permitidas
 
-Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `responseSchema`; o Claude, como `enum` no `input_schema` da ferramenta `registrar`; resposta fora da lista é recusada). **"PaymobiFin - Teste" fica de fora.**
+Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `responseSchema`; resposta fora da lista é recusada). **"PaymobiFin - Teste" fica de fora.**
 
 ## Planilha de encerramento (A–M)
 
@@ -41,29 +41,26 @@ Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `re
 | A Número do Cliente | telefone do cabeçalho, sem o 55 |
 | B Data Contato | data da última mensagem |
 | C Etiqueta | etiqueta de loja do item (`xpanse ...` / `mundo amarelo ...`) ou N/A |
-| D Solicitação | IA (Gemini ou Claude) |
+| D Solicitação | Gemini |
 | E Proposta | ER: a proposta efetivada do CPF (Mesa de Crédito); senão a citada na conversa ("proposta 1234") |
 | F Nome do Cliente | ER (nome do cadastro, quando o cruzamento acha o cliente); senão **sempre o nome do contato no RD** (o do Perfil; sem Perfil, o da lista), mesmo que o cliente não tenha dito o nome na conversa. O nome que a IA lê na conversa só serve para procurar no ER |
 | G CPF | ER: CPF do cadastro (aba Cliente da proposta); senão Perfil ou o CPF que o cliente escreveu (mesmo com o dígito verificador errado, quando não há outro) |
 | H Vendedor | ER: Digitador do detalhe da proposta |
 | I Filial | ER: Ponto de Atendimento da Mesa de Crédito |
 | J Canal | RD |
-| K Observações | IA (Gemini ou Claude) |
+| K Observações | Gemini |
 | L Tabulação | categoria usada no encerramento |
-| M Tipo de atendimento | Lojista pelo setor do RD ou pelo nome do contato; senão a IA (Cliente / Lojista); editável na revisão |
+| M Tipo de atendimento | Lojista pelo setor do RD ou pelo nome do contato; senão Gemini (Cliente / Lojista); editável na revisão |
 
 ## Privacidade
 
-CPF (nos mesmos formatos aceitos na busca do CPF), telefone e e-mail saem do texto antes de ir para a IA (`mascarar`); esses dados são lidos localmente para a planilha. No plano grátis o Google pode usar o texto enviado para melhorar os produtos dele.
+CPF (nos mesmos formatos aceitos na busca do CPF), telefone e e-mail saem do texto antes de ir para o Gemini (`mascarar`); esses dados são lidos localmente para a planilha. No plano grátis o Google pode usar o texto enviado para melhorar os produtos dele.
 
 ## Armazenamento
 
 | Chave | Conteúdo |
 |---|---|
-| `rdIA` | IA usada na análise: `gemini` ou `claude`. Sem valor salvo: Claude só se apenas a chave do Claude existir; senão Gemini |
 | `geminiChave` | Chave da API do Gemini (só neste navegador, sem criptografia) |
-| `claudeChave` | Chave da API do Claude/Anthropic (só neste navegador, sem criptografia) |
-| (modelo do Claude) | Sempre automático: lista da Models API (`GET /v1/models`), **haiku** primeiro, depois **sonnet**, o mais novo de cada grupo (Opus/Fable ficam de fora). Sem a lista, tenta `claude-haiku-5-5`, `claude-haiku-4-5`, `claude-sonnet-5-5`. Troca sozinho quando um não responde ou fica sem cota |
 | (modelo) | Sempre automático, sem campo no painel: primeiro os **Flash-Lite** estáveis, depois os Flash cheios estáveis, preview/experimental por último; troca sozinho quando um não responde ou fica sem cota. As chaves antigas `geminiModelo`/`geminiModeloManual` são apagadas ao abrir |
 | `rdAnalises` | `{ dia, itens: [...] }` — análises do dia |
 | `rdLinhas` | `{ dia, linhas: [{ cols: [A..M], copiada }] }` — linhas da planilha dos encerrados do dia. "Copiar linhas da planilha" leva só as ainda não copiadas (o botão mostra quantas são novas); sem nenhuma nova, pergunta antes de copiar de novo as do dia. "Limpar lista" apaga as análises **e** as linhas, avisando se houver linha ainda não copiada. Linhas no formato antigo contam como já copiadas |
@@ -96,10 +93,6 @@ Durante a análise, com a **sessão do ER deste navegador** (o script usa `GM_xm
 O CPF da planilha passa a ser o do cadastro no ER (corrige o CPF errado do Perfil). Avisos na revisão: por qual caminho o cliente foi achado (e os que não deram), CPF do Perfil diferente do ER, cliente não confirmado, nome do ER diferente do RD, proposta da conversa diferente da do cliente, várias/nenhuma efetivada, ER sem endereço salvo ("abra o ER uma vez neste navegador") ou sessão expirada.
 
 A Mesa de Crédito só responde para usuário cadastrado como **aprovador**. Se a conta logada no ER não for (o ER devolve "Aprovador FULANO não cadastrado."), o aviso pede para entrar no ER com a conta da Mesa. Esse aviso, como o de ER indisponível, faz a conversa voltar para a fila no próximo "1. Analisar". Isso vale também para as conversas escolhidas antes das 24 h, que são refeitas pelo nome e mantêm o motivo. As que não puderem ser refeitas (parou antes ou saíram da lista) voltam como estavam.
-
-## Claude (Anthropic)
-
-Alternativa ao Gemini, escolhida em "Configuração da IA". Mesmo prompt (`INSTRUCOES`) e mesmos campos; a resposta vem pela ferramenta `registrar` (`tool_choice` forçado). Se o modelo recusar o `tool_choice` forçado (ex.: raciocínio sempre ligado), o pedido é repetido com `tool_choice: auto` e, sem chamada da ferramenta, vale o JSON escrito no texto. Chamada direta `POST https://api.anthropic.com/v1/messages` (`x-api-key`, `anthropic-version: 2023-06-01`; `@connect api.anthropic.com`). Erros: 401/403 chave recusada; 400 de crédito "conta sem créditos"; 429 espera o `retry-after` (até 60 s) e tenta de novo; 5xx/529 ou sem resposta tenta de novo e depois passa para o próximo modelo. Não tem plano grátis: é pago por uso na conta da Anthropic (console.anthropic.com).
 
 ## Limites do plano grátis do Gemini
 
@@ -134,7 +127,7 @@ Botão **"+ Analisar a conversa aberta"**: o funcionário abre no RD um atendime
 Os estilos são aplicados pelo CSSOM (`el.style.cssText`), sem `<style>` na página do RD. Cada elemento fixo guarda a função que monta o estilo a partir das cores do tema (`estilo(e, c => …)`).
 
 - **Tema claro/escuro:** botão no topo, ao lado do ✕. O ícone mostra o modo atual: sol = claro, lua = escuro; o clique troca. A preferência fica em GM `rdTema` (padrão claro). Trocar reaplica as cores de todos os elementos (`repintar`), preservando o mostrar/esconder do painel, e redesenha a lista. As cores ficam em `RD_TEMAS` (claro e escuro desenhados separadamente). **A página do RD não muda.** (Na 13.23 e na 13.24 havia a opção de escurecer também a página do RD invertendo as cores; saiu na 13.25 porque o resultado ficou feio: o topo e a barra lateral do RD, que já são escuros, ficavam claros, e o resto ficava preto puro. Um tema escuro de verdade para o RD exigiria estilos para cada parte da tela, que quebrariam a cada atualização do RD.)
-- **Configuração da IA:** recolhível. Seletor "IA usada na análise" (Gemini ou Claude) e um campo de chave para cada uma (mascarado, botão Salvar na mesma linha; salva ao colar/digitar). O título mostra a IA escolhida e o estado da chave dela ("● Claude · chave …1234" ou "● Gemini · sem chave").
+- **Configuração do Gemini:** recolhível. O título mostra o estado da chave ("● Chave salva · …1234" ou "● Sem chave"). Campo mascarado e botão Salvar na mesma linha; o mecanismo de salvar não mudou.
 - **Ações:** "1. Analisar conversas vencidas" e "+ Analisar a conversa aberta" lado a lado; "2. Encerrar marcados" embaixo, na largura toda, em vermelho. A opção das paradas sem cadeado fica logo abaixo. As auxiliares ficam numa faixa menor: Copiar linhas da planilha, Parar e Limpar lista (texto vermelho).
 - **Lista:** título "Conversas de hoje" com contadores (analisadas, marcadas, encerradas, com erro).
 - **Cartão de cada conversa:**

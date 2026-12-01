@@ -16,7 +16,7 @@ Userscript Tampermonkey que adiciona um painel flutuante ao sistema ER da Paymob
 - Consulta CAC, download de CCBs, troca rápida de conta
 - Lista de clientes para a negativação PEFIN (Serasa): cadastro da Mesa de Crédito e dívida do CAC, prontos para copiar (texto ou CSV, legível ou no formato do arquivo)
 - Relatório das propostas com pendência em aberto (Fila de Pendências da conta master)
-- Análise de atendimentos com IA (Gemini ou Claude) no painel do RD Station
+- Análise de atendimentos com IA (Gemini) no painel do RD Station
 
 ---
 
