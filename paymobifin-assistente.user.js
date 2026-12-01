@@ -21,7 +21,6 @@
 // @grant        GM_xmlhttpRequest
 // @connect      api-sa1.pusher.com
 // @connect      generativelanguage.googleapis.com
-// @connect      api.anthropic.com
 // @connect      paymobi.ercard.com.br
 // @connect      paymobi-app.ercard.com.br
 // @require      https://js.pusher.com/8.4.0/pusher.min.js
@@ -9287,8 +9286,8 @@
           planilha de encerramento. Nada é encerrado nesta etapa.
        2) Encerrar: depois de o funcionário revisar (e poder trocar a categoria), encerra os marcados pelo fluxo da
           própria tela (Encerrar > categoria > Encerrar) e guarda a linha da planilha (A–M) para copiar.
-     IA: Gemini ou Claude (GM 'rdIA'). Chaves só neste navegador (GM 'geminiChave' / 'claudeChave'), nunca no código. Gemini: escolhido sozinho entre os
-     "flash" disponíveis para a chave a cada vez que a página abre (sempre automático; não há campo de modelo); Claude: "haiku", depois "sonnet" (modelosClaude).
+     Chave do Gemini: só neste navegador (GM 'geminiChave'), nunca no código. Modelo: escolhido sozinho entre os
+     "flash" disponíveis para a chave a cada vez que a página abre (sempre automático; não há campo de modelo).
      */
   const RD_CATEGORIAS = [
     'PaymobiFin - Alteração Data de Vencimento de Parcela', 'PaymobiFin - Antecipação de parcela', 'PaymobiFin - Cancelamento',
@@ -9476,92 +9475,55 @@
     // superfície (cartão) do painel: blocos de configuração, ações e cada conversa
     const supCss = (extra) => c => 'background:' + c.sup + ';border:1px solid ' + c.borda + ';border-radius:12px;' + TRANS + (extra ? ';' + extra : '');
 
-    // configuração da IA: qual IA usar (Gemini ou Claude) e a chave de cada uma (o modelo é sempre escolhido sozinho,
-    // ver modeloGemini e modelosClaude). As chaves ficam só neste navegador: GM 'geminiChave' e 'claudeChave'.
+    // configuração: só a chave do Gemini (o modelo é sempre escolhido sozinho, ver modeloGemini)
     const cfgBox = estilo(el('details'), supCss('padding:0 12px'));
     const cfgSum = estilo(el('summary'), c => 'cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 0;font-weight:650;font-size:13px;color:' + c.txt);
     const cfgSeta = el('span', 'display:inline-block;transition:transform .18s;font-size:11px', '▸');
     const cfgChip = el('span');
-    cfgSum.append(cfgSeta, el('span', 'flex:1', 'Configuração da IA'), cfgChip);
+    cfgSum.append(cfgSeta, el('span', 'flex:1', 'Configuração do Gemini'), cfgChip);
     cfgBox.appendChild(cfgSum);
     cfgBox.addEventListener('toggle', () => { cfgSeta.style.transform = cfgBox.open ? 'rotate(90deg)' : ''; });
-    const cfgCorpo = el('div', 'padding:0 0 12px;display:flex;flex-direction:column;gap:12px');
-    const rotuloCss = c => 'display:block;font-size:12px;font-weight:600;color:' + c.txt2 + ';margin-bottom:5px';
-    const campoCss = c => 'flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid ' + c.borda2 + ';border-radius:8px;background:' + c.campo + ';color:' + c.txt + ';font:13px ' + FONTE + ';outline:none;' + TRANS;
-    const focoCampo = e => {
-      e.addEventListener('focus', () => { e.style.borderColor = C().pri; e.style.boxShadow = '0 0 0 3px ' + (rdTema === 'escuro' ? 'rgba(59,130,246,.35)' : 'rgba(37,99,235,.18)'); });
-      e.addEventListener('blur', () => { e.style.borderColor = C().borda2; e.style.boxShadow = 'none'; });
-    };
-    // IA usada na análise. Sem escolha salva: Claude só quando só a chave do Claude existe; senão Gemini (como antes)
-    const RD_IAS = { gemini: 'Gemini (Google)', claude: 'Claude (Anthropic)' };
-    const rdIA = () => {
-      const v = GM_getValue('rdIA', '');
-      if (RD_IAS[v]) return v;
-      return !GM_getValue('geminiChave', '') && GM_getValue('claudeChave', '') ? 'claude' : 'gemini';
-    };
-    const rdIANome = () => (rdIA() === 'claude' ? 'Claude' : 'Gemini');
-    const rdChaveIA = () => GM_getValue(rdIA() === 'claude' ? 'claudeChave' : 'geminiChave', '');
-    const rotIA = estilo(el('label', null, 'IA usada na análise'), rotuloCss);
-    const selIA = estilo(el('select'), c => campoCss(c) + ';width:100%;cursor:pointer');
-    Object.entries(RD_IAS).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; selIA.append(o); });
-    focoCampo(selIA);
-    const blocoIA = el('div');
-    blocoIA.append(rotIA, selIA);
-    // um campo de chave (mesmo comportamento para as duas IAs): salva ao colar/digitar (ao sair do campo ou com Enter),
-    // sem depender do botão Salvar; sair do campo sem digitar mantém a chave salva
-    const MASCARA = '••••••••';
-    const campoChave = (gm, nome, dica) => {
-      const rot = estilo(el('label', null, 'Chave da API do ' + nome), rotuloCss);
-      const inp = estilo(el('input'), campoCss);
-      inp.type = 'password'; inp.placeholder = dica; inp.autocomplete = 'new-password';
-      focoCampo(inp);
-      const bt = botao('sec', 'Salvar');
-      const linha = el('div', 'display:flex;gap:6px;align-items:center');
-      linha.append(inp, bt);
-      const info = el('div', 'font-size:12px;margin-top:6px;font-weight:600');
-      const bloco = el('div');
-      bloco.append(rot, linha, info);
-      const pintar = () => {
-        const k = GM_getValue(gm, ''), c = C();
-        if (document.activeElement !== inp) inp.value = k ? MASCARA : '';
-        info.textContent = k ? 'Chave salva ✓ (termina em …' + k.slice(-4) + ')' : 'Nenhuma chave salva: cole a chave da API do ' + nome + ' acima.';
-        info.style.color = k ? c.okTxt : c.alertaTxt;
-      };
-      const salvarK = () => { const k = inp.value.trim(); if (k && k !== MASCARA) GM_setValue(gm, k); inp.blur(); pintarChave(); };
-      inp.addEventListener('focus', () => { if (inp.value === MASCARA) inp.value = ''; });
-      inp.addEventListener('change', salvarK);
-      inp.addEventListener('blur', () => { if (!inp.value.trim()) pintarChave(); });
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); salvarK(); } });
-      bt.onclick = () => { salvarK(); status(GM_getValue(gm, '') ? 'Chave do ' + nome + ' salva.' : 'Informe a chave do ' + nome + '.'); };
-      return { bloco, pintar };
-    };
-    const chGemini = campoChave('geminiChave', 'Gemini', 'Chave da API do Gemini (Google AI Studio)');
-    const chClaude = campoChave('claudeChave', 'Claude', 'Chave da API do Claude (console.anthropic.com)');
-    const aviso = estilo(el('div', null, 'As chaves ficam só neste navegador (armazenamento do Tampermonkey, sem criptografia); nunca vão para o código, o GitHub ou outros funcionários. O modelo é escolhido sozinho (e trocado quando um não responde ou fica sem cota). O texto das conversas vai para a IA escolhida (Google ou Anthropic) sem CPF, telefone e e-mail. Gemini: tem plano grátis, e nele o Google pode usar esse texto para melhorar os produtos dele. Claude: pago por uso (créditos em console.anthropic.com).'),
-      c => 'font-size:11.5px;line-height:1.5;color:' + c.txt3);
-    cfgCorpo.append(blocoIA, chGemini.bloco, chClaude.bloco, aviso);
+    const cfgCorpo = el('div', 'padding:0 0 12px');
+    const rotChave = estilo(el('label', null, 'Chave da API do Gemini'), c => 'display:block;font-size:12px;font-weight:600;color:' + c.txt2 + ';margin-bottom:5px');
+    const chave = estilo(el('input'), c => 'flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid ' + c.borda2 + ';border-radius:8px;background:' + c.campo + ';color:' + c.txt + ';font:13px ' + FONTE + ';outline:none;' + TRANS);
+    chave.type = 'password'; chave.placeholder = 'Chave da API do Gemini (Google AI Studio)'; chave.autocomplete = 'new-password';
+    chave.addEventListener('focus', () => { chave.style.borderColor = C().pri; chave.style.boxShadow = '0 0 0 3px ' + (rdTema === 'escuro' ? 'rgba(59,130,246,.35)' : 'rgba(37,99,235,.18)'); });
+    chave.addEventListener('blur', () => { chave.style.borderColor = C().borda2; chave.style.boxShadow = 'none'; });
+    const salvar = botao('sec', 'Salvar');
+    const linhaChave = el('div', 'display:flex;gap:6px;align-items:center');
+    linhaChave.append(chave, salvar);
+    const aviso = estilo(el('div', null, 'A chave fica só neste navegador (armazenamento do Tampermonkey, sem criptografia); nunca vai para o código, o GitHub ou outros funcionários. O modelo do Gemini é escolhido sozinho (e trocado quando um não responde ou fica sem cota). O texto das conversas vai para o Google sem CPF, telefone e e-mail; no plano grátis o Google pode usar esse texto para melhorar os produtos dele.'),
+      c => 'font-size:11.5px;line-height:1.5;color:' + c.txt3 + ';margin-top:8px');
+    const chaveInfo = el('div', 'font-size:12px;margin-top:6px;font-weight:600');
+    cfgCorpo.append(rotChave, linhaChave, chaveInfo, aviso);
     cfgBox.append(cfgCorpo);
     // modelo: sempre automático (escolhido nesta página). Modelo salvo por versões anteriores (13.4–13.10) é descartado.
     let modeloAuto = '';
-    let modeloUsado = '';   // modelo da IA escolhida que respondeu por último (só para mostrar no andamento)
     GM_deleteValue('geminiModelo'); GM_deleteValue('geminiModeloManual');
     GM_deleteValue('rdEscurecerPagina');   // opção de escurecer a página do RD (13.23–13.24), que saiu: limpa o que ficou salvo
-    // Só esta parte mexe na configuração: limpar a lista ou recontar os atendimentos nunca apaga nem esconde as chaves.
+    // A chave é salva ao colar/digitar (ao sair do campo ou com Enter), sem depender do botão Salvar.
+    // Só esta parte mexe na configuração: limpar a lista ou recontar os atendimentos nunca apaga nem esconde a chave.
     const chipCss = (cor, fundo, borda) => 'display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:650;white-space:nowrap;color:' + cor + ';background:' + fundo + ';border:1px solid ' + borda;
     const pintarChave = () => {
-      const c = C(), k = rdChaveIA();
-      chGemini.pintar(); chClaude.pintar();
-      if (document.activeElement !== selIA) selIA.value = rdIA();
-      // o estado da IA escolhida no título (dá para ver sem abrir a configuração)
-      cfgChip.textContent = '● ' + rdIANome() + (k ? ' · chave …' + k.slice(-4) : ' · sem chave');
+      const k = GM_getValue('geminiChave', ''), c = C();
+      if (document.activeElement !== chave) chave.value = k ? '••••••••' : '';
+      chaveInfo.textContent = k ? 'Chave salva ✓ (termina em …' + k.slice(-4) + ')' : 'Nenhuma chave salva: cole a chave da API do Gemini acima.';
+      chaveInfo.style.color = k ? c.okTxt : c.alertaTxt;
+      // o mesmo estado no título (dá para ver sem abrir a configuração)
+      cfgChip.textContent = k ? '● Chave salva · …' + k.slice(-4) : '● Sem chave';
       cfgChip.style.cssText = k ? chipCss(c.okTxt, c.okSuave, c.okBorda) : chipCss(c.alertaTxt, c.alertaSuave, c.alertaBorda);
     };
-    selIA.onchange = () => {
-      GM_setValue('rdIA', selIA.value); selIA.blur(); pintarChave();
-      status('IA da análise: ' + RD_IAS[rdIA()] + (rdChaveIA() ? '.' : '. Cole a chave dela abaixo.'));
-    };
+    const salvarChave = () => { const k = chave.value.trim(); if (k && k !== '••••••••') GM_setValue('geminiChave', k); chave.blur(); pintarChave(); };
     let cfgPintada = false;
-    const pintarCfg = () => { pintarChave(); if (!cfgPintada) cfgBox.open = !rdChaveIA(); cfgPintada = true; };
+    const pintarCfg = () => { pintarChave(); if (!cfgPintada) cfgBox.open = !GM_getValue('geminiChave', ''); cfgPintada = true; };
+    chave.addEventListener('focus', () => { if (chave.value === '••••••••') chave.value = ''; });
+    chave.addEventListener('change', salvarChave);
+    chave.addEventListener('blur', () => { if (!chave.value.trim()) pintarChave(); });   // saiu sem digitar: a chave salva continua lá
+    chave.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); salvarChave(); } });
+    salvar.onclick = () => {
+      salvarChave();
+      status(GM_getValue('geminiChave', '') ? 'Chave salva.' : 'Informe a chave do Gemini.');
+    };
 
     const st = estilo(el('div'), c => 'padding:9px 12px;background:' + c.priSuave + ';border:1px solid ' + c.priBorda + ';border-radius:10px;font-size:12.5px;line-height:1.5;color:' + c.txt + ';white-space:pre-wrap;' + TRANS);
     // com o painel recolhido, o andamento aparece no botão do canto (e o texto completo ao passar o mouse)
@@ -10006,7 +9968,7 @@
       if (modeloAuto && !modelosRuins.has(modeloAuto)) return modeloAuto;
       if (!modelosLista) {
         const r = await gemini('GET', 'models?pageSize=200');
-        if (r.status !== 200 || !r.json) throw new Error(r.status === 400 || r.status === 403 ? 'chave do Gemini recusada (confira em Configuração da IA)' : 'não consegui listar os modelos do Gemini (HTTP ' + r.status + ')');
+        if (r.status !== 200 || !r.json) throw new Error(r.status === 400 || r.status === 403 ? 'chave do Gemini recusada (confira em Configuração do Gemini)' : 'não consegui listar os modelos do Gemini (HTTP ' + r.status + ')');
         // ordem: "lite" estáveis primeiro (no plano grátis têm bem mais pedidos por dia e respondem mais rápido; para
         // classificar bastam), depois os "flash" cheios estáveis; preview/experimental por último. Em cada grupo, a mais nova.
         const nota = n => { const v = parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0); return v * 10 + (/lite/.test(n) ? 500 : 0) - (/preview|exp/.test(n) ? 1000 : 0); };
@@ -10034,103 +9996,15 @@
       'nome_cliente: o nome completo do cliente se aparecer escrito na conversa; senão "".',
       'Dados pessoais aparecem trocados por [CPF], [TELEFONE] e [EMAIL]: não tente adivinhá-los.',
     ].join('\n');
-    /* ---- Claude (Anthropic) ---- */
-    function claudeReq(metodo, caminho, corpo) {
-      return new Promise(resolve => {
-        GM_xmlhttpRequest({
-          method: metodo, url: 'https://api.anthropic.com/v1/' + caminho, timeout: CONFIG.RD_TIMEOUT_IA * 1000,
-          headers: { 'Content-Type': 'application/json', 'x-api-key': GM_getValue('claudeChave', ''), 'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true' },
-          data: corpo ? JSON.stringify(corpo) : undefined,
-          onload: r => { let j = null; try { j = JSON.parse(r.responseText); } catch (_) {} resolve({ status: r.status, json: j, retry: parseInt((String(r.responseHeaders || '').match(/retry-after:\s*(\d+)/i) || [])[1], 10) || 0 }); },
-          onerror: () => resolve({ status: 0, json: null }), ontimeout: () => resolve({ status: -1, json: null }),
-        });
-      });
-    }
-    const msgClaude = r => String((((r.json || {}).error || {}).message) || '').slice(0, 160);
-    // escolha automática, como no Gemini: lista dos modelos da chave (Models API), "haiku" primeiro (rápido e barato; para
-    // classificar basta), depois "sonnet"; em cada grupo o mais novo. Opus/Fable ficam de fora (caros para esta tarefa).
-    // Sem a lista (API fora), tenta os nomes conhecidos. Modelo que não responde sai da vez nesta página.
-    let claudeLista = null;
-    const claudeRuins = new Set();
-    async function modelosClaude() {
-      if (!claudeLista) {
-        const r = await claudeReq('GET', 'models?limit=100');
-        if (r.status === 401 || r.status === 403) throw new Error('chave do Claude recusada (confira em Configuração da IA)');
-        const grupo = n => (/haiku/.test(n) ? 2 : /sonnet/.test(n) ? 1 : 0);
-        const lista = r.status === 200 && r.json ? (r.json.data || []).filter(m => grupo(m.id)).sort((a, b) => grupo(b.id) - grupo(a.id) || String(b.created_at).localeCompare(String(a.created_at))).map(m => m.id) : [];
-        claudeLista = lista.length ? lista : ['claude-haiku-5-5', 'claude-haiku-4-5', 'claude-sonnet-5-5'];
-      }
-      return claudeLista.filter(n => !claudeRuins.has(n));
-    }
-    // a resposta vem como chamada da ferramenta "registrar" (o JSON validado pelo esquema); reserva: JSON escrito no texto
-    async function pedirAoClaude(mod, corpoReq) {
-      for (let t = 1; t <= CONFIG.RD_TENTATIVAS_IA; t++) {
-        const r = await claudeReq('POST', 'messages', Object.assign({ model: mod }, corpoReq));
-        const ultima = t >= CONFIG.RD_TENTATIVAS_IA;
-        // limite por minuto: espera (o tempo que a Anthropic pedir, ou o padrão) e tenta de novo
-        if (r.status === 429 && !ultima) { const s = Math.min(r.retry || CONFIG.RD_ESPERA_LIMITE, 60); status('Limite por minuto do Claude (' + mod + '): aguardando ' + s + ' s...'); await sleep(s * 1000); continue; }
-        // sem resposta, erro de rede ou sobrecarregado (529): tenta de novo
-        if ((r.status <= 0 || r.status >= 500) && !ultima) { status('O Claude (' + mod + ') não respondeu; tentando de novo (' + (t + 1) + ' de ' + CONFIG.RD_TENTATIVAS_IA + ')...'); await sleep(CONFIG.RD_ESPERA_FALHA * 1000); continue; }
-        // modelo que não aceita forçar a ferramenta (ex.: raciocínio sempre ligado): repete deixando o modelo escolher
-        if (r.status === 400 && corpoReq.tool_choice.type === 'tool' && /tool_choice|thinking/i.test(msgClaude(r))) { corpoReq.tool_choice = { type: 'auto' }; t--; continue; }
-        if (r.status === 404) { const e = new Error('modelo ' + mod + ' indisponível para esta chave'); e.semResposta = true; throw e; }
-        if (r.status !== 200) {
-          const m = msgClaude(r);
-          const e = new Error(
-            r.status === 401 || r.status === 403 ? 'chave do Claude recusada'
-            : r.status === 400 && /credit|billing|balance/i.test(m) ? 'conta da Anthropic sem créditos (adicione em console.anthropic.com)'
-            : r.status === 429 ? 'limite de uso do Claude atingido no modelo ' + mod + '; tente mais tarde'
-            : r.status === 400 ? 'o Claude recusou o pedido: ' + (m || 'HTTP 400')
-            : 'o Claude (' + mod + ') não respondeu' + (r.status === -1 ? ' em ' + CONFIG.RD_TIMEOUT_IA + ' s' : ' (HTTP ' + r.status + ')'));
-          e.semResposta = r.status <= 0 || r.status >= 500 || r.status === 429;   // passa para o próximo modelo
-          throw e;
-        }
-        const blocos = (r.json && r.json.content) || [];
-        const uso = blocos.find(b => b.type === 'tool_use' && b.name === 'registrar');
-        let j = uso && uso.input;
-        if (!j) { const txt = blocos.filter(b => b.type === 'text').map(b => b.text).join(''); try { j = JSON.parse((txt.match(/\{[\s\S]*\}/) || [''])[0]); } catch (_) { j = null; } }
-        if (!j || typeof j !== 'object') throw new Error('resposta do Claude fora do formato');
-        if (!RD_CATEGORIAS.includes(j.tabulacao)) throw new Error('o Claude devolveu uma categoria fora da lista PaymobiFin: ' + j.tabulacao);
-        return j;
-      }
-      throw new Error('limite de uso do Claude atingido; tente mais tarde');
-    }
-    async function analisarClaude(textoUsuario) {
-      const corpoReq = {
-        max_tokens: 1024, system: INSTRUCOES,
-        messages: [{ role: 'user', content: textoUsuario }],
-        tools: [{ name: 'registrar', description: 'Registra a classificação do atendimento para a planilha de encerramento.',
-          input_schema: { type: 'object', required: ['tabulacao', 'solicitacao', 'observacoes', 'tipo_atendimento', 'nome_cliente'], properties: {
-            tabulacao: { type: 'string', enum: RD_CATEGORIAS }, solicitacao: { type: 'string' }, observacoes: { type: 'string' },
-            tipo_atendimento: { type: 'string', enum: ['Cliente', 'Lojista'] }, nome_cliente: { type: 'string' } } } }],
-        tool_choice: { type: 'tool', name: 'registrar' },
-      };
-      for (;;) {
-        const lista = await modelosClaude();
-        const mod = lista[0];
-        if (!mod) throw new Error('nenhum modelo do Claude respondeu (' + [...claudeRuins].join(', ') + '); recarregue a página e tente de novo em alguns minutos');
-        try { const j = await pedirAoClaude(mod, JSON.parse(JSON.stringify(corpoReq))); modeloUsado = mod; return j; }
-        catch (e) {
-          if (!e.semResposta) throw e;
-          claudeRuins.add(mod);
-          const prox = lista[1];
-          if (!prox) throw e;
-          status((/limite/.test(e.message) ? 'Acabou o limite do modelo ' + mod : 'O Claude (' + mod + ') não está respondendo') + '; trocando para ' + prox + '...');
-        }
-      }
-    }
     // trava: texto que culpa o atendimento pela falta de resposta não vai para a planilha (o prompt já proíbe; isto é a reserva)
     // só pega quando a "falha" é do lado da equipe: "sem respostas do cliente", "falha no app" e "sem resposta no RD" passam
     const RD_CULPA_ATENDIMENTO = /(atendente|atendimento|equipe|time|empresa|paymobi\w*|n[óo]s)\b[^.]{0,40}\b(n[ãa]o (respond|retorn|deu retorno|finaliz|conclu|atendeu)|demorou|esqueceu|falhou|ignorou|deixou de (respond|retorn|atend))|(sem|n[ãa]o (teve|houve|obteve|recebeu)) (resposta|retorno|atendimento) (do|da|de) (atendente|atendimento|equipe|empresa|paymobi\w*)|ficou sem (resposta|retorno|atendimento)|aguardando (resposta|retorno) (do|da) (atendente|equipe)|falta de (resposta|retorno)(?! d[oa]s? clientes?)/i;
     const rdTextoNeutro = (texto, reserva) => (RD_CULPA_ATENDIMENTO.test(texto || '') ? { texto: reserva, trocado: true } : { texto, trocado: false });
     async function analisarTexto(nomeContato, msgs, setor) {
       const conversa = mascarar(msgs.map(m => m.quem + ' (' + m.meta + '): ' + m.texto).join('\n')).slice(-CONFIG.RD_MAX_CARACTERES);
-      const textoUsuario = 'Nome do contato no RD: ' + mascarar(nomeContato) + (setor ? '\nSetor do atendimento no RD: ' + setor : '') + '\n\nConversa:\n' + conversa;
-      if (rdIA() === 'claude') return analisarClaude(textoUsuario);
       const corpoReq = {
         systemInstruction: { parts: [{ text: INSTRUCOES }] },
-        contents: [{ role: 'user', parts: [{ text: textoUsuario }] }],
+        contents: [{ role: 'user', parts: [{ text: 'Nome do contato no RD: ' + mascarar(nomeContato) + (setor ? '\nSetor do atendimento no RD: ' + setor : '') + '\n\nConversa:\n' + conversa }] }],
         generationConfig: {
           temperature: 0, responseMimeType: 'application/json',
           responseSchema: { type: 'OBJECT', required: ['tabulacao', 'solicitacao', 'observacoes', 'tipo_atendimento', 'nome_cliente'], properties: {
@@ -10141,7 +10015,7 @@
       // modelo sem resposta: no automático, passa para o próximo da lista e repete a mesma conversa
       for (;;) {
         const mod = await modeloGemini();
-        try { const j = await pedirAoModelo(mod, JSON.parse(JSON.stringify(corpoReq))); modeloUsado = mod; return j; }
+        try { return await pedirAoModelo(mod, JSON.parse(JSON.stringify(corpoReq))); }
         catch (e) {
           if (!e.semResposta) throw e;
           modelosRuins.add(mod);
@@ -10456,7 +10330,7 @@
     btAnalisar.onclick = async () => {
       if (rdRodando) return;
       if (rdAbertas) return status('Aguarde: ' + rdAbertas + ' análise(s) do botão "Analisar (IA)" ainda em andamento.');
-      if (!rdChaveIA()) { cfgBox.open = true; return status('Informe a chave do ' + rdIANome() + ' em "Configuração da IA".'); }
+      if (!GM_getValue('geminiChave', '')) { cfgBox.open = true; return status('Informe a chave do Gemini em "Configuração do Gemini".'); }
       // sem o ER respondendo, a planilha sairia sem proposta, vendedor e filial: não começa
       rdRodando = true; status('Conferindo se o ER está disponível...');
       let erFora = ''; try { erFora = await erConferir(); } finally { rdRodando = false; }
@@ -10478,7 +10352,7 @@
           if (rdParar) break;
           const it = itemPorNome(nome);
           if (!it) continue;
-          const mod = modeloUsado;
+          const mod = modeloAuto;
           status('Analisando ' + (feitos + 1) + ' de ' + fila.length + ': ' + nome + '...' + (mod ? '\nModelo: ' + mod : ''));
           const reg = await analisarItem(it, nome, 'Analisando ' + (feitos + 1) + ' de ' + fila.length + ': ' + nome, motivoAntes.get(nome));
           guardarAnalises([...analises(), reg]);
@@ -10486,12 +10360,12 @@
           feitos++;
           // o ER caiu no meio (sessão expirou, conta trocada...): para em vez de seguir sem proposta, vendedor e filial
           if (erForaDoAr(reg)) { erOkAte = 0; rdParar = true; guardarAnalises(analises().map(a => (a.chave === reg.chave ? { ...a, marcado: false } : a))); desenhar(); status('Parei: o ER deixou de responder no meio da análise. Entre no ER com a conta da Mesa e clique em "1. Analisar" de novo (as conversas que ficaram sem o ER são refeitas).'); break; }
-          if (/chave do (Gemini|Claude) recusada|limite de uso|limite diário|recusou o pedido|nenhum modelo do (Gemini|Claude)|sem créditos/.test(reg.erro || '')) { rdParar = true; status('Parei: ' + reg.erro + '.'); break; }
+          if (/chave do Gemini recusada|limite de uso|limite diário|recusou o pedido|nenhum modelo do Gemini/.test(reg.erro || '')) { rdParar = true; status('Parei: ' + reg.erro + '.'); break; }
           // o Gemini não está respondendo: para em vez de esperar em cada uma das próximas conversas
           semResposta = /não respondeu/.test(reg.erro || '') ? semResposta + 1 : 0;
           if (semResposta >= CONFIG.RD_FALHAS_SEGUIDAS) {
             rdParar = true;
-            status('Parei: o ' + rdIANome() + ' não respondeu em ' + semResposta + ' conversas seguidas (modelo ' + (modeloUsado || '?') + '). ' +
+            status('Parei: o Gemini não respondeu em ' + semResposta + ' conversas seguidas (modelo ' + (modeloAuto || '?') + '). ' +
               'Tente de novo em alguns minutos.');
             break;
           }
@@ -10516,7 +10390,7 @@
       opc = opc || {};
       if (rdRodando) return status('Análise: já tem uma análise das vencidas ou um encerramento em andamento; aguarde terminar.');
       if (rdLendo) return status('Análise: ainda estou lendo a conversa anterior; aguarde um instante e clique de novo.');
-      if (!rdChaveIA()) { cfgBox.open = true; return status('Análise: informe a chave do ' + rdIANome() + ' em "Configuração da IA".'); }
+      if (!GM_getValue('geminiChave', '')) { cfgBox.open = true; return status('Análise: informe a chave do Gemini em "Configuração do Gemini".'); }
       // sem o ER respondendo não analisa (a linha sairia sem proposta, vendedor e filial); a conferência vale alguns segundos
       rdLendo = true; let erFora = ''; try { erFora = await erConferir(); } finally { rdLendo = false; }
       if (erFora) return status('Análise: não analisei, ' + erFora);
