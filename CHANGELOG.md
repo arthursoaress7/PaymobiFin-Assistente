@@ -1,5 +1,17 @@
 # Changelog
 
+## [v13.51.0] — 2026-12-01
+
+### ✨ Novas funcionalidades
+
+- feat: encerramento do RD acha o cliente pelo número do RD na aba Negociação do planilhão (colada no painel) (#206) (def87a0)
+- feat: opção de usar o Claude (Anthropic) na análise do RD, com chave própria como a do Gemini (#203) (8c7d118)
+
+### 🔧 Outros
+
+- docs: passo a passo de uso da aba Negociação no próprio painel do RD (#207) (d3cb746)
+- chore: tira da development a opção do Claude na análise do RD (#203); código guardado em feature/rd-ia-claude (#205) (480b595)
+
 ## [v13.50.0] — 2026-11-28
 
 ### ✨ Novas funcionalidades
