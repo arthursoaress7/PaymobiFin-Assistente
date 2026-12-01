@@ -9506,13 +9506,31 @@
     ngBox.appendChild(ngSum);
     ngBox.addEventListener('toggle', () => { ngSeta.style.transform = ngBox.open ? 'rotate(90deg)' : ''; });
     const ngCorpo = el('div', 'padding:0 0 12px;display:flex;flex-direction:column;gap:8px');
-    const ngExplica = estilo(el('div', null, 'Para achar no ER o cliente que chamou por um número de terceiro (ou o lojista que chama por vários clientes): no Excel, abra a aba Negociação do planilhão, Ctrl+A, Ctrl+C e cole aqui. Quando o nome e o telefone do RD não levam ao cliente, o número do RD é procurado na coluna "Número Contato". Fica só neste navegador; cole de novo para atualizar.'),
-      c => 'font-size:11.5px;line-height:1.5;color:' + c.txt3);
+    // passo a passo para a equipe (no próprio quadro): para que serve, como colar, quando atualizar e o que aparece no cartão
+    const ngExplica = estilo(el('div', null, 'Serve para o cliente que chama no RD pelo número de outra pessoa (parente, amigo) e para o lojista que chama por vários clientes: o número do RD é procurado na coluna "Número Contato" da aba Negociação, e o cliente achado é consultado no ER.'),
+      c => 'font-size:12px;line-height:1.5;color:' + c.txt2);
+    const ngComo = estilo(el('details'), c => 'font-size:12px;line-height:1.5;color:' + c.txt2 + ';background:' + c.sup2 + ';border:1px solid ' + c.borda + ';border-radius:8px;padding:6px 10px');
+    ngComo.append(estilo(el('summary', null, 'Como usar (passo a passo)'), c => 'cursor:pointer;font-weight:650;color:' + c.txt));
+    const ngPassos = el('ol', 'margin:6px 0 2px;padding-left:20px;display:flex;flex-direction:column;gap:4px');
+    [
+      'No Excel (ou Excel Online), abra o planilhão e clique na aba Negociação.',
+      'Clique em qualquer célula da tabela e aperte Ctrl+A (seleciona a aba inteira, com a linha de títulos) e depois Ctrl+C.',
+      'Volte para o RD, clique no campo abaixo e aperte Ctrl+V. Não precisa clicar em Salvar: ao colar, aparece em verde quantas negociações foram lidas e a data.',
+      'Pronto: é só analisar as conversas normalmente ("1. Analisar" ou "Analisar a conversa aberta"). A aba só é usada quando o CPF, a proposta e o nome não levam ao cliente.',
+      'Atualize colando de novo no começo do dia (ou sempre que entrarem negociações novas): a aba colada não se atualiza sozinha. Ela fica só neste navegador; cada atendente cola no seu.',
+    ].forEach(t => ngPassos.append(el('li', null, t)));
+    const ngCartao = el('div', 'margin-top:6px', '');
+    ngCartao.append(estilo(el('div', null, 'No cartão da conversa:'), c => 'font-weight:650;color:' + c.txt),
+      el('div', null, '• "Negociação: achado pelo número do RD…" (Info): o cliente veio da aba; o contato do RD é outra pessoa. É esperado, não é erro.'),
+      el('div', null, '• "Negociação: o número do RD aparece na aba para N clientes…" (Atenção): o número está em mais de uma negociação (normal para lojista). Foi usado o cliente citado na conversa ou, sem isso, o contato mais recente. Confira se é o certo; se não for, desmarque a conversa (os dados do cartão não são editáveis) ou peça o CPF ao cliente e clique em "Analisar a conversa aberta" de novo: o CPF citado desempata.'),
+      el('div', null, '• "…cole a aba Negociação do planilhão…": a aba ainda não foi colada neste navegador. "…não está na aba Negociação colada": o número não aparece na aba (ou a aba está desatualizada).'));
+    ngComo.append(ngPassos, ngCartao);
     const ngCampo = estilo(el('textarea'), c => 'width:100%;box-sizing:border-box;height:58px;resize:vertical;padding:8px 10px;border:1px solid ' + c.borda2 + ';border-radius:8px;background:' + c.campo + ';color:' + c.txt + ';font:12px ' + FONTE + ';outline:none;' + TRANS);
-    ngCampo.placeholder = 'Cole aqui a aba Negociação (com a linha de títulos)';
+    ngCampo.placeholder = 'Clique aqui e aperte Ctrl+V para colar a aba Negociação (copiada com Ctrl+A, Ctrl+C no Excel)';
+    ngCampo.title = 'Só colar (Ctrl+V): o texto não fica no campo, só o resultado em verde abaixo';
     const ngInfo = el('div', 'font-size:12px;font-weight:600');
     const ngLimpar = botao('mini', 'Apagar a aba colada');
-    ngCorpo.append(ngExplica, ngCampo, ngInfo, ngLimpar);
+    ngCorpo.append(ngExplica, ngComo, ngCampo, ngInfo, ngLimpar);
     ngBox.append(ngCorpo);
     const rdNegociacao = () => { const v = GM_getValue('rdNegociacao', null); return v && Array.isArray(v.regs) ? v : null; };
     const pintarNegociacao = () => {
