@@ -34,6 +34,7 @@ Encerra os atendimentos com cadeado da lista "Meus atendimentos" (ícone com tí
 
 Cliente que chama por número de outra pessoa, ou lojista que chama por vários clientes: o telefone do RD não está no cadastro do ER e o nome do contato não é o do cliente. A aba **Negociação** do planilhão registra o **"Número Contato"** de cada negociação com Proposta, CPF e Nome.
 
+- **Ajuda na tela:** o quadro tem um resumo de para que serve e um "Como usar (passo a passo)" recolhível: como copiar a aba, colar, quando atualizar e o que significam os avisos "Negociação: …" no cartão.
 - **Como entra no script:** o funcionário abre a aba no Excel, Ctrl+A, Ctrl+C e cola no quadro **"Planilhão: aba Negociação"** do painel. O script lê na hora (`rdLerNegociacao`: acha a linha de títulos pelos nomes das colunas, entende o TSV do Excel com campos entre aspas) e guarda só telefone, proposta, CPF, nome e data do contato em GM `rdNegociacao` (só neste navegador). O texto colado não fica no campo. Para atualizar, cola de novo; "Apagar a aba colada" remove.
 - **Quando é usada:** em `cruzarER`, depois dos caminhos normais (CPF do Perfil, CPF escrito, proposta citada, nome completo), só se nenhum deles achou **e confirmou** o cliente. Também quando a conversa não traz nenhum dado (o caso principal do terceiro).
 - **Telefone:** compara DDD + número (sem o 55); se um dos lados veio sem DDD ou sem o 9, os 8 últimos dígitos (`rdMesmoTel`). Vale também para lojista (usa o telefone do RD mesmo quando o contato é loja).
