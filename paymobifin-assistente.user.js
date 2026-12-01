@@ -11,8 +11,8 @@
 // @include      https://app.tallos.com.br/*
 // @include      https://paymobi.com.br/*
 // @homepageURL  https://github.com/arthursoaress7/PaymobiFin-Assistente/tree/main
-// @downloadURL  https://github.com/arthursoaress7/PaymobiFin-Assistente/raw/refs/heads/main/paymobifin-assistente.user.js
-// @updateURL    https://github.com/arthursoaress7/PaymobiFin-Assistente/raw/refs/heads/main/paymobifin-assistente.user.js
+// @downloadURL  https://github.com/arthursoaress7/PaymobiFin-Assistente/raw/refs/heads/development/paymobifin-assistente.user.js
+// @updateURL    https://github.com/arthursoaress7/PaymobiFin-Assistente/raw/refs/heads/development/paymobifin-assistente.user.js
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_deleteValue
@@ -9459,7 +9459,7 @@
     document.body.appendChild(raiz);
     // reabrir no meio da automação não troca o andamento pela contagem da lista
     const abrirPainel = manter => {
-      card.style.display = 'block'; abrir.style.display = 'none'; pintarCfg(); pintarCopiar();
+      card.style.display = 'block'; abrir.style.display = 'none'; pintarCfg(); pintarNegociacao(); pintarCopiar();
       // em andamento ou com resultado ainda não visto: mantém o texto; senão mostra a contagem da lista
       if (manter || rdRodando || rdAbertas || /^(Análise|Encerrados|Parei)/.test(st.textContent)) desenhar(); else rdContar();
       abrir.textContent = ROTULO_ABRIR; abrir.title = TITULO_ABRIR;
@@ -9497,6 +9497,63 @@
     const chaveInfo = el('div', 'font-size:12px;margin-top:6px;font-weight:600');
     cfgCorpo.append(rotChave, linhaChave, chaveInfo, aviso);
     cfgBox.append(cfgCorpo);
+    // aba Negociação colada (ver rdLerNegociacao): só os campos usados no cruzamento, só neste navegador
+    const ngBox = estilo(el('details'), supCss('padding:0 12px'));
+    const ngSum = estilo(el('summary'), c => 'cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 0;font-weight:650;font-size:13px;color:' + c.txt);
+    const ngSeta = el('span', 'display:inline-block;transition:transform .18s;font-size:11px', '▸');
+    const ngChip = el('span');
+    ngSum.append(ngSeta, el('span', 'flex:1', 'Planilhão: aba Negociação'), ngChip);
+    ngBox.appendChild(ngSum);
+    ngBox.addEventListener('toggle', () => { ngSeta.style.transform = ngBox.open ? 'rotate(90deg)' : ''; });
+    const ngCorpo = el('div', 'padding:0 0 12px;display:flex;flex-direction:column;gap:8px');
+    // passo a passo para a equipe (no próprio quadro): para que serve, como colar, quando atualizar e o que aparece no cartão
+    const ngExplica = estilo(el('div', null, 'Serve para o cliente que chama no RD pelo número de outra pessoa (parente, amigo) e para o lojista que chama por vários clientes: o número do RD é procurado na coluna "Número Contato" da aba Negociação, e o cliente achado é consultado no ER.'),
+      c => 'font-size:12px;line-height:1.5;color:' + c.txt2);
+    const ngComo = estilo(el('details'), c => 'font-size:12px;line-height:1.5;color:' + c.txt2 + ';background:' + c.sup2 + ';border:1px solid ' + c.borda + ';border-radius:8px;padding:6px 10px');
+    ngComo.append(estilo(el('summary', null, 'Como usar (passo a passo)'), c => 'cursor:pointer;font-weight:650;color:' + c.txt));
+    const ngPassos = el('ol', 'margin:6px 0 2px;padding-left:20px;display:flex;flex-direction:column;gap:4px');
+    [
+      'No Excel (ou Excel Online), abra o planilhão e clique na aba Negociação.',
+      'Clique em qualquer célula da tabela e aperte Ctrl+A (seleciona a aba inteira, com a linha de títulos) e depois Ctrl+C.',
+      'Volte para o RD, clique no campo abaixo e aperte Ctrl+V. Não precisa clicar em Salvar: ao colar, aparece em verde quantas negociações foram lidas e a data.',
+      'Pronto: é só analisar as conversas normalmente ("1. Analisar" ou "Analisar a conversa aberta"). A aba só é usada quando o CPF, a proposta e o nome não levam ao cliente.',
+      'Atualize colando de novo no começo do dia (ou sempre que entrarem negociações novas): a aba colada não se atualiza sozinha. Ela fica só neste navegador; cada atendente cola no seu.',
+    ].forEach(t => ngPassos.append(el('li', null, t)));
+    const ngCartao = el('div', 'margin-top:6px', '');
+    ngCartao.append(estilo(el('div', null, 'No cartão da conversa:'), c => 'font-weight:650;color:' + c.txt),
+      el('div', null, '• "Negociação: achado pelo número do RD…" (Info): o cliente veio da aba; o contato do RD é outra pessoa. É esperado, não é erro.'),
+      el('div', null, '• "Negociação: o número do RD aparece na aba para N clientes…" (Atenção): o número está em mais de uma negociação (normal para lojista). Foi usado o cliente citado na conversa ou, sem isso, o contato mais recente. Confira se é o certo; se não for, desmarque a conversa (os dados do cartão não são editáveis) ou peça o CPF ao cliente e clique em "Analisar a conversa aberta" de novo: o CPF citado desempata.'),
+      el('div', null, '• "…cole a aba Negociação do planilhão…": a aba ainda não foi colada neste navegador. "…não está na aba Negociação colada": o número não aparece na aba (ou a aba está desatualizada).'));
+    ngComo.append(ngPassos, ngCartao);
+    const ngCampo = estilo(el('textarea'), c => 'width:100%;box-sizing:border-box;height:58px;resize:vertical;padding:8px 10px;border:1px solid ' + c.borda2 + ';border-radius:8px;background:' + c.campo + ';color:' + c.txt + ';font:12px ' + FONTE + ';outline:none;' + TRANS);
+    ngCampo.placeholder = 'Clique aqui e aperte Ctrl+V para colar a aba Negociação (copiada com Ctrl+A, Ctrl+C no Excel)';
+    ngCampo.title = 'Só colar (Ctrl+V): o texto não fica no campo, só o resultado em verde abaixo';
+    const ngInfo = el('div', 'font-size:12px;font-weight:600');
+    const ngLimpar = botao('mini', 'Apagar a aba colada');
+    ngCorpo.append(ngExplica, ngComo, ngCampo, ngInfo, ngLimpar);
+    ngBox.append(ngCorpo);
+    const rdNegociacao = () => { const v = GM_getValue('rdNegociacao', null); return v && Array.isArray(v.regs) ? v : null; };
+    const pintarNegociacao = () => {
+      const v = rdNegociacao(), c = C();
+      ngInfo.textContent = v ? v.regs.length + ' negociações com número de contato, coladas em ' + new Date(v.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Nada colado ainda: sem a aba, o cruzamento pelo número de contato não é feito.';
+      ngInfo.style.color = v ? c.okTxt : c.txt3;
+      ngLimpar.style.display = v ? '' : 'none';
+      ngChip.textContent = v ? '● ' + v.regs.length + ' · ' + new Date(v.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '● não colada';
+      ngChip.style.cssText = v ? chipCss(c.okTxt, c.okSuave, c.okBorda) : chipCss(c.txt3, c.sup2, c.borda2);
+    };
+    // lê ao colar: o texto não fica no campo (são centenas de linhas), só o resultado
+    ngCampo.addEventListener('paste', e => {
+      const txt = (e.clipboardData || window.clipboardData).getData('text');
+      e.preventDefault();
+      const r = rdLerNegociacao(txt);
+      if (r.erro) return status('Aba Negociação: ' + r.erro + '.');
+      if (!r.regs.length) return status('Aba Negociação: nenhuma linha com "Número Contato" e Proposta/CPF.');
+      GM_setValue('rdNegociacao', { em: Date.now(), regs: r.regs });
+      pintarNegociacao();
+      status('Aba Negociação salva: ' + r.regs.length + ' negociações com número de contato.');
+    });
+    ngCampo.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey)) e.preventDefault(); });   // só colar
+    ngLimpar.onclick = () => { if (!confirm('Apagar a aba Negociação colada neste navegador?')) return; GM_deleteValue('rdNegociacao'); pintarNegociacao(); status('Aba Negociação apagada deste navegador.'); };
     // modelo: sempre automático (escolhido nesta página). Modelo salvo por versões anteriores (13.4–13.10) é descartado.
     let modeloAuto = '';
     GM_deleteValue('geminiModelo'); GM_deleteValue('geminiModeloManual');
@@ -9562,7 +9619,7 @@
     // lista: título com os contadores do dia e os cartões das conversas
     const cabLista = el('div', 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 2px 0');
     const tabela = el('div', 'display:flex;flex-direction:column;gap:8px');
-    corpo.append(cfgBox, st, acoes, cabLista, tabela);
+    corpo.append(cfgBox, ngBox, st, acoes, cabLista, tabela);
     // troca de tema (só o painel): reaplica as cores de todos os elementos e redesenha a lista
     const repintar = () => {
       fixos.forEach(([e, f]) => { const d = e.style.display; e.style.cssText = f(C()); if (d) e.style.display = d; });
@@ -9609,7 +9666,7 @@
         // divergência = identidade (CPF, nome, cliente não confirmado, telefone repetido); proposta diferente da citada = atenção
         tipo: /não consegui confirmar|^CPF d.* é diferente|^o CPF do Perfil|^nome no ER .* é diferente|diferente do cadastro|não bate|é o mesmo de/i.test(t) ? 'divergencia'
           : /^ER: (abra o ER|sessão do ER|o ER não respondeu|resposta do ER sem|a conta )/.test(t) ? 'er'
-          : /^ER: \d+ propostas|^ER: não deu pelo|usei a mais recente/.test(t) ? 'info'
+          : /^ER: \d+ propostas|^ER: não deu pelo|usei a mais recente|^Negociação: achado/.test(t) ? 'info'
           : 'atencao' }))
         .sort((a, b) => ['divergencia', 'er', 'atencao', 'info'].indexOf(a.tipo) - ['divergencia', 'er', 'atencao', 'info'].indexOf(b.tipo));
     };
@@ -10204,6 +10261,80 @@
       if (citada && citada !== p) avisos.push('a conversa cita a proposta ' + citada.proposta + ', mas a efetivada é a ' + p.proposta);
       return { p, avisos };
     }
+    /* ---- planilhão, aba Negociação (colada no painel): número que chamou no RD → cliente ---- */
+    // Cliente que chama por número de terceiro (parente, amigo) ou lojista que chama por vários clientes: o telefone do RD
+    // não está no cadastro do ER e o nome do contato não é o do cliente. A aba Negociação registra o "Número Contato" de
+    // cada negociação com a Proposta, o CPF e o Nome do cliente: o número do RD leva ao cliente, que é procurado no ER.
+    // O funcionário copia a aba no Excel (Ctrl+A, Ctrl+C) e cola no painel; fica só neste navegador (GM 'rdNegociacao').
+    // TSV do Excel: campo com tab, quebra de linha ou aspas vem entre aspas, com "" para cada aspa
+    const rdTsvLinhas = txt => {
+      const linhas = []; let lin = [], campo = '', i = 0, aspas = false;
+      const s = String(txt || '').replace(/\r\n?/g, '\n');
+      while (i < s.length) {
+        const ch = s[i];
+        if (aspas) {
+          if (ch === '"') { if (s[i + 1] === '"') { campo += '"'; i += 2; continue; } aspas = false; i++; continue; }
+          campo += ch; i++; continue;
+        }
+        if (ch === '"' && campo === '') { aspas = true; i++; continue; }
+        if (ch === '\t') { lin.push(campo); campo = ''; i++; continue; }
+        if (ch === '\n') { lin.push(campo); linhas.push(lin); lin = []; campo = ''; i++; continue; }
+        campo += ch; i++;
+      }
+      if (campo !== '' || lin.length) { lin.push(campo); linhas.push(lin); }
+      return linhas;
+    };
+    const rdChaveCol = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    // telefone nacional: só dígitos, sem o 55 do país (número com DDD tem 10 ou 11 dígitos)
+    const rdTelNacional = t => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 12 && d.startsWith('55') ? d.slice(2) : d; };
+    // mesmo número: DDD + número iguais; se um dos dois veio sem DDD ou sem o 9, os 8 últimos dígitos
+    const rdMesmoTel = (a, b) => { a = rdTelNacional(a); b = rdTelNacional(b); if (a.length < 8 || b.length < 8) return false; return a.length === b.length ? a === b : a.slice(-8) === b.slice(-8); };
+    const rdDataBr = t => { const m = String(t || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (!m) return 0; const a = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return new Date(a, +m[2] - 1, +m[1]).getTime() || 0; };
+    // texto colado → registros { tel, proposta, cpf, nome, data }. Acha a linha de cabeçalho pelos nomes das colunas
+    // (a ordem das colunas na aba pode mudar); devolve { erro } se faltar alguma coluna necessária.
+    function rdLerNegociacao(txt) {
+      const linhas = rdTsvLinhas(txt);
+      const precisa = { tel: 'numero contato', proposta: 'proposta', cpf: 'cpf', nome: 'nome' };
+      const iCab = linhas.findIndex(l => { const k = l.map(rdChaveCol); return k.includes(precisa.tel) && (k.includes('cpf') || k.includes('proposta')); });
+      if (iCab < 0) return { erro: 'não achei a coluna "Número Contato" (copie a aba Negociação inteira, com a linha de títulos)' };
+      const cab = linhas[iCab].map(rdChaveCol), col = {};
+      Object.entries(precisa).forEach(([k, nome]) => { col[k] = cab.indexOf(nome); });
+      col.data = cab.indexOf('data do contato');
+      const faltam = ['proposta', 'cpf', 'nome'].filter(k => col[k] < 0);
+      if (faltam.length === 3) return { erro: 'a aba colada não tem as colunas Proposta, CPF nem Nome' };
+      const v = (l, k) => (col[k] >= 0 ? String(l[col[k]] || '').replace(/\s+/g, ' ').trim() : '');
+      const regs = [];
+      linhas.slice(iCab + 1).forEach(l => {
+        const tel = rdTelNacional(v(l, 'tel'));
+        if (tel.length < 8) return;
+        const cpf = v(l, 'cpf').replace(/\D/g, ''), proposta = v(l, 'proposta').replace(/\D/g, '');
+        if (!cpf && !proposta) return;
+        regs.push({ tel, proposta, cpf: cpf.length === 11 ? cpf : '', nome: v(l, 'nome'), data: v(l, 'data') });
+      });
+      return { regs };
+    }
+    // clientes da aba com o número do RD. Linhas do mesmo cliente (mesmo CPF ou proposta) viram uma só, com a data mais
+    // recente. Mais de um cliente (lojista): desempata pelo que a conversa cita (CPF, proposta ou nome); senão fica o de
+    // "Data do Contato" mais recente, com os outros no aviso.
+    function rdNegociacaoPorTelefone(regs, telRD, d) {
+      const doNumero = (regs || []).filter(r => rdMesmoTel(r.tel, telRD));
+      if (!doNumero.length) return null;
+      const clientes = [];
+      doNumero.forEach(r => {
+        const c = clientes.find(x => (r.cpf && x.cpf === r.cpf) || (r.proposta && x.proposta === r.proposta));
+        if (!c) clientes.push({ ...r, ms: rdDataBr(r.data) });
+        else if (rdDataBr(r.data) > c.ms) Object.assign(c, { ...r, cpf: r.cpf || c.cpf, proposta: r.proposta || c.proposta, ms: rdDataBr(r.data) });
+      });
+      clientes.sort((a, b) => b.ms - a.ms);
+      if (clientes.length === 1) return { cliente: clientes[0], outros: [] };
+      d = d || {};
+      const cpfs = [d.cpfPerfil, d.cpfConversa].map(c => String(c || '').replace(/\D/g, '')).filter(Boolean);
+      const nomes = (d.nomes || []).map(rdChaveCol).filter(Boolean);
+      const citado = clientes.find(c => (c.cpf && cpfs.includes(c.cpf)) || (c.proposta && c.proposta === String(d.propostaConversa || ''))
+        || (c.nome && nomes.includes(rdChaveCol(c.nome))));
+      const cliente = citado || clientes[0];
+      return { cliente, outros: clientes.filter(c => c !== cliente), porConversa: !!citado };
+    }
     // Procura o cliente no ER por vários caminhos, porque o CPF do Perfil pode estar errado (ou ser de outra pessoa):
     //   1) CPF do Perfil  2) CPF que o cliente escreveu  3) proposta citada na conversa  4) nome completo (só nome igual)
     // Cada achado é CONFIRMADO na aba Cliente da proposta: o telefone do RD ou o nome conhecido têm de bater com o cadastro.
@@ -10219,13 +10350,24 @@
       (d.nomes || []).filter(n => /\S+\s+\S+/.test(n || '')).forEach(n => add('nome', n.trim(), 'nome ' + n.trim()));
       tentativas.forEach(t => { if (t.tipo === 'cpf' && !t.semDv && !cpfValido(t.valor)) t.invalida = true; });   // inclui o dígito verificador
       const validas = tentativas.filter(t => !t.invalida);
-      if (!validas.length) return { avisos: [d.lojista ? 'lojista: a conversa não cita CPF, proposta nem nome completo do cliente para consultar o ER' : 'sem CPF, proposta ou nome completo para consultar o ER'] };
+      // reserva: o número do RD na aba Negociação colada (cliente que chamou por número de terceiro, ou lojista). Só é
+      // tentada quando os caminhos acima não acham o cliente ou não o confirmam. Vale como confirmação (o número que chamou
+      // está registrado naquela negociação).
+      const neg = rdNegociacao() ? rdNegociacaoPorTelefone(rdNegociacao().regs, d.telefoneRD || d.telefone, d) : null;
+      const tNeg = neg && (neg.cliente.cpf && cpfValido(neg.cliente.cpf) ? { tipo: 'cpf', valor: neg.cliente.cpf } : neg.cliente.proposta ? { tipo: 'proposta', valor: neg.cliente.proposta } : null);
+      if (tNeg) {
+        tNeg.rotulo = 'número do RD na aba Negociação do planilhão (' + (neg.cliente.nome || 'proposta ' + neg.cliente.proposta) + ')';
+        tNeg.negociacao = neg;
+      }
+      if (!validas.length && !tNeg) return { avisos: [(d.lojista ? 'lojista: a conversa não cita CPF, proposta nem nome completo do cliente para consultar o ER' : 'sem CPF, proposta ou nome completo para consultar o ER') +
+        (rdNegociacao() ? ' (o número do RD também não está na aba Negociação colada)' : ' (cole a aba Negociação do planilhão no painel para procurar pelo número do RD)')] };
       const nomesConhecidos = (d.nomes || []).filter(Boolean).map(semAcento);
       const fim8 = t => String(t || '').replace(/\D/g, '').slice(-8);
       const telRD = fim8(d.telefone);
       const naoAchou = [];
       let reserva = null;
-      for (const t of validas) {
+      for (const t of [...validas, ...(tNeg ? [tNeg] : [])]) {
+        if (t === tNeg && reserva && reserva.confirmado) break;   // os caminhos normais já acharam e confirmaram
         const res = await erMesa(t.valor);
         // CPF com dígito errado que o ER recusa como busca: só esse caminho falha, os outros continuam
         if (res.erro && t.semDv && /sem a lista/.test(res.erro)) { naoAchou.push(t.rotulo + ': o ER recusou a busca'); continue; }
@@ -10241,7 +10383,8 @@
         // lojista: o telefone e o nome do contato são da loja; o CPF ou a proposta que o lojista escreveu identificam o cliente
         // (o CPF com dígito errado não conta: precisa do telefone ou do nome para confirmar)
         const peloLojista = !!d.lojista && ((t.tipo === 'cpf' && !t.semDv) || t.tipo === 'proposta');
-        const achado = { t, esc, cad, confirmado: porTelefone || porNome || peloLojista, como: porTelefone ? 'telefone' : porNome ? 'nome' : peloLojista ? 'dado citado pelo lojista' : '' };
+        const pelaNegociacao = t === tNeg;
+        const achado = { t, esc, cad, confirmado: porTelefone || porNome || peloLojista || pelaNegociacao, como: porTelefone ? 'telefone' : porNome ? 'nome' : peloLojista ? 'dado citado pelo lojista' : pelaNegociacao ? 'número na aba Negociação' : '' };
         if (achado.confirmado) { reserva = achado; break; }
         if (!reserva) reserva = achado;
         naoAchou.push(t.rotulo + ' (achou ' + (esc.p.nome || 'outra pessoa') + ', que não bate com o telefone nem com o nome do RD)');
@@ -10249,6 +10392,9 @@
       if (!reserva) return { avisos: ['ER: nenhuma proposta encontrada (' + naoAchou.join('; ') + ')'] };
       const { t, esc, cad } = reserva;
       const avisos = [...esc.avisos];
+      // vários clientes com o mesmo número na aba (lojista): diz qual foi usado e quais ficaram de fora
+      if (t === tNeg && neg.outros.length) avisos.push('Negociação: o número do RD aparece na aba para ' + (neg.outros.length + 1) + ' clientes; usei ' + (neg.cliente.nome || neg.cliente.proposta) +
+        (neg.porConversa ? ' (citado na conversa)' : ' (contato mais recente' + (neg.cliente.data ? ', ' + neg.cliente.data : '') + ')') + '. Os outros: ' + neg.outros.map(o => (o.nome || 'proposta ' + o.proposta) + (o.data ? ' (' + o.data + ')' : '')).join(', ') + '; confira se é o cliente certo');
       if (naoAchou.length) avisos.unshift('ER: não deu pelo ' + naoAchou.join('; ') + '. Achei pelo ' + t.rotulo);
       if (!reserva.confirmado) avisos.unshift('⚠ ER: não consegui confirmar que é o mesmo cliente (telefone e nome do RD não batem com o cadastro da proposta ' + esc.p.proposta + '); confira antes de encerrar');
       const cpfER = cad && cad.cpf && cad.cpf.length === 11 ? fmtCpf(cad.cpf) : '';
@@ -10257,7 +10403,7 @@
       const vendedor = await erVendedor(esc.p.proposta);
       if (!vendedor) avisos.push('ER: vendedor não encontrado no detalhe da proposta ' + esc.p.proposta);
       return { proposta: esc.p.proposta, nome: (cad && cad.nome) || esc.p.nome, cpf: cpfER, filial: esc.p.filial, situacao: esc.p.situacao, vendedor,
-        confirmado: reserva.confirmado, achadoPor: t.rotulo, avisos };
+        confirmado: reserva.confirmado, achadoPor: t.rotulo, pelaNegociacao: t === tNeg, avisos };
     }
 
     /* ---- analisar UMA conversa (usado pela lista de vencidas e pelo botão "Analisar a conversa aberta") ---- */
@@ -10309,11 +10455,13 @@
         // cruzamento com o ER (Mesa de Crédito): proposta, nome, filial e vendedor
         status(rotulo + ' (consultando o ER)...');
         const nomeIA = (j.nome_cliente || '').trim();
-        const er = await cruzarER({ cpfPerfil, cpfConversa, cpfsSemDv, propostaConversa: reg.proposta, telefone: lojista ? '' : reg.telefone, lojista,
+        const er = await cruzarER({ cpfPerfil, cpfConversa, cpfsSemDv, propostaConversa: reg.proposta, telefone: lojista ? '' : reg.telefone, telefoneRD: reg.telefone, lojista,
           nomes: [...new Set([nomePerfil, nomeIA, !lojista && /\S+\s+\S+/.test(reg.nome) ? reg.nome : ''].filter(Boolean))] });
         if (er.proposta) {
           const nomeER = er.nome || '';
-          if (!lojista && er.confirmado && nomeER && reg.nomeCliente && semAcento(nomeER) !== semAcento(reg.nomeCliente)) avisos.push('nome no ER (' + nomeER + ') é diferente do RD (' + reg.nomeCliente + ')');
+          // achado pelo número na aba Negociação: o contato do RD é outra pessoa (terceiro ou loja), não é divergência
+          if (er.pelaNegociacao) avisos.push('Negociação: achado pelo número do RD na aba Negociação do planilhão' + (reg.nomeCliente && nomeER && semAcento(nomeER) !== semAcento(reg.nomeCliente) ? ' (o contato no RD, ' + reg.nomeCliente + ', é outra pessoa)' : ''));
+          else if (!lojista && er.confirmado && nomeER && reg.nomeCliente && semAcento(nomeER) !== semAcento(reg.nomeCliente)) avisos.push('nome no ER (' + nomeER + ') é diferente do RD (' + reg.nomeCliente + ')');
           if (reg.proposta && reg.proposta !== er.proposta && !(er.avisos || []).some(a => /a conversa cita/.test(a))) avisos.push('a conversa cita a proposta ' + reg.proposta + ', que não é a do cliente no ER (usei a ' + er.proposta + ')');
           // o CPF da planilha passa a ser o do cadastro no ER (corrige o CPF errado do Perfil)
           Object.assign(reg, { proposta: er.proposta, nomeCliente: nomeER || reg.nomeCliente, cpf: er.cpf || reg.cpf, filial: er.filial || '', vendedor: er.vendedor || '',
