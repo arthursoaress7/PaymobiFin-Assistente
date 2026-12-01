@@ -30,6 +30,16 @@ Encerra os atendimentos com cadeado da lista "Meus atendimentos" (ícone com tí
 - Com mais de um topo montado na página, vale o visível que tem o botão Encerrar (`cabecalho`).
 4. **Copiar linhas da planilha** — copia (TSV) as linhas A–M dos encerrados do dia. Cada célula sai sem tab, quebra de linha e aspas duplas (`celulaTsv`): uma célula começando com `"` (ex.: nome de contato `" Abençoada`) fazia a planilha abrir um campo entre aspas e jogar todas as linhas seguintes numa coluna só.
 
+## Aba Negociação do planilhão (número de terceiro / lojista)
+
+Cliente que chama por número de outra pessoa, ou lojista que chama por vários clientes: o telefone do RD não está no cadastro do ER e o nome do contato não é o do cliente. A aba **Negociação** do planilhão registra o **"Número Contato"** de cada negociação com Proposta, CPF e Nome.
+
+- **Como entra no script:** o funcionário abre a aba no Excel, Ctrl+A, Ctrl+C e cola no quadro **"Planilhão: aba Negociação"** do painel. O script lê na hora (`rdLerNegociacao`: acha a linha de títulos pelos nomes das colunas, entende o TSV do Excel com campos entre aspas) e guarda só telefone, proposta, CPF, nome e data do contato em GM `rdNegociacao` (só neste navegador). O texto colado não fica no campo. Para atualizar, cola de novo; "Apagar a aba colada" remove.
+- **Quando é usada:** em `cruzarER`, depois dos caminhos normais (CPF do Perfil, CPF escrito, proposta citada, nome completo), só se nenhum deles achou **e confirmou** o cliente. Também quando a conversa não traz nenhum dado (o caso principal do terceiro).
+- **Telefone:** compara DDD + número (sem o 55); se um dos lados veio sem DDD ou sem o 9, os 8 últimos dígitos (`rdMesmoTel`). Vale também para lojista (usa o telefone do RD mesmo quando o contato é loja).
+- **Vários clientes no mesmo número** (`rdNegociacaoPorTelefone`): linhas do mesmo cliente viram uma. Desempata pelo que a conversa cita (CPF, proposta ou nome); senão fica o de **"Data do Contato" mais recente**, com aviso de atenção listando os outros.
+- **Confirmação:** o cliente achado pelo número na aba conta como confirmado (o número que chamou está naquela negociação). O cartão mostra o aviso informativo "Negociação: achado pelo número do RD…" no lugar de "nome no ER é diferente do RD".
+
 ## Categorias permitidas
 
 Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `responseSchema`; resposta fora da lista é recusada). **"PaymobiFin - Teste" fica de fora.**
@@ -60,6 +70,7 @@ CPF (nos mesmos formatos aceitos na busca do CPF), telefone e e-mail saem do tex
 
 | Chave | Conteúdo |
 |---|---|
+| `rdNegociacao` | Aba Negociação colada: `{ em, regs: [{ tel, proposta, cpf, nome, data }] }` (só neste navegador) |
 | `geminiChave` | Chave da API do Gemini (só neste navegador, sem criptografia) |
 | (modelo) | Sempre automático, sem campo no painel: primeiro os **Flash-Lite** estáveis, depois os Flash cheios estáveis, preview/experimental por último; troca sozinho quando um não responde ou fica sem cota. As chaves antigas `geminiModelo`/`geminiModeloManual` são apagadas ao abrir |
 | `rdAnalises` | `{ dia, itens: [...] }` — análises do dia |
