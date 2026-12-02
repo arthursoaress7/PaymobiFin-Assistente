@@ -2241,9 +2241,17 @@
                 <button id="mf-at-copiar" class="verde mf-cheia">Copiar linha da planilha</button>
                 <button id="mf-at-registrar" class="azul">Registrar no histórico</button>
                 <button id="mf-at-mensagem" class="cinza">Mensagem p/ grupo</button>
+                <button id="mf-at-confirmacao" class="cinza" title="Depois que o grupo aceita: condições para o cliente confirmar, antes do pagamento">Confirmação p/ cliente</button>
+                <button id="mf-at-pagamento" class="cinza" title="Depois que o cliente confirma: retorno com os dados de pagamento (PIX/TED) e validade">Pagamento p/ cliente</button>
                 <button id="mf-at-novo" class="cinza mf-cheia">Novo atendimento</button>
               </div>
               <div id="mf-at-msg-caixa" style="display:none;margin-top:8px">
+                <div id="mf-at-msg-etapa" class="mf-info" style="margin-bottom:4px"></div>
+                <div id="mf-at-msg-extra" class="mf-linha" style="display:none;margin-bottom:4px;gap:6px;flex-wrap:wrap">
+                  <select id="mf-at-msg-trat" title="Tratamento"><option value="Senhor">Senhor</option><option value="Senhora">Senhora</option></select>
+                  <label id="mf-at-msg-prazo-rot">Validade <input id="mf-at-msg-prazo" type="number" min="1" style="width:56px"> dias úteis</label>
+                  <label id="mf-at-msg-ted-rot"><input id="mf-at-msg-ted" type="checkbox"> Incluir conta TED</label>
+                </div>
                 <textarea id="mf-at-msg-texto" style="height:150px" placeholder="Mensagem do acordo (pode editar antes de copiar)"></textarea>
                 <button id="mf-at-msg-copiar" class="verde" style="width:100%;margin-top:4px">Copiar mensagem</button>
               </div>
@@ -4802,7 +4810,27 @@
       },
 
     };
+    /* ---- Confirmação ao cliente (antes do pagamento): condições aceitas pelo grupo, para o cliente confirmar.
+       Fluxo do Atendimento: Negociação > simulação p/ grupo > CONFIRMAÇÃO p/ cliente > Renegociação > retorno p/ cliente com dados de pagamento > cliente paga > histórico.
+       Gerada na mesma camada da "Mensagem p/ grupo" (botão "Confirmação p/ cliente"); chave editável 'confirma:<modalidade>'. Mesmas chaves da modalidade. */
+    const NG_CONFIRMACOES = {
+      folego: {   // texto aprovado em 20/11/2026 (era o retornoFolego até 27/11)
+        nome: 'Confirmação ao cliente — Campanha do Fôlego', desc: 'Antes do pagamento: confirma com o cliente as condições do Fôlego aceitas pelo grupo. Valores da Campanha do Fôlego do Atendimento.',
+        campos: ['nome', 'tratamento', 'parcela_negociada', 'valor_total_juros', 'valor_pago_parcial', 'data_pagamento', 'valor_restante', 'data_restante'],
+        obrig: ['nome', 'tratamento', 'parcela_negociada', 'valor_total_juros', 'valor_pago_parcial', 'data_pagamento', 'valor_restante', 'data_restante'],
+        texto: '{{tratamento}} {{primeiro_nome}}, conforme sua solicitação, gostaríamos de confirmar as condições do acordo referente {{parcela_ref}} do seu contrato.\nO acordo ficou estabelecido da seguinte forma:\n\n* Valor total atualizado com juros: {{valor_total_juros}}\n* Primeiro pagamento: {{valor_pago_parcial}}, em {{data_pagamento}}.\n* Pagamento do valor restante: {{valor_restante}}, em {{data_restante}}.\n\nPor gentileza, confirme se está de acordo com os valores e as datas informadas para que possamos dar continuidade à formalização do acordo.',
+      },
+      entrada: {   // no mesmo padrão do Fôlego; condições ACEITAS (vazia = a solicitada). Texto a validar com a equipe
+        nome: 'Confirmação ao cliente — Renegociação', desc: 'Antes do pagamento: confirma com o cliente as condições da renegociação aceitas pelo grupo (vazias = as solicitadas).',
+        campos: ['nome', 'tratamento', 'aceita_valor_entrada', 'aceita_data_entrada', 'aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_proximo_vencimento'],
+        obrig: ['nome', 'tratamento', 'aceita_quantidade_parcelas', 'aceita_valor_parcela'],
+        texto: '{{tratamento}} {{primeiro_nome}}, conforme sua solicitação, gostaríamos de confirmar as condições da renegociação do seu contrato.\nA renegociação ficou estabelecida da seguinte forma:\n\n* Entrada: {{aceita_valor_entrada}}, em {{aceita_data_entrada}}.\n* {{aceita_quantidade_parcelas}} parcelas de {{aceita_valor_parcela}}.\n* Primeiro vencimento após a entrada: {{aceita_proximo_vencimento}}.\n\nPor gentileza, confirme se está de acordo com os valores e as datas informadas para que possamos dar continuidade à formalização da renegociação.',
+      },
+    };
+    // retorno com dados de pagamento (depois que o cliente confirma), por modalidade: os modelos da aba Mensagens
+    const AT_RETORNO_MOD = { folego: 'retornoFolego', entrada: 'retornoPix' };
     const NG_ALL = { ...NG_MODELOS };
+    Object.entries(NG_CONFIRMACOES).forEach(([k, m]) => { NG_ALL['confirma:' + k] = m; });
     Object.entries(NG_MODALIDADES).forEach(([k, md]) => { NG_ALL['acordo:' + k] = { ...md, nome: 'Acordo realizado — ' + md.nome, desc: 'Acordo realizado: ' + md.nome + '. Registra só o que foi efetivamente combinado.' }; });
     // modalidades removidas em 19/11/2026 (mensagens excessivas; parcial: a Campanha do Fôlego faz o mesmo): só o nome, para o histórico antigo continuar legível
     const NG_MOD_REMOVIDAS = { mensal: 'Novo valor mensal', parcelamento: 'Parcelamento (quantidade × valor)', vencimento: 'Alteração da data de vencimento', antecipacao: 'Antecipação / quitação', regularizacao: 'Regularização de parcela(s) em atraso', semacordo: 'Sem acordo / pagamento normal', parcial: 'Pagamento parcial + restante', geral: 'Condições gerais (modelo anterior)' };
@@ -7296,6 +7324,8 @@
         $('#mf-at-g-acomp').style.display = reneg ? 'none' : '';
         $('#mf-at-g-reneg').style.display = reneg ? '' : 'none';
         $('#mf-at-resultado-rot').style.display = '';   // Resultado nas duas telas: a mensagem do grupo diz a operação
+        $('#mf-at-confirmacao').style.display = ngCtx === 'negociacao' ? '' : 'none';   // fluxo: Negociação > grupo > confirmação p/ cliente
+        $('#mf-at-pagamento').style.display = ngCtx === 'renegociacao' ? '' : 'none';   //        Renegociação > pagamento p/ cliente > histórico
         $('#mf-at-linha-parcela').style.display = reneg ? 'none' : '';
         $('#mf-at-rot-pedido').textContent = reneg ? 'Acordo Solicitado' : 'Pedido do cliente';
         $('#mf-at-copiar').textContent = reneg ? 'Copiar linhas da Renegociação' : 'Copiar linha da Negociação';
@@ -7580,14 +7610,38 @@
         : 'Linha copiada (' + AT_COL_NEG.length + ' colunas, Proposta → Negociação Concluída?). Cole na coluna Proposta da aba Negociação. Campos vazios vão em branco.');
       if (atFolegoAuto()) atRegistrar(true);
     };
-    $('#mf-at-mensagem').onclick = () => {
-      const f = ngFaltando();
-      if (f.length) return msg('Para a mensagem, preencha:\n- ' + f.join('\n- '));
+    $('#mf-at-mensagem').onclick = () => atMsgGerar('grupo');
+    /* ---- etapas do fluxo na mesma camada de mensagens: 1 grupo / 2 confirmação / 3 pagamento ---- */
+    let atMsgEtapa = 'grupo';
+    function atMsgGerar(etapa) {
+      const mod = ngModalidade();
+      const chave = etapa === 'confirmacao' ? (NG_CONFIRMACOES[mod] ? 'confirma:' + mod : '') : etapa === 'pagamento' ? (AT_RETORNO_MOD[mod] || '') : ngChave();
+      if (!chave) return msg('A modalidade "' + ngModNome(mod) + '" ainda não tem ' + (etapa === 'confirmacao' ? 'confirmação' : 'retorno com dados de pagamento') + ' para o cliente.');
+      const def = NG_ALL[chave];
+      if (etapa !== 'grupo') {   // extras desta etapa (ficam em ngValores, como os outros campos)
+        if (!ngValores.tratamento) ngValores.tratamento = 'Senhor';
+        if (ngValores.prazo_dias_uteis == null || ngValores.prazo_dias_uteis === '') ngValores.prazo_dias_uteis = '5';
+        if (ngValores.incluir_ted == null) ngValores.incluir_ted = !!(ngPagamento().banco || ngPagamento().conta);
+      }
+      const usa = c => etapa !== 'grupo' && def.campos.includes(c);
+      $('#mf-at-msg-extra').style.display = etapa === 'grupo' ? 'none' : 'flex';
+      $('#mf-at-msg-trat').style.display = usa('tratamento') ? '' : 'none'; $('#mf-at-msg-trat').value = ngValores.tratamento || 'Senhor';
+      $('#mf-at-msg-prazo-rot').style.display = usa('prazo_dias_uteis') ? '' : 'none'; $('#mf-at-msg-prazo').value = ngValores.prazo_dias_uteis || '';
+      $('#mf-at-msg-ted-rot').style.display = usa('incluir_ted') ? '' : 'none'; $('#mf-at-msg-ted').checked = !!ngValores.incluir_ted;
+      atMsgEtapa = etapa;
       $('#mf-at-msg-caixa').style.display = '';
-      $('#mf-at-msg-texto').value = ngMontar(ngTextoModelo(ngChave()));
+      $('#mf-at-msg-etapa').textContent = { grupo: '1. Mensagem para o grupo', confirmacao: '2. Confirmação para o cliente (antes do pagamento)', pagamento: '3. Retorno para o cliente com os dados de pagamento' }[etapa] + ' — ' + def.nome;
+      const f = etapa === 'grupo' ? ngFaltando() : def.obrig.filter(c => !ngValor(c)).map(c => c in NG_VARS_PAGAMENTO ? NG_VARS_PAGAMENTO[c] + ' (Configurações > Gerador de negociações)' : ((def.rotulos && def.rotulos[c]) || NG_CAMPOS[c].rot));
+      if (f.length) { $('#mf-at-msg-texto').value = ''; return msg('Para a mensagem, preencha:\n- ' + f.join('\n- ')); }
+      $('#mf-at-msg-texto').value = ngMontar(ngTextoModelo(chave));
       msg('Mensagem gerada (modelo editável em Configurações > Gerador de negociações). Revise e copie.');
-    };
-    $('#mf-at-msg-copiar').onclick = () => { const t = $('#mf-at-msg-texto').value; if (!t.trim()) return msg('Gere a mensagem antes.'); GM_setClipboard(t, 'text'); msg('Mensagem copiada.'); if (atFolegoAuto()) atRegistrar(true); };
+    }
+    $('#mf-at-confirmacao').onclick = () => atMsgGerar('confirmacao');
+    $('#mf-at-pagamento').onclick = () => atMsgGerar('pagamento');
+    $('#mf-at-msg-trat').onchange = () => { ngValores.tratamento = $('#mf-at-msg-trat').value; atMsgGerar(atMsgEtapa); };
+    $('#mf-at-msg-prazo').oninput = () => { ngValores.prazo_dias_uteis = $('#mf-at-msg-prazo').value; atMsgGerar(atMsgEtapa); };
+    $('#mf-at-msg-ted').onchange = () => { ngValores.incluir_ted = $('#mf-at-msg-ted').checked; atMsgGerar(atMsgEtapa); };
+    $('#mf-at-msg-copiar').onclick = () => { const t = $('#mf-at-msg-texto').value; if (!t.trim()) return msg('Gere a mensagem antes.'); GM_setClipboard(t, 'text'); msg('Mensagem copiada.'); if (atMsgEtapa === 'grupo' && atFolegoAuto()) atRegistrar(true); };
     $('#mf-at-sugerir').onclick = () => {
       const feitos = [];
       const set = (k, v, rot) => { if (v && !String(ngValores[k] || '').trim()) { ngValores[k] = v; feitos.push(rot); } };
