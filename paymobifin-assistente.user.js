@@ -5693,6 +5693,7 @@
         // parcela atual = a de menor número ainda em aberto (saldo > 0); total = Prazo do contrato
         const aberta = parcelas.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0).sort((a, b) => a.num - b.num)[0];
         if (aberta) put('parcelaAtual', String(aberta.num), 'Parcelas (1ª parcela com saldo em aberto)');
+        if (aberta && aberta.venc) put('vencParcelaAtual', ngData(aberta.venc), 'Parcelas (vencimento da parcela ' + aberta.num + ')');
         // última parcela vencida = a de MAIOR número já vencida e não paga (dias de atraso > 0 e saldo em aberto); vai para "A partir da parcela"
         const vencs = parcelas.map(p => p.venc).filter(Boolean).sort();
         if (vencs.length) put('periodoVenc', ngData(vencs[0]) + ' a ' + ngData(vencs[vencs.length - 1]), 'Parcelas (vencimento da 1ª à última)');
@@ -7661,9 +7662,10 @@
       atDesenhar(); msg('Pronto para um novo atendimento.');
     };
     // cliente da busca do topo -> ficha (pergunta antes de trocar o que já foi digitado). NUNCA o telefone da proposta.
-    function atAplicarCliente() {
+    function atAplicarCliente(auto) {   // auto = chamado pela busca (CAC terminou) com o Atendimento vazio: não troca de aba
+      auto = auto === true;
       const st = bsGet();
-      if (!st || !st.cliente) return msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
+      if (!st || !st.cliente) return auto ? undefined : msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
       const c = st.cliente.campos;
       const num = v => String(v || '').replace(/\D/g, '');
       const novos = {
@@ -7674,6 +7676,9 @@
       // "A partir da parcela" = última parcela vencida do contrato (sem parcela vencida: a 1ª em aberto)
       const pIni = c.ultimaVencida || c.parcelaAtual;
       if (pIni && !String(ngValores.parcela_inicial || '').trim()) novos.parcela_inicial = num(pIni);
+      // card Acordo (Campanha do Fôlego): parcela negociada = a parcela atual (1ª em aberto) e o vencimento dela, do CAC; só se vazios
+      if (c.parcelaAtual && !String(ngValores.parcela_negociada || '').trim()) novos.parcela_negociada = num(c.parcelaAtual);
+      if (c.vencParcelaAtual && !String(ngValores.vencimento || '').trim()) novos.vencimento = atIso(c.vencParcelaAtual);
       // Mensagens: campo que o modelo usa com outro sentido (ex.: "Valor da parcela" do retorno PIX = parcela do acordo) não é preenchido pela proposta
       const outroSentido = ngCtx === 'mensagens' ? (ngDef().rotulos || {}) : {};
       Object.keys(novos).forEach(k => { if (k in outroSentido) delete novos[k]; });
@@ -7684,11 +7689,12 @@
       if (novos.parcela_inicial && !ngValores.abrangencia_tipo) ngValores.abrangencia_tipo = 'apartir';
       atDebLimpar(); atDebTrazer(true);   // calculadora de débito: dados do cliente aplicado, sem o cálculo anterior
       atDesenhar();   // fica na tela atual (Negociação, Renegociação ou Mensagens)
+      if (auto) return msg('Dados de ' + (c.nome || 'cliente') + ' preenchidos no Atendimento (' + n + ' campo(s)), inclusive o card Acordo.');
       mostrarAba('neg');
       msg('Dados de ' + (c.nome || 'cliente') + ' aplicados (' + n + ' campo(s)).' + (ngCtx === 'mensagens' ? ' Revise e gere o texto.' : ' O número de contato não vem da proposta: digite o que o cliente usou.'));
     }
-    $('#mf-at-aplicar').onclick = atAplicarCliente;
-    $('#mf-ng-aplicar').onclick = atAplicarCliente;
+    $('#mf-at-aplicar').onclick = () => atAplicarCliente();
+    $('#mf-ng-aplicar').onclick = () => atAplicarCliente();
 
     /* ---- Desbloqueios: renderização e handlers ---- */
     function atDesbBloco(campos) {
@@ -9083,7 +9089,7 @@
     }
 
     const BS_CAMPOS = [['nome', 'Nome'], ['cpf', 'CPF'], ['proposta', 'Proposta'], ['situacao', 'Situação da proposta'], ['telefone', 'Telefone do cadastro (proposta)'], ['email', 'E-mail'],
-      ['valorParcela', 'Valor da parcela'], ['parcelaAtual', 'Parcela atual'], ['ultimaVencida', 'Última parcela vencida'], ['periodoVenc', 'Vencimentos do contrato'], ['totalParcelas', 'Total de parcelas'], ['entrada', 'Entrada'], ['valorCompra', 'Valor da compra'], ['vendedor', 'Vendedor'], ['imei', 'IMEI'], ['loja', 'Loja'],
+      ['valorParcela', 'Valor da parcela'], ['parcelaAtual', 'Parcela atual'], ['vencParcelaAtual', 'Vencimento da parcela atual'], ['ultimaVencida', 'Última parcela vencida'], ['periodoVenc', 'Vencimentos do contrato'], ['totalParcelas', 'Total de parcelas'], ['entrada', 'Entrada'], ['valorCompra', 'Valor da compra'], ['vendedor', 'Vendedor'], ['imei', 'IMEI'], ['loja', 'Loja'],
       ['dataProposta', 'Data da proposta'], ['filial', 'Filial (CAC)'], ['fpd', 'FPD'], ['parcelasAtraso', 'Parcelas em atraso'], ['diasAtraso', 'Dias de atraso'], ['vencMaisAntigo', 'Vencimento mais antigo']];
     function bsMostrar() {
       const st = bsGet(), caixa = $('#mf-bs-res');
@@ -9211,6 +9217,9 @@
       bsStatus('');
       bsMostrar();
       msg('Cliente localizado: ' + (cliente.campos.nome || '') + ' (Mesa' + (st.soCac ? '' : ' + CAC') + ').');
+      // Atendimento vazio: preenche sozinho com os dados do CAC (cliente, cobrança e card Acordo); com dados digitados, nada muda (usar "Aplicar cliente atual")
+      const atVazio = !atPlano.length && !$('#mf-ng-texto').value.trim() && !Object.entries(ngValores).some(([k, v]) => k !== 'responsavel' && NG_CAMPOS[k] && !['check', 'select'].includes(NG_CAMPOS[k].tipo) && String(v || '').trim());   // responsável padrão não conta
+      if (atVazio && ngCtx !== 'desbloqueios') atAplicarCliente(true);
     }
     setInterval(bsJuntarCac, 1000);
 
@@ -9231,7 +9240,7 @@
     }
     const bsReais = v => { const n = ngCentavos(String(v || '').replace(/\s*\(.*$/, '')); return n == null ? '' : (n / 100).toFixed(2).replace('.', ','); };
     // Atendimento: parcela atual = referência; "a partir da parcela" só é sugerida se estiver vazia. Telefone da proposta NUNCA.
-    $('#mf-bs-usar-neg').onclick = atAplicarCliente;
+    $('#mf-bs-usar-neg').onclick = () => atAplicarCliente();
     // CAC: abre a Consulta CAC (Mais) com o CPF do cliente; mostra o resultado que a busca já trouxe ou consulta agora
     $('#mf-bs-usar-cac').onclick = () => {
       const c = (bsGet() || {}).cliente; if (!c) return bsPreencher([]);
