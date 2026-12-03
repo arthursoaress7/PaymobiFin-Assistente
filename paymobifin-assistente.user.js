@@ -1277,6 +1277,10 @@
         #mf-p .mf-hs-item{border:1px solid #e2e8f0;border-left:4px solid #64748b;border-radius:6px;padding:6px 8px;margin-bottom:6px;cursor:pointer;font-size:12px}
         #mf-p .mf-hs-item.realizado{border-left-color:#16a34a}
         #mf-p .mf-hs-item.finalizado{border-left-color:#2563eb}
+        #mf-p input.mf-switch{appearance:none;-webkit-appearance:none;width:34px;height:18px;border-radius:9px;background:#9ca3af;position:relative;cursor:pointer;flex:none;margin:0 4px 0 0;border:0;padding:0}
+        #mf-p input.mf-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+        #mf-p input.mf-switch:checked{background:#16a34a}
+        #mf-p input.mf-switch:checked::after{left:18px}
         #mf-p .mf-hs-item.pendente{border-left-color:#ea580c}
         #mf-p .mf-hs-item.nao_concluido{border-left-color:#94a3b8}
         #mf-p .mf-hs-item.anulado{opacity:.6;border-left-color:#dc2626}
@@ -4672,8 +4676,12 @@
       valor_solicitado: { rot: 'Valor solicitado pelo cliente', tipo: 'moeda' },
       dia_solicitado: { rot: 'Dia de pagamento solicitado pelo cliente', tipo: 'dia' },
       vencimento_solicitado: { rot: 'Vencimento solicitado', tipo: 'data' },
-      parcela_antecipada: { rot: 'Parcela antecipada (ex.: 03/10)', tipo: 'texto' },
+      antecipa_varias: { rot: 'Várias parcelas', tipo: 'check', padrao: false, switch: true },
+      parcela_antecipada: { rot: 'Parcela(s) antecipada(s) (ex.: 3 ou 3 a 12)', tipo: 'texto' },
       vencimento_original: { rot: 'Vencimento original da parcela', tipo: 'data' },
+      vencimento_final: { rot: 'Vencimento original da última parcela', tipo: 'data' },
+      parcela_antecipada_txt: { rot: '"3°" / "3° a 12°" (da Parcela(s) antecipada(s))', tipo: 'calc' },
+      vencimento_original_txt: { rot: 'Vencimento original (uma data ou "x a y" com várias parcelas)', tipo: 'calc' },
       valor_na_data_pagamento: { rot: 'Valor na data de pagamento', tipo: 'moeda' },
       incluir_ted: { rot: 'Incluir conta para TED/transferência', tipo: 'check' },
       observacoes: { rot: 'Observações', tipo: 'area' },
@@ -4701,10 +4709,11 @@
         texto: 'Segue retorno do setor responsável pelo acordo:\n\nValor que deve ser pago hoje: {{valor_pago_parcial}}\nData do primeiro vencimento após a entrada: {{data_restante}}\nValor que deve ser pago no dia: {{valor_restante}}\n\nPara confirmação deste acordo, peço que realize o pagamento da primeira parcela via PIX, conforme os dados abaixo.\n\nDados para pagamento:\n\nChave PIX: {{chave_pix}}\n\nConta corrente (caso prefira TED/transferência):\nBanco: {{banco}}\nAgência: {{agencia}}\nConta: {{conta}}\n\nApós a efetuação do pagamento, por gentileza, envie o comprovante.\n\nEste acordo é válido por {{prazo_dias_uteis}} dias úteis. Caso o pagamento seja realizado dentro desse prazo, o seu próximo vencimento será no dia {{data_restante}}. Se o pagamento não for realizado dentro do prazo, o acordo será cancelado e será necessário entrar em contato com o nosso suporte para renegociar novamente.',
       },
       antecipacao: {
-        nome: 'Antecipação de parcela', desc: 'Dados da antecipação como informados; nenhum valor é calculado pelo script.',
-        campos: ['nome', 'cpf', 'parcela_antecipada', 'vencimento_original', 'data_pagamento', 'valor_na_data_pagamento'],
+        nome: 'Antecipação de parcela', desc: 'Antecipação de uma parcela ou de várias (chave "Várias parcelas": vencimento da 1ª à última). Parcelas digitadas à mão (3 ou 3 a 12); nenhum valor é calculado pelo script.',
+        campos: ['nome', 'cpf', 'antecipa_varias', 'parcela_antecipada', 'vencimento_original', 'vencimento_final', 'data_pagamento', 'valor_na_data_pagamento'],
+        rotulos: { vencimento_original: 'Vencimento original da parcela (a 1ª, com várias)' },
         obrig: ['nome', 'parcela_antecipada', 'data_pagamento', 'valor_na_data_pagamento'],
-        texto: 'Sr. {{nome}}, segue os dados conforme solicitado.\n\nCliente: {{nome}}\nCPF: {{cpf}}\nParcela antecipada: {{parcela_antecipada}}\nVencimento original da parcela: {{vencimento_original}}\nData de pagamento: {{data_pagamento}}\nValor na data de pagamento: {{valor_na_data_pagamento}}\n\nFavor conferir os dados acima.\n\nEstando de acordo, para a quitação antecipada do contrato, o pagamento será via PIX.\n\nO pagamento deve ser realizado, no mínimo, em D+1, considerando que o pagamento deverá ocorrer até amanhã. Caso não seja realizado dentro do prazo informado, será necessário fazer uma nova solicitação.',
+        texto: 'Sr. {{nome}}, segue os dados conforme solicitado.\n\nCliente: {{nome}}\nCPF: {{cpf}}\nParcela(s) antecipada(s): {{parcela_antecipada_txt}}\nVencimento original da parcela: {{vencimento_original_txt}}\nData de pagamento: {{data_pagamento}}\nValor na data de pagamento: {{valor_na_data_pagamento}}\n\nFavor conferir os dados acima.\n\nEstando de acordo, para a quitação antecipada do contrato, o pagamento será via PIX.\n\nO pagamento deve ser realizado, no mínimo, em D+1, considerando que o pagamento deverá ocorrer até amanhã. Caso não seja realizado dentro do prazo informado, será necessário fazer uma nova solicitação.',
       },
     };
 
@@ -4896,6 +4905,14 @@
       if ((k === 'valor_pago_anterior' || k === 'data_pago_anterior') && !ngValores.quebra_acordo) return '';   // só vale com a quebra marcada
       // Renegociação: vazio = usa a "Parcela(s) negociada(s)" do acordo (mesmo formato)
       if (k === 'parcela_renegociada' && String(v == null ? '' : v).trim() === '') return ngValores.parcela_negociada ? ngValor('parcela_negociada') : '';
+      if (k === 'parcela_antecipada_txt') {   // "3" -> "3°"; "3 a 12" / "3-12" / "3 até 12" -> "3° a 12°"; outro texto fica como digitado
+        const t = String(ngValores.parcela_antecipada || '').trim(), m = t.match(/^(\d+)\s*[°º]?\s*(?:(?:a|até|-|–)\s*(\d+)\s*[°º]?)?$/i);
+        return !t ? '' : !m ? t : m[2] ? m[1] + '° a ' + m[2] + '°' : m[1] + '°';
+      }
+      if (k === 'vencimento_original_txt') {   // várias parcelas: "08/01/2027 a 08/10/2027"
+        const d1 = ngValor('vencimento_original'), d2 = ngValores.antecipa_varias ? ngValor('vencimento_final') : '';
+        return d1 && d2 ? d1 + ' a ' + d2 : d1;
+      }
       if (k === 'primeiro_nome') {   // "ADRIANO PEREIRA SILVA" -> "Adriano"
         const w = String(ngValores.nome || '').trim().split(/\s+/)[0] || '';
         return w ? w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1).toLocaleLowerCase('pt-BR') : '';
@@ -5002,10 +5019,11 @@
       inp.addEventListener(def.tipo === 'check' || def.tipo === 'select' ? 'change' : 'input', () => {
         ngValores[c] = def.tipo === 'check' ? inp.checked : inp.value;
         inp.classList.remove('mf-erro');
-        if (c === 'abrangencia_tipo' || c === 'tipo_antecipacao' || c === 'quebra_acordo') ngMostrarDependentes();
+        if (c === 'abrangencia_tipo' || c === 'tipo_antecipacao' || c === 'quebra_acordo' || c === 'antecipa_varias') ngMostrarDependentes();
         // Renegociação: a data do contrato novo e a periodicidade mudam as datas sugeridas do plano de parcelas
         if ((c === 'data_reneg' || c === 'plano_periodo') && ngCtx === 'renegociacao') atPlanoCampos();
       });
+      if (def.switch) { inp.classList.add('mf-switch'); inp.setAttribute('role', 'switch'); }
       if (def.tipo === 'check') { lab.style.flexDirection = 'row'; lab.style.alignItems = 'center'; lab.append(inp, document.createTextNode(' ' + rot)); }
       else {   // rótulo + " *" (num span, só para a cor do obrigatório na Nova UI; o texto do rótulo é o mesmo)
         const t = document.createElement('span'); t.textContent = rot;
@@ -5043,6 +5061,7 @@
       vis('qtd_antecipadas', ngValores.tipo_antecipacao !== 'quitacao');
       vis('valor_pago_anterior', !!ngValores.quebra_acordo);
       vis('data_pago_anterior', !!ngValores.quebra_acordo);
+      vis('vencimento_final', !!ngValores.antecipa_varias);   // Antecipação: a última data só com "Várias parcelas"
     }
     // pagamento parcial: saldo = total − pago (atualiza a cada digitação; não aceita pagamento acima do total)
     // saldo: true = total em valor_total_devido (sem modalidade usando desde 19/11/2026); saldo: '<campo>' = total nesse campo (Campanha do Fôlego e retorno do Fôlego: valor_total_juros)
