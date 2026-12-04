@@ -488,9 +488,9 @@ O módulo de geração de acordos (`at*`) já possui:
   **Status:** Implementado (04/12/2026), aguardando teste no ER real  
   **Objetivo:** registrar baixas manuais sem digitar à mão os dados do cliente.  
   **Histórico:** começou como aba BMP (8 colunas, PR #209); no mesmo dia a equipe pediu para trocar pela Baixa manual, que já existe na planilha.  
-  **Comportamento:** Atendimento > Baixa manual. A busca do topo preenche sozinha (ficha vazia) Proposta, Nome, CPF, IMEI, Data da Proposta, Loja, Vendedor, Parcela e Data do Vencimento; Data do Pagamento, Observação, Valor Pago e Validação são manuais. "Copiar linha da planilha" (13 colunas, na ordem da aba Baixa manual) e "Mensagem p/ grupo" com caixa de texto editável (modelo em Configurações). Detalhes em `docs/script/04-atendimento.md`.  
+  **Comportamento:** Atendimento > Baixa manual. A busca do topo preenche sozinha (ficha vazia) Proposta, Nome, CPF, IMEI, Data da Proposta, Loja e Vendedor; a Parcela é uma lista das parcelas do contrato (CAC) e a Data do Vencimento acompanha a parcela escolhida; Data do Pagamento, Observação, Valor Pago e Validação são manuais. "Copiar linha da planilha" (13 colunas, na ordem da aba Baixa manual) e "Mensagem p/ grupo" com caixa de texto editável (modelo em Configurações). Detalhes em `docs/script/04-atendimento.md`.  
   **Critérios de aceite:** em clientes reais, os campos automáticos batem com o ER; a linha cola certa na aba Baixa manual; a mensagem sai no formato da equipe.  
-  **A confirmar com a equipe:** valores possíveis de "Validação" (hoje texto livre) e se Parcela/Data do Vencimento devem ser os da parcela atual (1ª em aberto).
+  **A confirmar com a equipe:** valores possíveis de "Validação" (hoje texto livre).
 
 ---
 
