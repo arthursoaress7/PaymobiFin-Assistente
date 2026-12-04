@@ -304,6 +304,7 @@ O módulo de geração de acordos (`at*`) já possui:
   **Status:** Implementado (26/11/2026), aguardando teste da equipe  
   **Objetivo:** acompanhar os acordos do Fôlego até o cliente cumprir e avisar o grupo.  
   **Comportamento:** Renegociação com Fôlego e Resultado "fechou" vai direto para o histórico ao copiar a mensagem ou a linha; aba Histórico lista os acordos em aberto com "Cliente cumpriu", que finaliza o registro, conclui o lembrete pendente da proposta e gera a mensagem `*CAMPANHA DO FÔLEGO — ACORDO CUMPRIDO*` (data do acordo, nome, CPF buscado no ER). Detalhes em `docs/script/05-historico.md`.  
+  **Revisão (04/12/2026):** continua funcionando com o fluxo de mensagens em etapas (só a etapa do grupo registra) e com o Resultado de 3 opções. Passo a passo completo na tabela do `05-historico.md`.  
   **A confirmar com o responsável:** título da mensagem, data usada ("realizado no dia" = data do registro) e busca do CPF pela proposta (assumidos na implementação).
 
 ---
