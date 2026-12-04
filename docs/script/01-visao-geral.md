@@ -111,3 +111,4 @@ Documentação completa das chaves: ver [README principal](../../README.md#9-arm
 - [11 - RD Atendimento: Encerramento com IA](./11-rd-encerramento.md)
 - [12 - Desbloqueios](./12-desbloqueios.md)
 - [14 - Analisar proposta](./14-analisar-proposta.md)
+- [15 - Fluxo da renegociação](./15-fluxo-renegociacao.md)
