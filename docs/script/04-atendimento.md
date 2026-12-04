@@ -10,7 +10,7 @@
 
 O módulo de Atendimento centraliza o registro de negociações e renegociações. Ele mantém uma **ficha única em memória** que serve a Negociação, a Renegociação e a aba Mensagens — o que foi digitado em uma aparece nas outras. Nada é salvo até clicar em "Registrar no histórico".
 
-O Atendimento tem 5 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`), **BMP** (ver "Aba BMP") e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
+O Atendimento tem 5 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`), **Baixa manual** (ver "Aba Baixa manual") e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
 
 ---
 
@@ -238,43 +238,41 @@ O fluxo tem duas etapas e cada uma fica num lugar só:
 
 ---
 
-## Aba BMP
+## Aba Baixa manual
 
-Tela própria (`ngCtx === 'bmp'`, container `#mf-at-bmp`), no mesmo padrão de Desbloqueios: ficha em memória (`ngValores`), nada salvo, nenhuma chave nova (só `atModelo` passa a aceitar `'bmp'`). Criada em 04/12/2026.
+Tela própria (`ngCtx === 'baixa'`, container `#mf-at-baixa`), no mesmo padrão de Desbloqueios: ficha em memória (`ngValores`), nada salvo, nenhuma chave nova (`atModelo` passa a aceitar `'baixa'`). Criada em 04/12/2026 no lugar da aba BMP do mesmo dia (a equipe já tem a aba Baixa manual na planilha); quem tinha `atModelo = 'bmp'` abre na Baixa manual.
 
-**Campos (ordem da tela, da planilha e da mensagem):**
+**Preenchimento automático:** com a aba aberta e a ficha vazia, a busca do topo preenche sozinha quando o CAC termina (mesma regra da Negociação, `bsJuntarCac`). Com dados digitados, nada muda: usar "Aplicar cliente atual" (pergunta antes de substituir).
 
-| Campo | Chave | Preenchimento |
+**Campos (ordem da tela e da planilha, `AT_BAIXA`):**
+
+| Coluna | Chave | Preenchimento |
 |---|---|---|
-| Nome | `nome` | Automático ("Aplicar cliente atual") |
-| CPF | `cpf` | Automático |
 | Proposta | `proposta` | Automático |
-| N° no RD | `contato` | **Manual** (o mesmo campo "Número de contato (RD Station)" da Negociação: o que for digitado aparece lá também; nunca vem do telefone da proposta) |
-| Valor original da parcela | `valor_parcela` | Automático (valor da parcela do CAC) |
-| Valor pago | `bmp_valor_pago` | **Manual** |
-| Data pagamento | `bmp_data_pagamento` | **Manual** (seletor de data) |
-| Data vencimento | `bmp_vencimento` | Automático: vencimento mais antigo em atraso (`vencMaisAntigo`); sem parcela em atraso fica vazio e o aviso pede para informar. Editável |
+| Nome | `nome` | Automático |
+| CPF | `cpf` | Automático |
+| IMEI | `imei` | Automático |
+| Data da Proposta | `data_proposta` | Automático |
+| Loja | `filial` | Automático |
+| Vendedor | `atendente` | Automático |
+| Data do Vencimento | `baixa_vencimento` | Automático: vencimento da parcela atual do CAC (`vencParcelaAtual`); sem ele, o vencimento mais antigo em atraso. Editável |
+| Data do Pagamento | `baixa_data_pagamento` | **Manual** (seletor de data) |
+| Observação | `baixa_obs` | **Manual** (texto livre) |
+| Valor Pago | `baixa_valor_pago` | **Manual** |
+| Validação | `baixa_validacao` | **Manual** (texto livre) |
+| Parcela | `baixa_parcela` | Automático: parcela atual do CAC (1ª em aberto). Editável |
 
-Obrigatórios para copiar e para a mensagem (`AT_BMP_OBRIG`): Nome, CPF, Proposta, Valor pago e Data pagamento.
+Obrigatórios para copiar e para a mensagem (`AT_BAIXA_OBRIG`): Proposta, Nome, Data do Pagamento e Valor Pago.
 
-**Copiar linha da planilha** (`#mf-at-bmp-copiar`): 1 linha, 8 colunas, na ordem da tabela acima (`AT_BMP`), formatos do projeto (`R$ 0,00`, `dd/mm/aaaa`, telefone `(11) 912345678`). Campo vazio vai em branco.
+**Copiar linha da planilha** (`#mf-at-baixa-copiar`): 1 linha, 13 colunas, na ordem acima, formatos do projeto (`R$ 0,00`, `dd/mm/aaaa`). Cole na coluna Proposta da aba Baixa manual. Campo vazio vai em branco.
 
-**Mensagem p/ grupo** (`#mf-at-bmp-mensagem`): modelo `NG_ALL.bmp`, editável em Configurações > Gerador de negociações ("BMP — mensagem para o grupo"). Padrão:
-
-```
-*BMP*
-
-Nome: … · CPF: … · Proposta: … · N° no RD: … · Valor original da parcela: … ·
-Valor pago: … · Data pagamento: … · Data vencimento: …   (uma linha cada)
-```
-
-Linha com campo vazio sai do texto (regra de `ngMontar`). **Novo BMP** limpa só os campos do BMP e a mensagem.
+**Mensagem p/ grupo** (grupo `at-baixa-msg`, sempre à vista): "Gerar texto" monta o modelo `NG_ALL.baixa` na caixa de texto, que pode ser editada antes de "Copiar texto" (como a aba Mensagens). Modelo editável em Configurações > Gerador de negociações ("Baixa manual — mensagem para o grupo"). Padrão: `*BAIXA MANUAL*`, depois Proposta, Nome, CPF, Parcela, Data do vencimento, Data do pagamento e Valor pago (uma linha cada) e a Observação. Linha com campo vazio sai do texto (`ngMontar`). **Nova baixa** limpa só os campos da aba e o texto.
 
 | Função | Descrição |
 |---|---|
-| `atBmpBloco()` | Desenha os campos em `#mf-at-bmp-campos` com os rótulos de `AT_BMP_ROT` |
-| `atBmpAplicarCliente()` | Preenche Nome, CPF, Proposta, Valor original e Data vencimento com a busca do topo (pergunta antes de substituir) |
-| `atDesenhar()` / `atValidar()` / `atLinhas()` (modificadas) | Ramo `bmp`: mostra a tela, valida `AT_BMP_OBRIG`, monta a linha de 8 colunas |
+| `atBaixaBloco()` | Desenha os campos em `#mf-at-baixa-campos` com os rótulos de `AT_BAIXA_ROT` |
+| `atBaixaAplicarCliente(auto)` | Preenche os dados do cliente, Parcela e Data do vencimento com a busca do topo; `auto` = chamado pela busca com a ficha vazia (não troca de aba) |
+| `atDesenhar()` / `atValidar()` / `atLinhas()` (modificadas) | Ramo `baixa`: mostra a tela, valida `AT_BAIXA_OBRIG`, monta a linha de 13 colunas |
 
 ## Funções auxiliares
 
