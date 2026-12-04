@@ -1,5 +1,16 @@
 # Changelog
 
+## [v13.53.0] — 2026-12-04
+
+### ✨ Novas funcionalidades
+
+- feat: parcela da baixa manual escolhida pelas parcelas do cac com o vencimento dela (#214) (eca6f44)
+- feat: troca a aba bmp pela baixa manual no atendimento (#213) (5a3a577)
+
+### 🐛 Correções
+
+- fix: Resultado com 3 opções e mensagem da Renegociação fechada só com as condições aceitas (#211) (3f15603)
+
 ## [v13.52.0] — 2026-12-04
 
 ### ✨ Novas funcionalidades

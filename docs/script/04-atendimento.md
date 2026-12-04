@@ -10,7 +10,7 @@
 
 O módulo de Atendimento centraliza o registro de negociações e renegociações. Ele mantém uma **ficha única em memória** que serve a Negociação, a Renegociação e a aba Mensagens — o que foi digitado em uma aparece nas outras. Nada é salvo até clicar em "Registrar no histórico".
 
-O Atendimento tem 5 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`), **BMP** (ver "Aba BMP") e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
+O Atendimento tem 5 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`), **Baixa manual** (ver "Aba Baixa manual") e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
 
 ---
 
@@ -25,7 +25,7 @@ Campos organizados em blocos:
 | **Cliente** | Proposta\*, Nome\*, CPF, IMEI, Data da proposta, Filial, Atendente, Número de contato (RD Station)\*, Quem negociou, Data do contato (padrão: hoje) |
 | **Cobrança** | Valor parcela, FPD, Parcelas em atraso, Dias atraso, Vencimento mais antigo, Parcela atual |
 | **Débito atualizado (calculadora)** | Valor da parcela, Parcelas em atraso, Vencimento mais antigo, Data do pagamento → tabela por parcela com encargos, multa e total (ver "Débito atualizado") |
-| **Acordo** | Resultado\* (fechou / pagou tudo / solicitou / não concluída) + Modalidade\* + campos da modalidade |
+| **Acordo** | Resultado\* (3 opções desde 04/12/2026: Cliente solicitou (simulação) / Cliente fechou (acordo realizado, padrão) / Cliente concluiu (pagou tudo: acordo finalizado)) + Modalidade\* + campos da modalidade |
 | **Textos** | Pedido do cliente, Acordo Realizado, A partir de qual parcela |
 | **Acompanhamento** | 12 colunas opcionais (botão "Trazer do acordo" preenche data e quantidade) |
 
@@ -82,13 +82,13 @@ Definidas em `NG_MODALIDADES`. Cada modalidade tem campos próprios, obrigatóri
 
 A frase "Acordo Realizado" é idêntica à gerada na v11.38 (regressão validada com 14 casos).
 
-**Operação na mensagem do grupo (19/11/2026):** o título da mensagem diz a operação escolhida em Resultado, nas duas telas (Negociação e Renegociação). Variáveis calculadas `{{operacao}}` ("Acordo solicitado" / "Acordo realizado" / "Acordo finalizado" / "Negociação não concluída") e `{{operacao_maiusc}}` (o mesmo em maiúsculas). Títulos: Renegociação `*RENEGOCIAÇÃO — {{operacao_maiusc}}*` e Campanha do Fôlego `*CAMPANHA DO FÔLEGO — {{operacao_maiusc}}*` (mesmo padrão); PIX semanal usa `NG_CAB` = `{{operacao}} — <forma>`; acordo geral: `{{operacao}}`. Na Campanha do Fôlego, `{{acao_parcial}}` troca "Cliente pagou parcialmente" por "Cliente solicita pagar parcialmente" quando o Resultado é solicitou ou não concluída. Fora do Atendimento (aba Mensagens) as variáveis ficam vazias. Textos personalizados salvos em `negModelos` antes dessa mudança não têm a variável: restaurar o padrão em Configurações. Status no histórico: fechou → `realizado`, pagou tudo → `finalizado`, solicitou → `pendente`, não concluída → `nao_concluido`.
+**Operação na mensagem do grupo (19/11/2026):** o título da mensagem diz a operação escolhida em Resultado, nas duas telas (Negociação e Renegociação). Variáveis calculadas `{{operacao}}` ("Acordo solicitado" / "Acordo realizado" / "Acordo finalizado" / "Negociação não concluída") e `{{operacao_maiusc}}` (o mesmo em maiúsculas). Títulos: Renegociação `*RENEGOCIAÇÃO — {{operacao_maiusc}}*` e Campanha do Fôlego `*CAMPANHA DO FÔLEGO — {{operacao_maiusc}}*` (mesmo padrão); PIX semanal usa `NG_CAB` = `{{operacao}} — <forma>`; acordo geral: `{{operacao}}`. Na Campanha do Fôlego, `{{acao_parcial}}` troca "Cliente pagou parcialmente" por "Cliente solicita pagar parcialmente" quando o Resultado é solicitou ou não concluída. Fora do Atendimento (aba Mensagens) as variáveis ficam vazias. Textos personalizados salvos em `negModelos` antes dessa mudança não têm a variável: restaurar o padrão em Configurações. Status no histórico: fechou → `realizado`, concluiu (pagou tudo) → `finalizado`, solicitou → `pendente`. **04/12/2026:** a opção "Negociação não concluída" saiu do card Acordo e o rótulo de solicitou não diz mais "pendente"; registros antigos `nao_concluido` reabertos pelo Histórico voltam como "Cliente solicitou".
 
 ---
 
 ## Plano de parcelas (Renegociação)
 
-**Fonte única (26/11/2026):** a entrada, a data da entrada, a quantidade e o valor das parcelas do plano vêm sempre do bloco **Acordo**. Na Renegociação (`entrada`) vêm do **liberado pelo sistema** (vazio = solicitado). Com **Valor da entrada**: entrada + N parcelas (entrada de R$ 500 + 18 parcelas = 19 linhas). Sem valor de entrada e com Data da entrada: a entrada é a 1ª das N parcelas (valor das parcelas, nessa data) e as outras N−1 começam na **Data do vencimento** (18 parcelas = 18 linhas, `01/18` a `18/18`). A Data do vencimento liberada vira o 1º vencimento das parcelas. Sem valor ou quantidade, o aviso aponta "Valor das parcelas / Quantidade de parcelas (solicitado ou liberado pelo sistema)". `atPlanoCampos` copia esses valores para `plano_entrada_valor`, `plano_entrada_data`, `plano_qtd` e `plano_valor`, que não aparecem mais na tela (`AT_PLANO_TELA`). No bloco Renegociação ficam só a **Periodicidade** e o **1º vencimento das parcelas**, sugerido pela Data renegociação e pelo Dia de vencimento; o que for digitado à mão nesses dois fica. Para mudar uma parcela específica, edite a linha na tabela depois de "Montar parcelas". Sem quantidade ou valor, a mensagem aponta os campos do bloco Acordo.
+**Fonte única (26/11/2026):** a entrada, a data da entrada, a quantidade e o valor das parcelas do plano vêm sempre do bloco **Acordo**. Na Renegociação (`entrada`) vêm do **liberado pelo sistema** (vazio = solicitado). **A entrada conta dentro da quantidade de parcelas (04/12/2026):** com Valor da entrada ou Data da entrada, N parcelas = entrada + N−1 (18 parcelas = 18 linhas, `01/18` a `18/18`). A entrada vale o Valor da entrada; sem ele, o valor das parcelas. As outras N−1 começam na **Data do vencimento**. A Data do vencimento liberada vira o 1º vencimento das parcelas. Sem valor ou quantidade, o aviso aponta "Valor das parcelas / Quantidade de parcelas (solicitado ou liberado pelo sistema)". `atPlanoCampos` copia esses valores para `plano_entrada_valor`, `plano_entrada_data`, `plano_qtd` e `plano_valor`, que não aparecem mais na tela (`AT_PLANO_TELA`). No bloco Renegociação ficam só a **Periodicidade** e o **1º vencimento das parcelas**, sugerido pela Data renegociação e pelo Dia de vencimento; o que for digitado à mão nesses dois fica. Para mudar uma parcela específica, edite a linha na tabela depois de "Montar parcelas". Sem quantidade ou valor, a mensagem aponta os campos do bloco Acordo.
 
 `atSugestao()` — sugere as linhas do plano com base na modalidade. Todas são editáveis antes de copiar.
 
@@ -106,7 +106,7 @@ A frase "Acordo Realizado" é idêntica à gerada na v11.38 (regressão validada
 
 | Modalidade | Linhas sugeridas |
 |---|---|
-| Renegociação (`entrada`) | **Etapa 1 do fluxo de renegociação (solicitação + revisão do grupo).** O bloco Acordo tem dois grupos com **os mesmos 5 campos** (ajuste de 26/11/2026, vale para qualquer abrangência): **"O que o cliente solicitou"** (`valor_entrada`, `data_entrada`, `quantidade_parcelas`, `valor_parcela_acordo`, `proximo_vencimento`) e **"O que o sistema de renegociação liberou"** (`aceita_valor_entrada`, `aceita_data_entrada`, `aceita_quantidade_parcelas`, `aceita_valor_parcela`, `aceita_proximo_vencimento`; `NG_ACEITAS`). Rótulos: Valor da entrada (se houver; vazio = 1ª parcela), Data da entrada (se houver), Quantidade de parcelas sugerida / liberada, Valor das parcelas, Data do vencimento. Cada campo liberado **copia o solicitado enquanto não for alterado à mão** (`ngAceitasHook`); alterado, fica com fundo amarelo (`.mf-ng-dif`). Vazio vale o solicitado (`ngValor`). **Entrada:** sem valor específico, a entrada é a 1ª parcela (valor = valor das parcelas); as variáveis calculadas `entrada_solicitada` e `entrada_liberada` fazem isso na mensagem. Mensagem do grupo: título `{{operacao}}` (ex.: "Acordo solicitado"); Cliente, CPF, Proposta; "Condições solicitadas pelo cliente:" e "Condições aceitas:", cada uma com Valor da entrada, Data da entrada, Parcelas, Valor de cada parcela e Próximo vencimento. Frases da planilha: "Acordo Solicitado" = solicitado, "Acordo Realizado" = liberado (com entrada específica: "entrada de R$ 500,00 em 26/11/2026 + 18 parcelas de R$ 185,00 a partir de 15/12/2026"; sem ela: "18 parcelas de R$ 170,00, sendo a 1ª (entrada) em 26/11/2026 e as demais a partir de 15/12/2026"). Obrigatórios: nome, Quantidade de parcelas sugerida e Valor das parcelas. Textos personalizados em `negModelos` (`acordo:entrada`) continuam com o formato antigo: restaurar o padrão em Configurações |
+| Renegociação (`entrada`) | **Etapa 1 do fluxo de renegociação (solicitação + revisão do grupo).** O bloco Acordo tem dois grupos com **os mesmos 5 campos** (ajuste de 26/11/2026, vale para qualquer abrangência): **"O que o cliente solicitou"** (`valor_entrada`, `data_entrada`, `quantidade_parcelas`, `valor_parcela_acordo`, `proximo_vencimento`) e **"O que o sistema de renegociação liberou"** (`aceita_valor_entrada`, `aceita_data_entrada`, `aceita_quantidade_parcelas`, `aceita_valor_parcela`, `aceita_proximo_vencimento`; `NG_ACEITAS`). Rótulos: Valor da entrada (se houver; vazio = 1ª parcela), Data da entrada (se houver), Quantidade de parcelas sugerida / liberada, Valor das parcelas, Data do vencimento. Cada campo liberado **copia o solicitado enquanto não for alterado à mão** (`ngAceitasHook`); alterado, fica com fundo amarelo (`.mf-ng-dif`). Vazio vale o solicitado (`ngValor`). **Entrada:** sem valor específico, a entrada é a 1ª parcela (valor = valor das parcelas); as variáveis calculadas `entrada_solicitada` e `entrada_liberada` fazem isso na mensagem. Mensagem do grupo: título `{{operacao}}` (ex.: "Acordo solicitado"); Cliente, CPF, Proposta; "Condições solicitadas pelo cliente:" e "Condições aceitas:", cada uma com Valor da entrada, Data da entrada, Parcelas, Valor de cada parcela e Próximo vencimento. **04/12/2026:** o bloco das solicitadas só entra com Resultado "Cliente solicitou" (variáveis calculadas `pedido_*`, vazias nos outros resultados, e o bloco some com o título); com "fechou" ou "concluiu" a mensagem leva só o título ("Acordo realizado" / "Acordo finalizado"), os dados do cliente e as condições aceitas. Frases da planilha: "Acordo Solicitado" = solicitado, "Acordo Realizado" = liberado (com entrada específica: "18 parcelas, sendo a 1ª (entrada) de R$ 500,00 em 26/11/2026 e as demais de R$ 185,00 a partir de 15/12/2026"; sem ela: "18 parcelas de R$ 170,00, sendo a 1ª (entrada) em 26/11/2026 e as demais a partir de 15/12/2026"). Obrigatórios: nome, Quantidade de parcelas sugerida e Valor das parcelas. Textos personalizados em `negModelos` (`acordo:entrada`) continuam com o formato antigo: restaurar o padrão em Configurações |
 | PIX semanal / Automático | N pagamentos semanais (+ entrada se informada) |
 | Campanha do Fôlego | 2 linhas: valor agora + saldo restante |
 
@@ -238,43 +238,44 @@ O fluxo tem duas etapas e cada uma fica num lugar só:
 
 ---
 
-## Aba BMP
+## Aba Baixa manual
 
-Tela própria (`ngCtx === 'bmp'`, container `#mf-at-bmp`), no mesmo padrão de Desbloqueios: ficha em memória (`ngValores`), nada salvo, nenhuma chave nova (só `atModelo` passa a aceitar `'bmp'`). Criada em 04/12/2026.
+Tela própria (`ngCtx === 'baixa'`, container `#mf-at-baixa`), no mesmo padrão de Desbloqueios: ficha em memória (`ngValores`), nada salvo, nenhuma chave nova (`atModelo` passa a aceitar `'baixa'`). Criada em 04/12/2026 no lugar da aba BMP do mesmo dia (a equipe já tem a aba Baixa manual na planilha); quem tinha `atModelo = 'bmp'` abre na Baixa manual.
 
-**Campos (ordem da tela, da planilha e da mensagem):**
+**Preenchimento automático:** com a aba aberta e a ficha vazia, a busca do topo preenche sozinha quando o CAC termina (mesma regra da Negociação, `bsJuntarCac`). Com dados digitados, nada muda: usar "Aplicar cliente atual" (pergunta antes de substituir).
 
-| Campo | Chave | Preenchimento |
+**Campos (ordem da tela e da planilha, `AT_BAIXA`):**
+
+| Coluna | Chave | Preenchimento |
 |---|---|---|
-| Nome | `nome` | Automático ("Aplicar cliente atual") |
-| CPF | `cpf` | Automático |
 | Proposta | `proposta` | Automático |
-| N° no RD | `contato` | **Manual** (o mesmo campo "Número de contato (RD Station)" da Negociação: o que for digitado aparece lá também; nunca vem do telefone da proposta) |
-| Valor original da parcela | `valor_parcela` | Automático (valor da parcela do CAC) |
-| Valor pago | `bmp_valor_pago` | **Manual** |
-| Data pagamento | `bmp_data_pagamento` | **Manual** (seletor de data) |
-| Data vencimento | `bmp_vencimento` | Automático: vencimento mais antigo em atraso (`vencMaisAntigo`); sem parcela em atraso fica vazio e o aviso pede para informar. Editável |
+| Nome | `nome` | Automático |
+| CPF | `cpf` | Automático |
+| IMEI | `imei` | Automático |
+| Data da Proposta | `data_proposta` | Automático |
+| Loja | `filial` | Automático |
+| Vendedor | `atendente` | Automático |
+| Data do Vencimento | `baixa_vencimento` | Automático: **vencimento da parcela escolhida** em Parcela (tabela de parcelas do CAC). Sem a tabela: vencimento da parcela atual (`vencParcelaAtual`) ou o mais antigo em atraso. Editável |
+| Data do Pagamento | `baixa_data_pagamento` | **Manual** (seletor de data) |
+| Observação | `baixa_obs` | **Manual** (texto livre) |
+| Valor Pago | `baixa_valor_pago` | **Manual** |
+| Validação | `baixa_validacao` | **Manual** (texto livre) |
+| Parcela | `baixa_parcela` | Automático: **lista das parcelas do contrato** (CAC), aberta na parcela atual (1ª em aberto). Cada opção mostra número, vencimento, situação, saldo e dias de atraso; escolher uma preenche a Data do Vencimento dela. Sem a consulta do CAC, campo de texto |
 
-Obrigatórios para copiar e para a mensagem (`AT_BMP_OBRIG`): Nome, CPF, Proposta, Valor pago e Data pagamento.
+**Parcela acompanha o CAC (04/12/2026):** a consulta do CAC passa a levar a tabela de parcelas do contrato escolhido no resultado (`resultado.parcelas`: número, vencimento, saldo, dias de atraso e situação; só na sessão, `sessionStorage`, como o resto do resultado), e a busca guarda essa tabela no cliente (`cliente.parcelas`). Ao aplicar o cliente, a Baixa manual copia a tabela (`atBaixaParcelas`, em memória) e a Parcela vira uma lista. Na tela a Parcela fica antes da Data do Vencimento (`AT_BAIXA_TELA`); a planilha continua na ordem dela (`AT_BAIXA`, Parcela na última coluna).
 
-**Copiar linha da planilha** (`#mf-at-bmp-copiar`): 1 linha, 8 colunas, na ordem da tabela acima (`AT_BMP`), formatos do projeto (`R$ 0,00`, `dd/mm/aaaa`, telefone `(11) 912345678`). Campo vazio vai em branco.
+Obrigatórios para copiar e para a mensagem (`AT_BAIXA_OBRIG`): Proposta, Nome, Data do Pagamento e Valor Pago.
 
-**Mensagem p/ grupo** (`#mf-at-bmp-mensagem`): modelo `NG_ALL.bmp`, editável em Configurações > Gerador de negociações ("BMP — mensagem para o grupo"). Padrão:
+**Copiar linha da planilha** (`#mf-at-baixa-copiar`): 1 linha, 13 colunas, na ordem acima, formatos do projeto (`R$ 0,00`, `dd/mm/aaaa`). Cole na coluna Proposta da aba Baixa manual. Campo vazio vai em branco.
 
-```
-*BMP*
-
-Nome: … · CPF: … · Proposta: … · N° no RD: … · Valor original da parcela: … ·
-Valor pago: … · Data pagamento: … · Data vencimento: …   (uma linha cada)
-```
-
-Linha com campo vazio sai do texto (regra de `ngMontar`). **Novo BMP** limpa só os campos do BMP e a mensagem.
+**Mensagem p/ grupo** (grupo `at-baixa-msg`, sempre à vista): "Gerar texto" monta o modelo `NG_ALL.baixa` na caixa de texto, que pode ser editada antes de "Copiar texto" (como a aba Mensagens). Modelo editável em Configurações > Gerador de negociações ("Baixa manual — mensagem para o grupo"). Padrão: `*BAIXA MANUAL*`, depois Proposta, Nome, CPF, Parcela, Data do vencimento, Data do pagamento e Valor pago (uma linha cada) e a Observação. Linha com campo vazio sai do texto (`ngMontar`). **Nova baixa** limpa só os campos da aba e o texto.
 
 | Função | Descrição |
 |---|---|
-| `atBmpBloco()` | Desenha os campos em `#mf-at-bmp-campos` com os rótulos de `AT_BMP_ROT` |
-| `atBmpAplicarCliente()` | Preenche Nome, CPF, Proposta, Valor original e Data vencimento com a busca do topo (pergunta antes de substituir) |
-| `atDesenhar()` / `atValidar()` / `atLinhas()` (modificadas) | Ramo `bmp`: mostra a tela, valida `AT_BMP_OBRIG`, monta a linha de 8 colunas |
+| `atBaixaBloco()` | Desenha os campos em `#mf-at-baixa-campos` (ordem `AT_BAIXA_TELA`, rótulos `AT_BAIXA_ROT`); com a tabela do CAC, a Parcela é uma lista e escolher uma preenche o vencimento |
+| `atBaixaParcelaTxt(p)` | Texto de cada parcela na lista (número, vencimento, situação, saldo, dias de atraso) |
+| `atBaixaAplicarCliente(auto)` | Preenche os dados do cliente, Parcela e Data do vencimento com a busca do topo; `auto` = chamado pela busca com a ficha vazia (não troca de aba) |
+| `atDesenhar()` / `atValidar()` / `atLinhas()` (modificadas) | Ramo `baixa`: mostra a tela, valida `AT_BAIXA_OBRIG`, monta a linha de 13 colunas |
 
 ## Funções auxiliares
 
