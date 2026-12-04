@@ -2,7 +2,7 @@
 
 ## Navegação Automática
 
-**Linhas:** 8943 – 9006 (inclui Mesa de Crédito: datas do dia)  
+**Linhas:** 9449 – 9512 (inclui Mesa de Crédito: datas do dia)  
 **Chave de armazenamento:** `navAuto`
 
 ---
@@ -50,7 +50,7 @@ Ao abrir, a Mesa vem do sistema com as datas padrão dele (dois dias para trás)
 
 ## Busca de Cliente
 
-**Linhas:** 8637 – 8942  
+**Linhas:** 9138 – 9448  
 **Armazenamento:** `sessionStorage` da aba (não persiste entre sessões)
 
 ---

@@ -1,6 +1,6 @@
 # Módulo: Histórico de Acordos
 
-**Linhas:** 8329 – 8636  
+**Linhas:** 8830 – 9137  
 **Chave de armazenamento:** `mfAcordos` (versão 1)  
 **Retenção:** 30 dias após a última alteração
 
@@ -20,7 +20,7 @@ Armazena e exibe os acordos registrados pela equipe. Funciona como um log local 
 | Nome | ✓ | |
 | Número de contato | ✓ | Formato `(11) 912345678` |
 | Modalidade | ✓ | Chave da modalidade (ex.: `entrada`) |
-| Situação | ✓ | `realizado`, `finalizado`, `pendente`, `nao_concluido` (só registros antigos), `anulado` |
+| Situação | ✓ | `realizado`, `finalizado`, `pendente`, `nao_concluido`, `anulado`. `nao_concluido` só aparece em registros antigos: a opção "Não concluída" saiu do Resultado em 04/12/2026 (o filtro continua) |
 | Textos | ✓ | Pedido do cliente, Acordo Realizado |
 | Campos digitados | ✓ | Todos os campos preenchidos no Atendimento |
 | Parcelas | ✓ | Plano de parcelas completo |
@@ -40,11 +40,21 @@ Acionado pelo botão "Registrar no histórico" no Atendimento.
 - Se o registro é idêntico ao existente → não cria duplicata
 - Se já existe registro da mesma proposta → pergunta: atualizar (vira revisão) ou criar novo
 
-### Campanha do Fôlego: acordos em aberto e "Cliente cumpriu" (26/11/2026)
+### Campanha do Fôlego: fluxo completo até o "Cliente cumpriu" (26/11/2026, revisado em 04/12/2026)
 
-Fluxo: o cliente solicita (Negociação) → fecha o acordo (Renegociação) → o acordo fica **em aberto** no Histórico → quando o cliente cumpre, conclui-se aqui.
+Passo a passo do acordo do Fôlego, com o que é manual e o que o script faz sozinho:
 
-- **Entrada automática:** na tela **Renegociação**, com modalidade **Campanha do Fôlego** e Resultado **"fechou"**, copiar a mensagem do grupo ("Copiar mensagem") ou a linha da planilha registra o acordo no histórico sozinho (`atFolegoAuto` → `atRegistrar(true)`): não pede as parcelas e não troca de aba. Mesmo acordo já registrado: não duplica. Mesma proposta com dados diferentes: pergunta, como no botão "Registrar no histórico". Faltando campo obrigatório: copia, mas avisa que não registrou.
+| # | Etapa | Onde | O que acontece | Histórico |
+|---|---|---|---|---|
+| 1 | Cliente solicita | Atendimento > **Negociação**, modalidade Campanha do Fôlego, Resultado **"Cliente solicitou (simulação)"** | **Mensagem p/ grupo** (título `*CAMPANHA DO FÔLEGO — ACORDO SOLICITADO*`, "Cliente solicita pagar parcialmente"). Depois da validação do grupo, **Confirmação p/ cliente** (texto de `NG_CONFIRMACOES.folego`) | Opcional e manual: "Registrar no histórico" grava como `pendente` (Solicitação pendente) |
+| 2 | Cliente fecha | Atendimento > **Renegociação**, mesma modalidade, Resultado **"Cliente fechou (acordo realizado)"** | Mensagem do grupo com "Cliente pagou parcialmente"; **Pagamento p/ cliente** (`retornoFolego`, dados de PIX/TED); linha da planilha | **Automático:** copiar a mensagem da etapa **grupo** ou a linha da planilha registra como `realizado` (`atFolegoAuto` → `atRegistrar(true)`). Se a etapa 1 foi registrada, pergunta se atualiza aquele registro (vira revisão `pendente → realizado`) |
+| 3 | Lembrete do restante | Aba **Agenda** (Lembretes) | Criado **à mão**, com a proposta, como qualquer lembrete de pagamento parcial (não é criado pelo Atendimento) | — |
+| 4 | Acordo em aberto | Aba **Histórico**, bloco "Campanha do Fôlego — acordos em aberto" | Lista os acordos `realizado` do Fôlego, com o restante e o dia | — |
+| 5 | Cliente cumpriu | Aba **Histórico**, botão **"Cliente cumpriu"** | Confirma; conclui o lembrete pendente da mesma proposta; gera e copia a mensagem "acordo cumprido" para o grupo | Revisão `realizado → finalizado` (motivo "Cliente cumpriu o acordo (Campanha do Fôlego)"), enviada para a equipe |
+
+Detalhes:
+
+- **Entrada automática:** na tela **Renegociação**, com modalidade **Campanha do Fôlego** e Resultado **"fechou"**, copiar a mensagem da etapa do grupo ("Copiar mensagem" com "1. Mensagem para o grupo" na caixa) ou a linha da planilha registra o acordo no histórico sozinho. Copiar a Confirmação ou o Pagamento p/ cliente **não** registra. Na Negociação, com "Cliente concluiu" ou em outra modalidade, nada é automático (`atFolegoAuto` → `atRegistrar(true)`): não pede as parcelas e não troca de aba. Mesmo acordo já registrado: não duplica. Mesma proposta com dados diferentes: pergunta, como no botão "Registrar no histórico". Faltando campo obrigatório: copia, mas avisa que não registrou.
 - **Acordos em aberto** (`#mf-hs-folego`, acima da lista, `hsFolegoDesenhar`): registros da modalidade `folego` com situação `realizado` (dentro dos 30 dias), do mais antigo ao mais novo, com data do acordo, quem registrou e o restante (total com juros − pago parcialmente) e o dia. Some quando não há nenhum.
 - **"Cliente cumpriu"** (`hsFolegoCumprir`; também no detalhe do registro): pede confirmação, muda a situação para `finalizado` com revisão (motivo "Cliente cumpriu o acordo (Campanha do Fôlego)", vai para a equipe), conclui o **lembrete pendente da mesma proposta**, se houver (com registro no acompanhamento do lembrete), e gera a mensagem.
 - **Mensagem para o grupo** (`hsFolegoTexto`), copiada na hora e editável numa caixa (só em memória):

@@ -1,6 +1,6 @@
 # Módulo: Consulta CAC
 
-**Linhas:** 5451 – 5801  
+**Linhas:** 5646 – 5999  
 **Funções principais:** `cacConsultar()`, `cacAbrir()`, `cacMostrar()`, `cacReq()`; lista PEFIN: `pfAdicionar()`, `pfMontar()`, `pfCadastro()`, `pfCac()`, `pfDivida()`, `pfValor()`, `pfTexto()`
 
 ---
