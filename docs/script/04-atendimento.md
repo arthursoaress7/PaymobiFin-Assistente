@@ -10,7 +10,7 @@
 
 O módulo de Atendimento centraliza o registro de negociações e renegociações. Ele mantém uma **ficha única em memória** que serve a Negociação, a Renegociação e a aba Mensagens — o que foi digitado em uma aparece nas outras. Nada é salvo até clicar em "Registrar no histórico".
 
-O Atendimento tem 4 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`) e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
+O Atendimento tem 5 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`), **BMP** (ver "Aba BMP") e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
 
 ---
 
@@ -218,6 +218,14 @@ Só aparência e retorno visual: os campos, ids, botões, textos gerados e linha
 O fluxo tem duas etapas e cada uma fica num lugar só:
 
 1. **Grupo + planilha — Negociação / Renegociação.** O botão **"Mensagem p/ grupo"** gera a mensagem da modalidade atual (`NG_MODALIDADES`, chave `acordo:<modalidade>`). A modalidade "Condições gerais" e o modelo genérico "Acordo realizado" (`NG_ACORDO_GERAL`, chave `acordo`) foram removidos em 28/11/2026; registros antigos do histórico com `geral` mostram o nome (`NG_MOD_REMOVIDAS`). Os mesmos dados geram a linha da planilha e os textos "Pedido do cliente" / "Acordo Realizado".
+   - **Fluxo de mensagens no Atendimento (mesma camada, sem aba nova)** — em teste na branch `feature/mensagens-fluxo` (02/12/2026): Negociação > **Mensagem p/ grupo** (simulação) > **Confirmação p/ cliente** (condições aceitas pelo grupo, antes do pagamento) > Renegociação > **Pagamento p/ cliente** (retorno com PIX/TED e validade) > cliente paga > Registrar no histórico. Os três botões escrevem na mesma caixa (`#mf-at-msg-texto`), com a etapa indicada em cima (`atMsgGerar(etapa)`). Negociação mostra Grupo + Confirmação; Renegociação mostra Grupo + Pagamento.
+   - Confirmação: `NG_CONFIRMACOES` (chave editável `confirma:<modalidade>`): **Fôlego** = texto aprovado em 20/11/2026 ("Senhor Adriano, conforme sua solicitação…", parcela, total com juros, primeiro pagamento e restante); **Renegociação** = mesmo padrão com as condições aceitas (vazias = solicitadas): entrada, N parcelas de R$ X, primeiro vencimento após a entrada (texto a validar com a equipe). PIX Automático ainda sem confirmação.
+   - Pagamento: os modelos da aba Mensagens por modalidade (`AT_RETORNO_MOD`: Fôlego → `retornoFolego`, Renegociação → `retornoPix`), sem mudança de texto.
+   - Extras na caixa, só nas etapas do cliente: Tratamento (Senhor/Senhora), Validade (dias úteis, padrão 5) e Incluir conta TED (padrão: marcado se há banco/conta em Configurações). Ficam em `ngValores`.
+   - Copiar a mensagem só registra o Fôlego automaticamente (`atFolegoAuto`) na etapa do grupo, como antes. A aba Mensagens continua igual.
+   - **"Acordo Realizado" automático** (Textos da planilha, mesma branch, 04/12/2026): refeito a cada digitação no Atendimento, ao trocar o Resultado e ao aplicar o cliente (`ngAcordoAuto`), com as condições **liberadas pelo sistema** (aceitas; vazias = solicitadas — `frases().acordo` da modalidade). "Não concluída" = em branco; faltando dado obrigatório = em branco. Editado à mão, deixa de ser sobrescrito até "Gerar textos", "Novo atendimento", "Novo texto" ou "Limpar campos". O "Pedido do cliente" continua pelo botão.
+   - **Antecipação de parcela (aba Mensagens)** (mesma branch, 03/12/2026): em Condições, chave **"Várias parcelas"** (`antecipa_varias`, estilo switch: `switch: true` em `NG_CAMPOS` → classe `mf-switch`). Parcela(s) digitada(s) à mão (`3` ou `3 a 12`) → "3°" / "3° a 12°" (`parcela_antecipada_txt`; outro texto fica como digitado). Vencimento original = seletor de data; com várias parcelas aparece também a última (`vencimento_final`) e o texto sai "08/01/2027 a 08/10/2027" (`vencimento_original_txt`). Linhas "Parcela(s) antecipada(s)" e "Vencimento original da parcela"; o resto do texto não mudou.
+   - **Preenchimento automático pelo CAC** (mesma branch): quando a busca do topo termina de juntar o CAC (`bsJuntarCac`) e o Atendimento está vazio (o responsável padrão não conta), `atAplicarCliente(true)` preenche sozinho, sem trocar de aba. Com dados digitados, nada muda (usar "Aplicar cliente atual"). O card **Acordo** passa a receber do CAC, só se vazios: **Parcela(s) negociada(s)** = parcela atual (1ª em aberto) e **Vencimento da parcela negociada** = vencimento dela (`vencParcelaAtual`, novo em `cacCalcular`, também exibido na Busca). Valor original da parcela, parcelas em atraso, vencimentos do contrato e "A partir da parcela" já vinham. Valores do acordo (pago agora, total com juros, restante) continuam digitados.
 2. **Cliente — aba Mensagens** ("Mensagens para o cliente"). Só os retornos ao cliente, enviados **depois** de validar no grupo (`NG_MODELOS`), **um por modalidade** + Antecipação: Retorno ao cliente — Renegociação, Retorno ao cliente — Campanha do Fôlego, Antecipação de parcela. (28/11/2026: saiu o "Retorno do setor" genérico; o seletor escondido `#mf-ng-modalidade`, que só guarda as opções da Modalidade do Atendimento, foi posto dentro de um `div` com `display:none !important`, porque a página do ER podia mostrá-lo como um segundo seletor.)
 - **A aba Mensagens segue a modalidade feita na Negociação** (`atTrocar`): ao abrir a aba, se a Campanha do Fôlego tem o valor pago preenchido, abre em Retorno do Fôlego; se a Renegociação tem a quantidade de parcelas (aceita ou solicitada), abre em Retorno da Renegociação. Os valores já aparecem porque os modelos usam as mesmas chaves da modalidade e `ngValores` é compartilhado entre as abas (só em memória). PIX Automático ainda não tem retorno ao cliente.
 - **Retorno ao cliente — Renegociação** (chave `retornoPix`, mantida; antes "Retorno do setor — Instruções de pagamento"; texto de 20/11/2026): "Quantidade de parcelas", "Valor" e "Data do primeiro vencimento após a entrada", PIX/TED (Configurações > Gerador de negociações), comprovante, validade em dias úteis e próximo vencimento (= a mesma data). Desde 28/11/2026 usa as **condições aceitas** da Renegociação (`aceita_quantidade_parcelas`, `aceita_valor_parcela`, `aceita_proximo_vencimento`); vazias = as solicitadas (regra geral de `NG_ACEITAS` em `ngValor`).
@@ -229,6 +237,44 @@ O fluxo tem duas etapas e cada uma fica num lugar só:
 - Modelos personalizados salvos em `negModelos` (Configurações > Gerador de negociações).
 
 ---
+
+## Aba BMP
+
+Tela própria (`ngCtx === 'bmp'`, container `#mf-at-bmp`), no mesmo padrão de Desbloqueios: ficha em memória (`ngValores`), nada salvo, nenhuma chave nova (só `atModelo` passa a aceitar `'bmp'`). Criada em 04/12/2026.
+
+**Campos (ordem da tela, da planilha e da mensagem):**
+
+| Campo | Chave | Preenchimento |
+|---|---|---|
+| Nome | `nome` | Automático ("Aplicar cliente atual") |
+| CPF | `cpf` | Automático |
+| Proposta | `proposta` | Automático |
+| N° no RD | `contato` | **Manual** (o mesmo campo "Número de contato (RD Station)" da Negociação: o que for digitado aparece lá também; nunca vem do telefone da proposta) |
+| Valor original da parcela | `valor_parcela` | Automático (valor da parcela do CAC) |
+| Valor pago | `bmp_valor_pago` | **Manual** |
+| Data pagamento | `bmp_data_pagamento` | **Manual** (seletor de data) |
+| Data vencimento | `bmp_vencimento` | Automático: vencimento mais antigo em atraso (`vencMaisAntigo`); sem parcela em atraso fica vazio e o aviso pede para informar. Editável |
+
+Obrigatórios para copiar e para a mensagem (`AT_BMP_OBRIG`): Nome, CPF, Proposta, Valor pago e Data pagamento.
+
+**Copiar linha da planilha** (`#mf-at-bmp-copiar`): 1 linha, 8 colunas, na ordem da tabela acima (`AT_BMP`), formatos do projeto (`R$ 0,00`, `dd/mm/aaaa`, telefone `(11) 912345678`). Campo vazio vai em branco.
+
+**Mensagem p/ grupo** (`#mf-at-bmp-mensagem`): modelo `NG_ALL.bmp`, editável em Configurações > Gerador de negociações ("BMP — mensagem para o grupo"). Padrão:
+
+```
+*BMP*
+
+Nome: … · CPF: … · Proposta: … · N° no RD: … · Valor original da parcela: … ·
+Valor pago: … · Data pagamento: … · Data vencimento: …   (uma linha cada)
+```
+
+Linha com campo vazio sai do texto (regra de `ngMontar`). **Novo BMP** limpa só os campos do BMP e a mensagem.
+
+| Função | Descrição |
+|---|---|
+| `atBmpBloco()` | Desenha os campos em `#mf-at-bmp-campos` com os rótulos de `AT_BMP_ROT` |
+| `atBmpAplicarCliente()` | Preenche Nome, CPF, Proposta, Valor original e Data vencimento com a busca do topo (pergunta antes de substituir) |
+| `atDesenhar()` / `atValidar()` / `atLinhas()` (modificadas) | Ramo `bmp`: mostra a tela, valida `AT_BMP_OBRIG`, monta a linha de 8 colunas |
 
 ## Funções auxiliares
 

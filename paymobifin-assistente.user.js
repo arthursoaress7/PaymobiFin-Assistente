@@ -1277,6 +1277,10 @@
         #mf-p .mf-hs-item{border:1px solid #e2e8f0;border-left:4px solid #64748b;border-radius:6px;padding:6px 8px;margin-bottom:6px;cursor:pointer;font-size:12px}
         #mf-p .mf-hs-item.realizado{border-left-color:#16a34a}
         #mf-p .mf-hs-item.finalizado{border-left-color:#2563eb}
+        #mf-p input.mf-switch{appearance:none;-webkit-appearance:none;width:34px;height:18px;border-radius:9px;background:#9ca3af;position:relative;cursor:pointer;flex:none;margin:0 4px 0 0;border:0;padding:0}
+        #mf-p input.mf-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+        #mf-p input.mf-switch:checked{background:#16a34a}
+        #mf-p input.mf-switch:checked::after{left:18px}
         #mf-p .mf-hs-item.pendente{border-left-color:#ea580c}
         #mf-p .mf-hs-item.nao_concluido{border-left-color:#94a3b8}
         #mf-p .mf-hs-item.anulado{opacity:.6;border-left-color:#dc2626}
@@ -2174,7 +2178,7 @@
 
         <div data-pag="neg">
           <div class="mf-ui-seg mf-at-seg">
-            <button data-at="negociacao">Negociação</button><button data-at="renegociacao">Renegociação</button><button data-at="desbloqueios">Desbloqueios</button><button data-at="mensagens">Mensagens</button>
+            <button data-at="negociacao">Negociação</button><button data-at="renegociacao">Renegociação</button><button data-at="desbloqueios">Desbloqueios</button><button data-at="bmp">BMP</button><button data-at="mensagens">Mensagens</button>
           </div>
           <div id="mf-at-form">
             <details class="mf-grupo" id="mf-at-g-cliente" data-grupo="at-cliente" open><summary>Cliente</summary>
@@ -2241,9 +2245,17 @@
                 <button id="mf-at-copiar" class="verde mf-cheia">Copiar linha da planilha</button>
                 <button id="mf-at-registrar" class="azul">Registrar no histórico</button>
                 <button id="mf-at-mensagem" class="cinza">Mensagem p/ grupo</button>
+                <button id="mf-at-confirmacao" class="cinza" title="Depois que o grupo aceita: condições para o cliente confirmar, antes do pagamento">Confirmação p/ cliente</button>
+                <button id="mf-at-pagamento" class="cinza" title="Depois que o cliente confirma: retorno com os dados de pagamento (PIX/TED) e validade">Pagamento p/ cliente</button>
                 <button id="mf-at-novo" class="cinza mf-cheia">Novo atendimento</button>
               </div>
               <div id="mf-at-msg-caixa" style="display:none;margin-top:8px">
+                <div id="mf-at-msg-etapa" class="mf-info" style="margin-bottom:4px"></div>
+                <div id="mf-at-msg-extra" class="mf-linha" style="display:none;margin-bottom:4px;gap:6px;flex-wrap:wrap">
+                  <select id="mf-at-msg-trat" title="Tratamento"><option value="Senhor">Senhor</option><option value="Senhora">Senhora</option></select>
+                  <label id="mf-at-msg-prazo-rot">Validade <input id="mf-at-msg-prazo" type="number" min="1" style="width:56px"> dias úteis</label>
+                  <label id="mf-at-msg-ted-rot"><input id="mf-at-msg-ted" type="checkbox"> Incluir conta TED</label>
+                </div>
                 <textarea id="mf-at-msg-texto" style="height:150px" placeholder="Mensagem do acordo (pode editar antes de copiar)"></textarea>
                 <button id="mf-at-msg-copiar" class="verde" style="width:100%;margin-top:4px">Copiar mensagem</button>
               </div>
@@ -2289,6 +2301,26 @@
                 <button id="mf-at-desb-novo" class="cinza mf-cheia">Novo desbloqueio</button>
               </div>
               <div class="mf-info" style="margin-top:6px">Busque o cliente no topo e clique "Aplicar cliente atual" para preencher Proposta, Nome, CPF, IMEI, Data, Loja e Vendedor. Os demais campos são preenchidos manualmente.</div>
+            </div>
+          </div>
+          <div id="mf-at-bmp" style="display:none">
+            <details class="mf-grupo" data-grupo="at-bmp" open><summary>BMP</summary>
+              <div class="mf-linha" style="flex-wrap:wrap;gap:6px;margin:2px 0 6px">
+                <button id="mf-at-bmp-aplicar" class="cinza mf-bs-mini" title="Preenche Nome, CPF, Proposta, Valor original da parcela e Data vencimento com o cliente da busca do topo.">Aplicar cliente atual</button>
+              </div>
+              <div id="mf-at-bmp-campos" class="mf-grade"></div>
+            </details>
+            <div class="mf-sec">
+              <div class="mf-grade">
+                <button id="mf-at-bmp-copiar" class="verde mf-cheia">Copiar linha da planilha</button>
+                <button id="mf-at-bmp-mensagem" class="cinza">Mensagem p/ grupo</button>
+                <button id="mf-at-bmp-novo" class="cinza">Novo BMP</button>
+              </div>
+              <div id="mf-at-bmp-msg-caixa" style="display:none;margin-top:8px">
+                <textarea id="mf-at-bmp-msg-texto" style="height:150px" placeholder="Mensagem do BMP (pode editar antes de copiar)"></textarea>
+                <button id="mf-at-bmp-msg-copiar" class="verde" style="width:100%;margin-top:4px">Copiar mensagem</button>
+              </div>
+              <div class="mf-info" style="margin-top:6px">Busque o cliente no topo e clique "Aplicar cliente atual" para preencher Nome, CPF, Proposta, Valor original da parcela e Data vencimento (vencimento mais antigo em atraso). N° no RD, Valor pago e Data pagamento são preenchidos manualmente. Nada é salvo.</div>
             </div>
           </div>
         </div>
@@ -4664,8 +4696,12 @@
       valor_solicitado: { rot: 'Valor solicitado pelo cliente', tipo: 'moeda' },
       dia_solicitado: { rot: 'Dia de pagamento solicitado pelo cliente', tipo: 'dia' },
       vencimento_solicitado: { rot: 'Vencimento solicitado', tipo: 'data' },
-      parcela_antecipada: { rot: 'Parcela antecipada (ex.: 03/10)', tipo: 'texto' },
+      antecipa_varias: { rot: 'Várias parcelas', tipo: 'check', padrao: false, switch: true },
+      parcela_antecipada: { rot: 'Parcela(s) antecipada(s) (ex.: 3 ou 3 a 12)', tipo: 'texto' },
       vencimento_original: { rot: 'Vencimento original da parcela', tipo: 'data' },
+      vencimento_final: { rot: 'Vencimento original da última parcela', tipo: 'data' },
+      parcela_antecipada_txt: { rot: '"3°" / "3° a 12°" (da Parcela(s) antecipada(s))', tipo: 'calc' },
+      vencimento_original_txt: { rot: 'Vencimento original (uma data ou "x a y" com várias parcelas)', tipo: 'calc' },
       valor_na_data_pagamento: { rot: 'Valor na data de pagamento', tipo: 'moeda' },
       incluir_ted: { rot: 'Incluir conta para TED/transferência', tipo: 'check' },
       observacoes: { rot: 'Observações', tipo: 'area' },
@@ -4693,10 +4729,11 @@
         texto: 'Segue retorno do setor responsável pelo acordo:\n\nValor que deve ser pago hoje: {{valor_pago_parcial}}\nData do primeiro vencimento após a entrada: {{data_restante}}\nValor que deve ser pago no dia: {{valor_restante}}\n\nPara confirmação deste acordo, peço que realize o pagamento da primeira parcela via PIX, conforme os dados abaixo.\n\nDados para pagamento:\n\nChave PIX: {{chave_pix}}\n\nConta corrente (caso prefira TED/transferência):\nBanco: {{banco}}\nAgência: {{agencia}}\nConta: {{conta}}\n\nApós a efetuação do pagamento, por gentileza, envie o comprovante.\n\nEste acordo é válido por {{prazo_dias_uteis}} dias úteis. Caso o pagamento seja realizado dentro desse prazo, o seu próximo vencimento será no dia {{data_restante}}. Se o pagamento não for realizado dentro do prazo, o acordo será cancelado e será necessário entrar em contato com o nosso suporte para renegociar novamente.',
       },
       antecipacao: {
-        nome: 'Antecipação de parcela', desc: 'Dados da antecipação como informados; nenhum valor é calculado pelo script.',
-        campos: ['nome', 'cpf', 'parcela_antecipada', 'vencimento_original', 'data_pagamento', 'valor_na_data_pagamento'],
+        nome: 'Antecipação de parcela', desc: 'Antecipação de uma parcela ou de várias (chave "Várias parcelas": vencimento da 1ª à última). Parcelas digitadas à mão (3 ou 3 a 12); nenhum valor é calculado pelo script.',
+        campos: ['nome', 'cpf', 'antecipa_varias', 'parcela_antecipada', 'vencimento_original', 'vencimento_final', 'data_pagamento', 'valor_na_data_pagamento'],
+        rotulos: { vencimento_original: 'Vencimento original da parcela (a 1ª, com várias)' },
         obrig: ['nome', 'parcela_antecipada', 'data_pagamento', 'valor_na_data_pagamento'],
-        texto: 'Sr. {{nome}}, segue os dados conforme solicitado.\n\nCliente: {{nome}}\nCPF: {{cpf}}\nParcela antecipada: {{parcela_antecipada}}\nVencimento original da parcela: {{vencimento_original}}\nData de pagamento: {{data_pagamento}}\nValor na data de pagamento: {{valor_na_data_pagamento}}\n\nFavor conferir os dados acima.\n\nEstando de acordo, para a quitação antecipada do contrato, o pagamento será via PIX.\n\nO pagamento deve ser realizado, no mínimo, em D+1, considerando que o pagamento deverá ocorrer até amanhã. Caso não seja realizado dentro do prazo informado, será necessário fazer uma nova solicitação.',
+        texto: 'Sr. {{nome}}, segue os dados conforme solicitado.\n\nCliente: {{nome}}\nCPF: {{cpf}}\nParcela(s) antecipada(s): {{parcela_antecipada_txt}}\nVencimento original da parcela: {{vencimento_original_txt}}\nData de pagamento: {{data_pagamento}}\nValor na data de pagamento: {{valor_na_data_pagamento}}\n\nFavor conferir os dados acima.\n\nEstando de acordo, para a quitação antecipada do contrato, o pagamento será via PIX.\n\nO pagamento deve ser realizado, no mínimo, em D+1, considerando que o pagamento deverá ocorrer até amanhã. Caso não seja realizado dentro do prazo informado, será necessário fazer uma nova solicitação.',
       },
     };
 
@@ -4802,16 +4839,43 @@
       },
 
     };
+    /* ---- Confirmação ao cliente (antes do pagamento): condições aceitas pelo grupo, para o cliente confirmar.
+       Fluxo do Atendimento: Negociação > simulação p/ grupo > CONFIRMAÇÃO p/ cliente > Renegociação > retorno p/ cliente com dados de pagamento > cliente paga > histórico.
+       Gerada na mesma camada da "Mensagem p/ grupo" (botão "Confirmação p/ cliente"); chave editável 'confirma:<modalidade>'. Mesmas chaves da modalidade. */
+    const NG_CONFIRMACOES = {
+      folego: {   // texto aprovado em 20/11/2026 (era o retornoFolego até 27/11)
+        nome: 'Confirmação ao cliente — Campanha do Fôlego', desc: 'Antes do pagamento: confirma com o cliente as condições do Fôlego aceitas pelo grupo. Valores da Campanha do Fôlego do Atendimento.',
+        campos: ['nome', 'tratamento', 'parcela_negociada', 'valor_total_juros', 'valor_pago_parcial', 'data_pagamento', 'valor_restante', 'data_restante'],
+        obrig: ['nome', 'tratamento', 'parcela_negociada', 'valor_total_juros', 'valor_pago_parcial', 'data_pagamento', 'valor_restante', 'data_restante'],
+        texto: '{{tratamento}} {{primeiro_nome}}, conforme sua solicitação, gostaríamos de confirmar as condições do acordo referente {{parcela_ref}} do seu contrato.\nO acordo ficou estabelecido da seguinte forma:\n\n* Valor total atualizado com juros: {{valor_total_juros}}\n* Primeiro pagamento: {{valor_pago_parcial}}, em {{data_pagamento}}.\n* Pagamento do valor restante: {{valor_restante}}, em {{data_restante}}.\n\nPor gentileza, confirme se está de acordo com os valores e as datas informadas para que possamos dar continuidade à formalização do acordo.',
+      },
+      entrada: {   // no mesmo padrão do Fôlego; condições ACEITAS (vazia = a solicitada). Texto a validar com a equipe
+        nome: 'Confirmação ao cliente — Renegociação', desc: 'Antes do pagamento: confirma com o cliente as condições da renegociação aceitas pelo grupo (vazias = as solicitadas).',
+        campos: ['nome', 'tratamento', 'aceita_valor_entrada', 'aceita_data_entrada', 'aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_proximo_vencimento'],
+        obrig: ['nome', 'tratamento', 'aceita_quantidade_parcelas', 'aceita_valor_parcela'],
+        texto: '{{tratamento}} {{primeiro_nome}}, conforme sua solicitação, gostaríamos de confirmar as condições da renegociação do seu contrato.\nA renegociação ficou estabelecida da seguinte forma:\n\n* Entrada: {{aceita_valor_entrada}}, em {{aceita_data_entrada}}.\n* {{aceita_quantidade_parcelas}} parcelas de {{aceita_valor_parcela}}.\n* Primeiro vencimento após a entrada: {{aceita_proximo_vencimento}}.\n\nPor gentileza, confirme se está de acordo com os valores e as datas informadas para que possamos dar continuidade à formalização da renegociação.',
+      },
+    };
+    // retorno com dados de pagamento (depois que o cliente confirma), por modalidade: os modelos da aba Mensagens
+    const AT_RETORNO_MOD = { folego: 'retornoFolego', entrada: 'retornoPix' };
     const NG_ALL = { ...NG_MODELOS };
+    Object.entries(NG_CONFIRMACOES).forEach(([k, m]) => { NG_ALL['confirma:' + k] = m; });
     Object.entries(NG_MODALIDADES).forEach(([k, md]) => { NG_ALL['acordo:' + k] = { ...md, nome: 'Acordo realizado — ' + md.nome, desc: 'Acordo realizado: ' + md.nome + '. Registra só o que foi efetivamente combinado.' }; });
+    // aba BMP do Atendimento: mensagem para o grupo (só em Configurações; não aparece na aba Mensagens). Campos em NG_CAMPOS (bloco do Atendimento).
+    NG_ALL.bmp = {
+      nome: 'BMP — mensagem para o grupo', desc: 'Pagamento BMP: dados do cliente, valor pago e datas.',
+      campos: ['nome', 'cpf', 'proposta', 'contato', 'valor_parcela', 'bmp_valor_pago', 'bmp_data_pagamento', 'bmp_vencimento'], obrig: [],
+      rotulos: { nome: 'Nome', cpf: 'CPF', proposta: 'Proposta', contato: 'N° no RD', valor_parcela: 'Valor original da parcela' },
+      texto: '*BMP*\n\nNome: {{nome}}\nCPF: {{cpf}}\nProposta: {{proposta}}\nN° no RD: {{contato}}\nValor original da parcela: {{valor_parcela}}\nValor pago: {{bmp_valor_pago}}\nData pagamento: {{bmp_data_pagamento}}\nData vencimento: {{bmp_vencimento}}',
+    };
     // modalidades removidas em 19/11/2026 (mensagens excessivas; parcial: a Campanha do Fôlego faz o mesmo): só o nome, para o histórico antigo continuar legível
     const NG_MOD_REMOVIDAS = { mensal: 'Novo valor mensal', parcelamento: 'Parcelamento (quantidade × valor)', vencimento: 'Alteração da data de vencimento', antecipacao: 'Antecipação / quitação', regularizacao: 'Regularização de parcela(s) em atraso', semacordo: 'Sem acordo / pagamento normal', parcial: 'Pagamento parcial + restante', geral: 'Condições gerais (modelo anterior)' };
     const ngModNome = k => (NG_MODALIDADES[k] || {}).nome || NG_MOD_REMOVIDAS[k] || k || '';
     const ngModalidade = () => (GM_getValue('negModalidade', 'entrada') in NG_MODALIDADES ? GM_getValue('negModalidade', 'entrada') : 'entrada');
     // contexto: 'negociacao' / 'renegociacao' (Atendimento: sempre o acordo da modalidade) ou 'mensagens' (modelos para o cliente)
     let ngCtx = GM_getValue('atModelo', 'negociacao');
-    if (!['negociacao', 'renegociacao', 'mensagens', 'desbloqueios'].includes(ngCtx)) ngCtx = 'negociacao';
-    const ngNoAtendimento = () => ngCtx !== 'mensagens' && ngCtx !== 'desbloqueios';
+    if (!['negociacao', 'renegociacao', 'mensagens', 'desbloqueios', 'bmp'].includes(ngCtx)) ngCtx = 'negociacao';
+    const ngNoAtendimento = () => ngCtx !== 'mensagens' && ngCtx !== 'desbloqueios' && ngCtx !== 'bmp';
     const ngChave = () => ngNoAtendimento() ? 'acordo:' + ngModalidade() : ngModeloAtual();
     const ngDef = () => NG_ALL[ngChave()];
     const ngOrdinal = n => n + '°';
@@ -4868,6 +4932,14 @@
       if ((k === 'valor_pago_anterior' || k === 'data_pago_anterior') && !ngValores.quebra_acordo) return '';   // só vale com a quebra marcada
       // Renegociação: vazio = usa a "Parcela(s) negociada(s)" do acordo (mesmo formato)
       if (k === 'parcela_renegociada' && String(v == null ? '' : v).trim() === '') return ngValores.parcela_negociada ? ngValor('parcela_negociada') : '';
+      if (k === 'parcela_antecipada_txt') {   // "3" -> "3°"; "3 a 12" / "3-12" / "3 até 12" -> "3° a 12°"; outro texto fica como digitado
+        const t = String(ngValores.parcela_antecipada || '').trim(), m = t.match(/^(\d+)\s*[°º]?\s*(?:(?:a|até|-|–)\s*(\d+)\s*[°º]?)?$/i);
+        return !t ? '' : !m ? t : m[2] ? m[1] + '° a ' + m[2] + '°' : m[1] + '°';
+      }
+      if (k === 'vencimento_original_txt') {   // várias parcelas: "08/01/2027 a 08/10/2027"
+        const d1 = ngValor('vencimento_original'), d2 = ngValores.antecipa_varias ? ngValor('vencimento_final') : '';
+        return d1 && d2 ? d1 + ' a ' + d2 : d1;
+      }
       if (k === 'primeiro_nome') {   // "ADRIANO PEREIRA SILVA" -> "Adriano"
         const w = String(ngValores.nome || '').trim().split(/\s+/)[0] || '';
         return w ? w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1).toLocaleLowerCase('pt-BR') : '';
@@ -4974,10 +5046,12 @@
       inp.addEventListener(def.tipo === 'check' || def.tipo === 'select' ? 'change' : 'input', () => {
         ngValores[c] = def.tipo === 'check' ? inp.checked : inp.value;
         inp.classList.remove('mf-erro');
-        if (c === 'abrangencia_tipo' || c === 'tipo_antecipacao' || c === 'quebra_acordo') ngMostrarDependentes();
+        if (c === 'abrangencia_tipo' || c === 'tipo_antecipacao' || c === 'quebra_acordo' || c === 'antecipa_varias') ngMostrarDependentes();
+        if (ngNoAtendimento()) setTimeout(ngAcordoAuto, 0);   // Textos da planilha: "Acordo Realizado" acompanha o que o sistema liberou
         // Renegociação: a data do contrato novo e a periodicidade mudam as datas sugeridas do plano de parcelas
         if ((c === 'data_reneg' || c === 'plano_periodo') && ngCtx === 'renegociacao') atPlanoCampos();
       });
+      if (def.switch) { inp.classList.add('mf-switch'); inp.setAttribute('role', 'switch'); }
       if (def.tipo === 'check') { lab.style.flexDirection = 'row'; lab.style.alignItems = 'center'; lab.append(inp, document.createTextNode(' ' + rot)); }
       else {   // rótulo + " *" (num span, só para a cor do obrigatório na Nova UI; o texto do rótulo é o mesmo)
         const t = document.createElement('span'); t.textContent = rot;
@@ -5015,6 +5089,7 @@
       vis('qtd_antecipadas', ngValores.tipo_antecipacao !== 'quitacao');
       vis('valor_pago_anterior', !!ngValores.quebra_acordo);
       vis('data_pago_anterior', !!ngValores.quebra_acordo);
+      vis('vencimento_final', !!ngValores.antecipa_varias);   // Antecipação: a última data só com "Várias parcelas"
     }
     // pagamento parcial: saldo = total − pago (atualiza a cada digitação; não aceita pagamento acima do total)
     // saldo: true = total em valor_total_devido (sem modalidade usando desde 19/11/2026); saldo: '<campo>' = total nesse campo (Campanha do Fôlego e retorno do Fôlego: valor_total_juros)
@@ -5665,6 +5740,7 @@
         // parcela atual = a de menor número ainda em aberto (saldo > 0); total = Prazo do contrato
         const aberta = parcelas.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0).sort((a, b) => a.num - b.num)[0];
         if (aberta) put('parcelaAtual', String(aberta.num), 'Parcelas (1ª parcela com saldo em aberto)');
+        if (aberta && aberta.venc) put('vencParcelaAtual', ngData(aberta.venc), 'Parcelas (vencimento da parcela ' + aberta.num + ')');
         // última parcela vencida = a de MAIOR número já vencida e não paga (dias de atraso > 0 e saldo em aberto); vai para "A partir da parcela"
         const vencs = parcelas.map(p => p.venc).filter(Boolean).sort();
         if (vencs.length) put('periodoVenc', ngData(vencs[0]) + ' a ' + ngData(vencs[vencs.length - 1]), 'Parcelas (vencimento da 1ª à última)');
@@ -7165,11 +7241,24 @@
       if (!silencioso) msg(res === 'nao' && r.erro ? 'Negociação não concluída: sem dados de acordo, os textos ficam em branco (pode digitar).' : 'Textos gerados. Revise (pode editar) e copie.');
       return true;
     }
-    $('#mf-ng-frases').onclick = () => ngGerarTextos(false);
+    $('#mf-ng-frases').onclick = () => { atAcordoManual = false; ngGerarTextos(false); };
+    // "Acordo Realizado" automático: refeito a cada digitação com as condições liberadas pelo sistema (aceitas; vazias = solicitadas).
+    // Editado à mão, não é mais sobrescrito (até "Gerar textos", "Novo atendimento" ou "Limpar"). "Não concluída": fica em branco.
+    let atAcordoManual = false;
+    function ngAcordoAuto() {
+      if (atAcordoManual || !['negociacao', 'renegociacao'].includes(ngCtx)) return;
+      const res = $('#mf-ng-frase-tipo').value;
+      if (res === 'nao') { $('#mf-ng-f-acordo').value = ''; return; }
+      const r = ngFrases(res === 'finalizou' ? 'fechou' : res);
+      $('#mf-ng-f-acordo').value = r.erro ? '' : r.acordo;
+    }
+    $('#mf-ng-f-acordo').addEventListener('input', () => { atAcordoManual = !!$('#mf-ng-f-acordo').value.trim(); });
+    $('#mf-ng-frase-tipo').addEventListener('change', () => ngAcordoAuto());
     $('#mf-ng-copiar-pedido').onclick = () => { const t = $('#mf-ng-f-pedido').value; if (!t.trim()) return msg('Gere as frases antes.'); GM_setClipboard(t, 'text'); msg('Frase do "Pedido do cliente" copiada.'); };
     $('#mf-ng-copiar-parcela').onclick = () => { const t = $('#mf-ng-f-parcela').value; if (!t.trim()) return msg('Informe "A partir da parcela" e gere as frases.'); GM_setClipboard(t, 'text'); msg('"A partir de qual parcela" copiado.'); };
     $('#mf-ng-copiar-acordo').onclick = () => { const t = $('#mf-ng-f-acordo').value; if (!t.trim()) return msg('Gere as frases antes.'); GM_setClipboard(t, 'text'); msg('Frase do "Acordo Realizado" copiada.'); };
     // novo texto / limpar / trocar de modelo também apagam as frases (nada de uma negociação passa para outra)
+    ['#mf-ng-novo', '#mf-ng-limpar', '#mf-at-novo'].forEach(s => $(s).addEventListener('click', () => { atAcordoManual = false; }));
     ['#mf-ng-novo', '#mf-ng-limpar'].forEach(s => $(s).addEventListener('click', () => {
       const vazio = !Object.entries(ngValores).some(([k, v]) => NG_CAMPOS[k] && NG_CAMPOS[k].tipo !== 'check' && String(v || '').trim());
       if (vazio) { $('#mf-ng-f-pedido').value = ''; $('#mf-ng-f-acordo').value = ''; $('#mf-ng-f-parcela').value = ''; }
@@ -7219,6 +7308,10 @@
       tipo_atendimento_desb: { rot: 'Tipo de atendimento', tipo: 'select', opcoes: [['RD', 'RD'], ['Paymobi', 'Paymobi'], ['Recupere', 'Recupere']], padrao: 'RD' },
       desb_parcelas_atraso: { rot: 'Parcelas em atraso', tipo: 'num' },
       obs_desbloqueio: { rot: 'Observação', tipo: 'area' },
+      // ---- BMP ----
+      bmp_valor_pago: { rot: 'Valor pago', tipo: 'moeda' },
+      bmp_data_pagamento: { rot: 'Data pagamento', tipo: 'data' },
+      bmp_vencimento: { rot: 'Data vencimento', tipo: 'data' },
       plano_entrada_valor: { rot: 'Entrada (linha 1)', tipo: 'moeda' },
       plano_entrada_data: { rot: 'Data da entrada', tipo: 'data' },
       plano_qtd: { rot: 'Nº de parcelas', tipo: 'num' },
@@ -7262,6 +7355,10 @@
       'Desbloqueio por pagamento': 'Cliente realizou o pagamento, compartilhou o comprovante',
       'Desbloqueio por confiança': 'Cliente precisava do desbloqueio para acessar comprovante',
     };
+    // ---- BMP: campos (ordem da planilha) e rótulos. N° no RD = contato (o mesmo campo da Negociação, nunca vem da proposta) ----
+    const AT_BMP = ['nome', 'cpf', 'proposta', 'contato', 'valor_parcela', 'bmp_valor_pago', 'bmp_data_pagamento', 'bmp_vencimento'];
+    const AT_BMP_ROT = { nome: 'Nome', cpf: 'CPF', proposta: 'Proposta', contato: 'N° no RD', valor_parcela: 'Valor original da parcela', bmp_valor_pago: 'Valor pago', bmp_data_pagamento: 'Data pagamento', bmp_vencimento: 'Data vencimento' };
+    const AT_BMP_OBRIG = ['nome', 'cpf', 'proposta', 'bmp_valor_pago', 'bmp_data_pagamento'];
     let atPlano = [];   // linhas da Renegociação (em memória, como o resto da ficha)
     const atIso = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
     const atNomeEquipe = () => String(GM_getValue('equipeNome', '') || '').trim();
@@ -7273,11 +7370,13 @@
       campos.forEach(c => g.appendChild(ngCampoEl(c, NG_CAMPOS[c].rot, obrig.includes(c))));
     }
     function atDesenhar() {
-      const at = ngNoAtendimento(), reneg = ngCtx === 'renegociacao', desb = ngCtx === 'desbloqueios';
+      const at = ngNoAtendimento(), reneg = ngCtx === 'renegociacao', desb = ngCtx === 'desbloqueios', bmp = ngCtx === 'bmp';
       painel.querySelectorAll('.mf-at-seg button').forEach(b => b.classList.toggle('ativa', b.dataset.at === ngCtx));
-      $('#mf-at-form').style.display = desb ? 'none' : (at ? '' : 'none');
-      $('#mf-at-mensagens').style.display = at ? 'none' : (desb ? 'none' : '');
+      $('#mf-at-form').style.display = desb || bmp ? 'none' : (at ? '' : 'none');
+      $('#mf-at-mensagens').style.display = at || desb || bmp ? 'none' : '';
       $('#mf-at-desbloqueio').style.display = desb ? '' : 'none';
+      $('#mf-at-bmp').style.display = bmp ? '' : 'none';
+      if (bmp) { atBmpBloco(); return; }
       if (desb) {
         if (ngValores.tipo_atendimento_desb == null) ngValores.tipo_atendimento_desb = 'RD';
         atDesbBloco(AT_DESBLOQUEIO);
@@ -7296,6 +7395,8 @@
         $('#mf-at-g-acomp').style.display = reneg ? 'none' : '';
         $('#mf-at-g-reneg').style.display = reneg ? '' : 'none';
         $('#mf-at-resultado-rot').style.display = '';   // Resultado nas duas telas: a mensagem do grupo diz a operação
+        $('#mf-at-confirmacao').style.display = ngCtx === 'negociacao' ? '' : 'none';   // fluxo: Negociação > grupo > confirmação p/ cliente
+        $('#mf-at-pagamento').style.display = ngCtx === 'renegociacao' ? '' : 'none';   //        Renegociação > pagamento p/ cliente > histórico
         $('#mf-at-linha-parcela').style.display = reneg ? 'none' : '';
         $('#mf-at-rot-pedido').textContent = reneg ? 'Acordo Solicitado' : 'Pedido do cliente';
         $('#mf-at-copiar').textContent = reneg ? 'Copiar linhas da Renegociação' : 'Copiar linha da Negociação';
@@ -7536,6 +7637,11 @@
     /* ---- cópia para a planilha ---- */
     const atTexto = k => ({ pedido: $('#mf-ng-f-pedido').value, acordo: $('#mf-ng-f-acordo').value, parcela: $('#mf-ng-f-parcela').value }[k] || '').replace(/\s*\n\s*/g, ' ').trim();
     function atValidar() {
+      if (ngCtx === 'bmp') {
+        const falta = AT_BMP_OBRIG.filter(k => !ngValor(k)).map(k => AT_BMP_ROT[k]);
+        painel.querySelectorAll('#mf-at-bmp-campos [data-campo]').forEach(i => i.classList.toggle('mf-erro', AT_BMP_OBRIG.includes(i.dataset.campo) && !ngValor(i.dataset.campo)));
+        return falta;
+      }
       if (ngCtx === 'desbloqueios') {
         const obrig = ['proposta', 'nome'];
         const falta = obrig.filter(k => !ngValor(k)).map(k => NG_CAMPOS[k].rot);
@@ -7556,6 +7662,7 @@
     }
     function atLinhas() {
       if (ngCtx === 'desbloqueios') return [AT_COL_DESBLOQUEIO.map(([, k]) => ngValor(k))];
+      if (ngCtx === 'bmp') return [AT_BMP.map(ngValor)];
       if (ngCtx === 'renegociacao') return atPlano.map(l => AT_COL_RENEG.map(([, k]) => {
         if (k.startsWith('t:')) return atTexto(k.slice(2));
         if (k === 'p:valor') return ngReais(l.valor);
@@ -7580,14 +7687,38 @@
         : 'Linha copiada (' + AT_COL_NEG.length + ' colunas, Proposta → Negociação Concluída?). Cole na coluna Proposta da aba Negociação. Campos vazios vão em branco.');
       if (atFolegoAuto()) atRegistrar(true);
     };
-    $('#mf-at-mensagem').onclick = () => {
-      const f = ngFaltando();
-      if (f.length) return msg('Para a mensagem, preencha:\n- ' + f.join('\n- '));
+    $('#mf-at-mensagem').onclick = () => atMsgGerar('grupo');
+    /* ---- etapas do fluxo na mesma camada de mensagens: 1 grupo / 2 confirmação / 3 pagamento ---- */
+    let atMsgEtapa = 'grupo';
+    function atMsgGerar(etapa) {
+      const mod = ngModalidade();
+      const chave = etapa === 'confirmacao' ? (NG_CONFIRMACOES[mod] ? 'confirma:' + mod : '') : etapa === 'pagamento' ? (AT_RETORNO_MOD[mod] || '') : ngChave();
+      if (!chave) return msg('A modalidade "' + ngModNome(mod) + '" ainda não tem ' + (etapa === 'confirmacao' ? 'confirmação' : 'retorno com dados de pagamento') + ' para o cliente.');
+      const def = NG_ALL[chave];
+      if (etapa !== 'grupo') {   // extras desta etapa (ficam em ngValores, como os outros campos)
+        if (!ngValores.tratamento) ngValores.tratamento = 'Senhor';
+        if (ngValores.prazo_dias_uteis == null || ngValores.prazo_dias_uteis === '') ngValores.prazo_dias_uteis = '5';
+        if (ngValores.incluir_ted == null) ngValores.incluir_ted = !!(ngPagamento().banco || ngPagamento().conta);
+      }
+      const usa = c => etapa !== 'grupo' && def.campos.includes(c);
+      $('#mf-at-msg-extra').style.display = etapa === 'grupo' ? 'none' : 'flex';
+      $('#mf-at-msg-trat').style.display = usa('tratamento') ? '' : 'none'; $('#mf-at-msg-trat').value = ngValores.tratamento || 'Senhor';
+      $('#mf-at-msg-prazo-rot').style.display = usa('prazo_dias_uteis') ? '' : 'none'; $('#mf-at-msg-prazo').value = ngValores.prazo_dias_uteis || '';
+      $('#mf-at-msg-ted-rot').style.display = usa('incluir_ted') ? '' : 'none'; $('#mf-at-msg-ted').checked = !!ngValores.incluir_ted;
+      atMsgEtapa = etapa;
       $('#mf-at-msg-caixa').style.display = '';
-      $('#mf-at-msg-texto').value = ngMontar(ngTextoModelo(ngChave()));
+      $('#mf-at-msg-etapa').textContent = { grupo: '1. Mensagem para o grupo', confirmacao: '2. Confirmação para o cliente (antes do pagamento)', pagamento: '3. Retorno para o cliente com os dados de pagamento' }[etapa] + ' — ' + def.nome;
+      const f = etapa === 'grupo' ? ngFaltando() : def.obrig.filter(c => !ngValor(c)).map(c => c in NG_VARS_PAGAMENTO ? NG_VARS_PAGAMENTO[c] + ' (Configurações > Gerador de negociações)' : ((def.rotulos && def.rotulos[c]) || NG_CAMPOS[c].rot));
+      if (f.length) { $('#mf-at-msg-texto').value = ''; return msg('Para a mensagem, preencha:\n- ' + f.join('\n- ')); }
+      $('#mf-at-msg-texto').value = ngMontar(ngTextoModelo(chave));
       msg('Mensagem gerada (modelo editável em Configurações > Gerador de negociações). Revise e copie.');
-    };
-    $('#mf-at-msg-copiar').onclick = () => { const t = $('#mf-at-msg-texto').value; if (!t.trim()) return msg('Gere a mensagem antes.'); GM_setClipboard(t, 'text'); msg('Mensagem copiada.'); if (atFolegoAuto()) atRegistrar(true); };
+    }
+    $('#mf-at-confirmacao').onclick = () => atMsgGerar('confirmacao');
+    $('#mf-at-pagamento').onclick = () => atMsgGerar('pagamento');
+    $('#mf-at-msg-trat').onchange = () => { ngValores.tratamento = $('#mf-at-msg-trat').value; atMsgGerar(atMsgEtapa); };
+    $('#mf-at-msg-prazo').oninput = () => { ngValores.prazo_dias_uteis = $('#mf-at-msg-prazo').value; atMsgGerar(atMsgEtapa); };
+    $('#mf-at-msg-ted').onchange = () => { ngValores.incluir_ted = $('#mf-at-msg-ted').checked; atMsgGerar(atMsgEtapa); };
+    $('#mf-at-msg-copiar').onclick = () => { const t = $('#mf-at-msg-texto').value; if (!t.trim()) return msg('Gere a mensagem antes.'); GM_setClipboard(t, 'text'); msg('Mensagem copiada.'); if (atMsgEtapa === 'grupo' && atFolegoAuto()) atRegistrar(true); };
     $('#mf-at-sugerir').onclick = () => {
       const feitos = [];
       const set = (k, v, rot) => { if (v && !String(ngValores[k] || '').trim()) { ngValores[k] = v; feitos.push(rot); } };
@@ -7602,14 +7733,15 @@
       Object.keys(ngValores).forEach(k => delete ngValores[k]);
       atPlano = []; atPlanoAuto = {};
       atDebLimpar();   // calculadora de débito: não leva o cálculo do cliente anterior
-      ['#mf-ng-f-pedido', '#mf-ng-f-acordo', '#mf-ng-f-parcela', '#mf-at-msg-texto', '#mf-ng-texto'].forEach(x => { $(x).value = ''; });
-      $('#mf-at-msg-caixa').style.display = 'none';
+      ['#mf-ng-f-pedido', '#mf-ng-f-acordo', '#mf-ng-f-parcela', '#mf-at-msg-texto', '#mf-ng-texto', '#mf-at-bmp-msg-texto'].forEach(x => { $(x).value = ''; });
+      $('#mf-at-msg-caixa').style.display = 'none'; $('#mf-at-bmp-msg-caixa').style.display = 'none';
       atDesenhar(); msg('Pronto para um novo atendimento.');
     };
     // cliente da busca do topo -> ficha (pergunta antes de trocar o que já foi digitado). NUNCA o telefone da proposta.
-    function atAplicarCliente() {
+    function atAplicarCliente(auto) {   // auto = chamado pela busca (CAC terminou) com o Atendimento vazio: não troca de aba
+      auto = auto === true;
       const st = bsGet();
-      if (!st || !st.cliente) return msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
+      if (!st || !st.cliente) return auto ? undefined : msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
       const c = st.cliente.campos;
       const num = v => String(v || '').replace(/\D/g, '');
       const novos = {
@@ -7620,6 +7752,9 @@
       // "A partir da parcela" = última parcela vencida do contrato (sem parcela vencida: a 1ª em aberto)
       const pIni = c.ultimaVencida || c.parcelaAtual;
       if (pIni && !String(ngValores.parcela_inicial || '').trim()) novos.parcela_inicial = num(pIni);
+      // card Acordo (Campanha do Fôlego): parcela negociada = a parcela atual (1ª em aberto) e o vencimento dela, do CAC; só se vazios
+      if (c.parcelaAtual && !String(ngValores.parcela_negociada || '').trim()) novos.parcela_negociada = num(c.parcelaAtual);
+      if (c.vencParcelaAtual && !String(ngValores.vencimento || '').trim()) novos.vencimento = atIso(c.vencParcelaAtual);
       // Mensagens: campo que o modelo usa com outro sentido (ex.: "Valor da parcela" do retorno PIX = parcela do acordo) não é preenchido pela proposta
       const outroSentido = ngCtx === 'mensagens' ? (ngDef().rotulos || {}) : {};
       Object.keys(novos).forEach(k => { if (k in outroSentido) delete novos[k]; });
@@ -7630,11 +7765,13 @@
       if (novos.parcela_inicial && !ngValores.abrangencia_tipo) ngValores.abrangencia_tipo = 'apartir';
       atDebLimpar(); atDebTrazer(true);   // calculadora de débito: dados do cliente aplicado, sem o cálculo anterior
       atDesenhar();   // fica na tela atual (Negociação, Renegociação ou Mensagens)
+      ngAcordoAuto();
+      if (auto) return msg('Dados de ' + (c.nome || 'cliente') + ' preenchidos no Atendimento (' + n + ' campo(s)), inclusive o card Acordo.');
       mostrarAba('neg');
       msg('Dados de ' + (c.nome || 'cliente') + ' aplicados (' + n + ' campo(s)).' + (ngCtx === 'mensagens' ? ' Revise e gere o texto.' : ' O número de contato não vem da proposta: digite o que o cliente usou.'));
     }
-    $('#mf-at-aplicar').onclick = atAplicarCliente;
-    $('#mf-ng-aplicar').onclick = atAplicarCliente;
+    $('#mf-at-aplicar').onclick = () => atAplicarCliente();
+    $('#mf-ng-aplicar').onclick = () => atAplicarCliente();
 
     /* ---- Desbloqueios: renderização e handlers ---- */
     function atDesbBloco(campos) {
@@ -7673,6 +7810,52 @@
       if (tem && !confirm('Começar um novo desbloqueio? Os dados digitados serão apagados.')) return;
       AT_DESBLOQUEIO.forEach(k => delete ngValores[k]);
       atDesenhar(); msg('Pronto para um novo desbloqueio.');
+    };
+
+    /* ---- BMP: renderização e handlers (ficha em memória ngValores; nada é salvo) ---- */
+    function atBmpBloco() {
+      const g = $('#mf-at-bmp-campos'); g.innerHTML = '';
+      AT_BMP.forEach(c => {
+        const lab = ngCampoEl(c, AT_BMP_ROT[c], AT_BMP_OBRIG.includes(c));
+        if (c === 'contato') lab.title = 'Número do cliente no RD Station. Nunca é preenchido com o telefone da proposta.';
+        g.appendChild(lab);
+      });
+    }
+    // cliente da busca do topo -> Nome, CPF, Proposta, Valor original da parcela e Data vencimento (vencimento mais antigo em atraso). NUNCA o N° no RD.
+    function atBmpAplicarCliente() {
+      const st = bsGet();
+      if (!st || !st.cliente) return msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
+      const c = st.cliente.campos;
+      const novos = { nome: c.nome, cpf: c.cpf, proposta: c.proposta, valor_parcela: c.valorParcela ? bsReais(c.valorParcela) : '', bmp_vencimento: atIso(c.vencMaisAntigo) };
+      const conflitos = Object.entries(novos).filter(([k, v]) => v && String(ngValores[k] || '').trim() && String(ngValores[k]).trim() !== String(v));
+      if (conflitos.length && !confirm(conflitos.length + ' campo(s) já preenchido(s) serão substituídos pelos dados do cliente atual. Continuar?')) return;
+      let n = 0;
+      Object.entries(novos).forEach(([k, v]) => { if (v) { ngValores[k] = v; n++; } });
+      atDesenhar();
+      mostrarAba('neg');
+      msg('Dados de ' + (c.nome || 'cliente') + ' aplicados (' + n + ' campo(s)).' + (novos.bmp_vencimento ? '' : ' Sem parcela em atraso: informe a Data vencimento.') + ' Preencha N° no RD, Valor pago e Data pagamento.');
+    }
+    $('#mf-at-bmp-aplicar').onclick = atBmpAplicarCliente;
+    $('#mf-at-bmp-copiar').onclick = () => {
+      const falta = atValidar();
+      if (falta.length) return msg('Preencha antes de copiar:\n- ' + falta.join('\n- '));
+      GM_setClipboard(textoTab(atLinhas()), 'text');
+      msg('Linha copiada (' + AT_BMP.length + ' colunas, Nome → Data vencimento). Cole na coluna Nome da planilha BMP. Campos vazios vão em branco.');
+    };
+    $('#mf-at-bmp-mensagem').onclick = () => {
+      const falta = atValidar();
+      if (falta.length) return msg('Para a mensagem, preencha:\n- ' + falta.join('\n- '));
+      $('#mf-at-bmp-msg-caixa').style.display = '';
+      $('#mf-at-bmp-msg-texto').value = ngMontar(ngTextoModelo('bmp'));
+      msg('Mensagem gerada (modelo editável em Configurações > Gerador de negociações). Revise e copie.');
+    };
+    $('#mf-at-bmp-msg-copiar').onclick = () => { const t = $('#mf-at-bmp-msg-texto').value; if (!t.trim()) return msg('Gere a mensagem antes.'); GM_setClipboard(t, 'text'); msg('Mensagem copiada.'); };
+    $('#mf-at-bmp-novo').onclick = () => {
+      const tem = AT_BMP.some(k => String(ngValores[k] || '').trim()) || !!$('#mf-at-bmp-msg-texto').value.trim();
+      if (tem && !confirm('Começar um novo BMP? Os dados digitados serão apagados.')) return;
+      AT_BMP.forEach(k => delete ngValores[k]);
+      $('#mf-at-bmp-msg-texto').value = ''; $('#mf-at-bmp-msg-caixa').style.display = 'none';
+      atDesenhar(); msg('Pronto para um novo BMP.');
     };
     atDesenhar();
 
@@ -9029,7 +9212,7 @@
     }
 
     const BS_CAMPOS = [['nome', 'Nome'], ['cpf', 'CPF'], ['proposta', 'Proposta'], ['situacao', 'Situação da proposta'], ['telefone', 'Telefone do cadastro (proposta)'], ['email', 'E-mail'],
-      ['valorParcela', 'Valor da parcela'], ['parcelaAtual', 'Parcela atual'], ['ultimaVencida', 'Última parcela vencida'], ['periodoVenc', 'Vencimentos do contrato'], ['totalParcelas', 'Total de parcelas'], ['entrada', 'Entrada'], ['valorCompra', 'Valor da compra'], ['vendedor', 'Vendedor'], ['imei', 'IMEI'], ['loja', 'Loja'],
+      ['valorParcela', 'Valor da parcela'], ['parcelaAtual', 'Parcela atual'], ['vencParcelaAtual', 'Vencimento da parcela atual'], ['ultimaVencida', 'Última parcela vencida'], ['periodoVenc', 'Vencimentos do contrato'], ['totalParcelas', 'Total de parcelas'], ['entrada', 'Entrada'], ['valorCompra', 'Valor da compra'], ['vendedor', 'Vendedor'], ['imei', 'IMEI'], ['loja', 'Loja'],
       ['dataProposta', 'Data da proposta'], ['filial', 'Filial (CAC)'], ['fpd', 'FPD'], ['parcelasAtraso', 'Parcelas em atraso'], ['diasAtraso', 'Dias de atraso'], ['vencMaisAntigo', 'Vencimento mais antigo']];
     function bsMostrar() {
       const st = bsGet(), caixa = $('#mf-bs-res');
@@ -9157,6 +9340,9 @@
       bsStatus('');
       bsMostrar();
       msg('Cliente localizado: ' + (cliente.campos.nome || '') + ' (Mesa' + (st.soCac ? '' : ' + CAC') + ').');
+      // Atendimento vazio: preenche sozinho com os dados do CAC (cliente, cobrança e card Acordo); com dados digitados, nada muda (usar "Aplicar cliente atual")
+      const atVazio = !atPlano.length && !$('#mf-ng-texto').value.trim() && !Object.entries(ngValores).some(([k, v]) => k !== 'responsavel' && NG_CAMPOS[k] && !['check', 'select'].includes(NG_CAMPOS[k].tipo) && String(v || '').trim());   // responsável padrão não conta
+      if (atVazio && ['negociacao', 'renegociacao', 'mensagens'].includes(ngCtx)) atAplicarCliente(true);   // Desbloqueios e BMP têm o próprio "Aplicar"
     }
     setInterval(bsJuntarCac, 1000);
 
@@ -9177,7 +9363,7 @@
     }
     const bsReais = v => { const n = ngCentavos(String(v || '').replace(/\s*\(.*$/, '')); return n == null ? '' : (n / 100).toFixed(2).replace('.', ','); };
     // Atendimento: parcela atual = referência; "a partir da parcela" só é sugerida se estiver vazia. Telefone da proposta NUNCA.
-    $('#mf-bs-usar-neg').onclick = atAplicarCliente;
+    $('#mf-bs-usar-neg').onclick = () => atAplicarCliente();
     // CAC: abre a Consulta CAC (Mais) com o CPF do cliente; mostra o resultado que a busca já trouxe ou consulta agora
     $('#mf-bs-usar-cac').onclick = () => {
       const c = (bsGet() || {}).cliente; if (!c) return bsPreencher([]);
