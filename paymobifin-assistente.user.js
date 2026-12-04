@@ -5020,6 +5020,7 @@
         ngValores[c] = def.tipo === 'check' ? inp.checked : inp.value;
         inp.classList.remove('mf-erro');
         if (c === 'abrangencia_tipo' || c === 'tipo_antecipacao' || c === 'quebra_acordo' || c === 'antecipa_varias') ngMostrarDependentes();
+        if (ngNoAtendimento()) setTimeout(ngAcordoAuto, 0);   // Textos da planilha: "Acordo Realizado" acompanha o que o sistema liberou
         // Renegociação: a data do contrato novo e a periodicidade mudam as datas sugeridas do plano de parcelas
         if ((c === 'data_reneg' || c === 'plano_periodo') && ngCtx === 'renegociacao') atPlanoCampos();
       });
@@ -7213,11 +7214,24 @@
       if (!silencioso) msg(res === 'nao' && r.erro ? 'Negociação não concluída: sem dados de acordo, os textos ficam em branco (pode digitar).' : 'Textos gerados. Revise (pode editar) e copie.');
       return true;
     }
-    $('#mf-ng-frases').onclick = () => ngGerarTextos(false);
+    $('#mf-ng-frases').onclick = () => { atAcordoManual = false; ngGerarTextos(false); };
+    // "Acordo Realizado" automático: refeito a cada digitação com as condições liberadas pelo sistema (aceitas; vazias = solicitadas).
+    // Editado à mão, não é mais sobrescrito (até "Gerar textos", "Novo atendimento" ou "Limpar"). "Não concluída": fica em branco.
+    let atAcordoManual = false;
+    function ngAcordoAuto() {
+      if (atAcordoManual || !['negociacao', 'renegociacao'].includes(ngCtx)) return;
+      const res = $('#mf-ng-frase-tipo').value;
+      if (res === 'nao') { $('#mf-ng-f-acordo').value = ''; return; }
+      const r = ngFrases(res === 'finalizou' ? 'fechou' : res);
+      $('#mf-ng-f-acordo').value = r.erro ? '' : r.acordo;
+    }
+    $('#mf-ng-f-acordo').addEventListener('input', () => { atAcordoManual = !!$('#mf-ng-f-acordo').value.trim(); });
+    $('#mf-ng-frase-tipo').addEventListener('change', () => ngAcordoAuto());
     $('#mf-ng-copiar-pedido').onclick = () => { const t = $('#mf-ng-f-pedido').value; if (!t.trim()) return msg('Gere as frases antes.'); GM_setClipboard(t, 'text'); msg('Frase do "Pedido do cliente" copiada.'); };
     $('#mf-ng-copiar-parcela').onclick = () => { const t = $('#mf-ng-f-parcela').value; if (!t.trim()) return msg('Informe "A partir da parcela" e gere as frases.'); GM_setClipboard(t, 'text'); msg('"A partir de qual parcela" copiado.'); };
     $('#mf-ng-copiar-acordo').onclick = () => { const t = $('#mf-ng-f-acordo').value; if (!t.trim()) return msg('Gere as frases antes.'); GM_setClipboard(t, 'text'); msg('Frase do "Acordo Realizado" copiada.'); };
     // novo texto / limpar / trocar de modelo também apagam as frases (nada de uma negociação passa para outra)
+    ['#mf-ng-novo', '#mf-ng-limpar', '#mf-at-novo'].forEach(s => $(s).addEventListener('click', () => { atAcordoManual = false; }));
     ['#mf-ng-novo', '#mf-ng-limpar'].forEach(s => $(s).addEventListener('click', () => {
       const vazio = !Object.entries(ngValores).some(([k, v]) => NG_CAMPOS[k] && NG_CAMPOS[k].tipo !== 'check' && String(v || '').trim());
       if (vazio) { $('#mf-ng-f-pedido').value = ''; $('#mf-ng-f-acordo').value = ''; $('#mf-ng-f-parcela').value = ''; }
@@ -7708,6 +7722,7 @@
       if (novos.parcela_inicial && !ngValores.abrangencia_tipo) ngValores.abrangencia_tipo = 'apartir';
       atDebLimpar(); atDebTrazer(true);   // calculadora de débito: dados do cliente aplicado, sem o cálculo anterior
       atDesenhar();   // fica na tela atual (Negociação, Renegociação ou Mensagens)
+      ngAcordoAuto();
       if (auto) return msg('Dados de ' + (c.nome || 'cliente') + ' preenchidos no Atendimento (' + n + ' campo(s)), inclusive o card Acordo.');
       mostrarAba('neg');
       msg('Dados de ' + (c.nome || 'cliente') + ' aplicados (' + n + ' campo(s)).' + (ngCtx === 'mensagens' ? ' Revise e gere o texto.' : ' O número de contato não vem da proposta: digite o que o cliente usou.'));
