@@ -2211,10 +2211,9 @@
             <details class="mf-grupo" id="mf-at-g-acordo" data-grupo="at-acordo" open><summary>Acordo</summary>
               <div class="mf-grade">
                 <label class="mf-lb-rot" id="mf-at-resultado-rot"><span>Resultado<span class="mf-obrig">&nbsp;*</span></span><select id="mf-ng-frase-tipo">
-                  <option value="fechou">Cliente fechou (acordo realizado)</option>
-                  <option value="finalizou">Cliente pagou tudo (acordo finalizado)</option>
-                  <option value="solicitou">Cliente solicitou (simulação / pendente)</option>
-                  <option value="nao">Negociação não concluída</option>
+                  <option value="solicitou">Cliente solicitou (simulação)</option>
+                  <option value="fechou" selected>Cliente fechou (acordo realizado)</option>
+                  <option value="finalizou">Cliente concluiu (pagou tudo: acordo finalizado)</option>
                 </select></label>
                 <label class="mf-lb-rot"><span>Modalidade<span class="mf-obrig">&nbsp;*</span></span><select id="mf-at-modalidade"></select></label>
               </div>
@@ -4796,6 +4795,12 @@
       aceita_proximo_vencimento: { rot: 'Data do vencimento liberada pelo sistema', tipo: 'data' },
       // sem entrada específica, a entrada é a 1ª parcela (valor = valor das parcelas)
       entrada_solicitada: { rot: 'Valor da entrada solicitada (vazio = valor das parcelas)', tipo: 'calc' },
+      // mensagem da Renegociação: as condições solicitadas só entram com Resultado "Cliente solicitou"; fechado/concluído leva só as aceitas
+      pedido_valor_entrada: { rot: 'Valor da entrada solicitada (só com "Cliente solicitou")', tipo: 'calc' },
+      pedido_data_entrada: { rot: 'Data da entrada solicitada (só com "Cliente solicitou")', tipo: 'calc' },
+      pedido_quantidade_parcelas: { rot: 'Parcelas solicitadas (só com "Cliente solicitou")', tipo: 'calc' },
+      pedido_valor_parcela: { rot: 'Valor das parcelas solicitadas (só com "Cliente solicitou")', tipo: 'calc' },
+      pedido_proximo_vencimento: { rot: 'Vencimento solicitado (só com "Cliente solicitou")', tipo: 'calc' },
       entrada_liberada: { rot: 'Valor da entrada liberada (vazio = valor das parcelas)', tipo: 'calc' },
     });
     const NG_ACEITAS = { aceita_valor_entrada: 'valor_entrada', aceita_data_entrada: 'data_entrada', aceita_quantidade_parcelas: 'quantidade_parcelas', aceita_valor_parcela: 'valor_parcela_acordo', aceita_proximo_vencimento: 'proximo_vencimento' };
@@ -4808,9 +4813,9 @@
         obrig: ['nome', 'quantidade_parcelas', 'valor_parcela_acordo'],
         rotulos: { valor_entrada: 'Valor da entrada (se houver; vazio = 1ª parcela)', data_entrada: 'Data da entrada (se houver)', quantidade_parcelas: 'Quantidade de parcelas sugerida', valor_parcela_acordo: 'Valor das parcelas', proximo_vencimento: 'Data do vencimento',
           aceita_valor_entrada: 'Valor da entrada (se houver; vazio = 1ª parcela)', aceita_data_entrada: 'Data da entrada (se houver)', aceita_quantidade_parcelas: 'Quantidade de parcelas liberada', aceita_valor_parcela: 'Valor das parcelas', aceita_proximo_vencimento: 'Data do vencimento' },
-        texto: '{{operacao}}\n\nCliente: {{nome}}\nCPF: {{cpf}}\nProposta: {{proposta}}\n\nCondições solicitadas pelo cliente:\nValor da entrada: {{entrada_solicitada}}\nData da entrada: {{data_entrada}}\nParcelas: {{quantidade_parcelas}}\nValor de cada parcela: {{valor_parcela_acordo}}\nPróximo vencimento: {{proximo_vencimento}}\n\nCondições aceitas:\nValor da entrada: {{entrada_liberada}}\nData da entrada: {{aceita_data_entrada}}\nParcelas: {{aceita_quantidade_parcelas}}\nValor de cada parcela: {{aceita_valor_parcela}}\nPróximo vencimento: {{aceita_proximo_vencimento}}\n\nObservações: {{observacoes}}',
+        texto: '{{operacao}}\n\nCliente: {{nome}}\nCPF: {{cpf}}\nProposta: {{proposta}}\n\nCondições solicitadas pelo cliente:\nValor da entrada: {{pedido_valor_entrada}}\nData da entrada: {{pedido_data_entrada}}\nParcelas: {{pedido_quantidade_parcelas}}\nValor de cada parcela: {{pedido_valor_parcela}}\nPróximo vencimento: {{pedido_proximo_vencimento}}\n\nCondições aceitas:\nValor da entrada: {{entrada_liberada}}\nData da entrada: {{aceita_data_entrada}}\nParcelas: {{aceita_quantidade_parcelas}}\nValor de cada parcela: {{aceita_valor_parcela}}\nPróximo vencimento: {{aceita_proximo_vencimento}}\n\nObservações: {{observacoes}}',
         // planilha: "Acordo Solicitado" = solicitadas; "Acordo Realizado" = liberadas
-        frases: (v, verbo) => { const e = (ve, d, q, val, pv) => (v(ve) ? 'entrada de ' + v(ve) + (v(d) ? ' em ' + v(d) : '') + ' + ' + v(q) + ' parcelas de ' + v(val) + (v(pv) ? ' a partir de ' + v(pv) : '')
+        frases: (v, verbo) => { const e = (ve, d, q, val, pv) => (v(ve) ? v(q) + ' parcelas, sendo a 1ª (entrada) de ' + v(ve) + (v(d) ? ' em ' + v(d) : '') + ' e as demais de ' + v(val) + (v(pv) ? ' a partir de ' + v(pv) : '')
               : v(q) + ' parcelas de ' + v(val) + (v(d) ? ', sendo a 1ª (entrada) em ' + v(d) : '') + (v(pv) ? (v(d) ? ' e' : ',') + ' as demais a partir de ' + v(pv) : ''));
           return { pedido: 'Cliente ' + verbo + ' ' + e('valor_entrada', 'data_entrada', 'quantidade_parcelas', 'valor_parcela_acordo', 'proximo_vencimento'),
             acordo: 'Prosseguimos com ' + e('aceita_valor_entrada', 'aceita_data_entrada', 'aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_proximo_vencimento') }; },
@@ -4962,6 +4967,11 @@
         return q ? 'a antecipação de ' + q + (q === '1' ? ' parcela' : ' parcelas') : '';
       }
       if (k in NG_ACEITAS && (v == null || String(v).trim() === '')) return ngValor(NG_ACEITAS[k]);   // aceita vazia = igual à solicitada
+      if (k.startsWith('pedido_')) {   // condições solicitadas: só na mensagem do pedido (Resultado "Cliente solicitou")
+        const sel = $('#mf-ng-frase-tipo');
+        if (ngNoAtendimento() && sel && sel.value !== 'solicitou') return '';
+        return ngValor({ pedido_valor_entrada: 'entrada_solicitada', pedido_data_entrada: 'data_entrada', pedido_quantidade_parcelas: 'quantidade_parcelas', pedido_valor_parcela: 'valor_parcela_acordo', pedido_proximo_vencimento: 'proximo_vencimento' }[k] || '');
+      }
       if (k === 'entrada_solicitada') return ngValor('valor_entrada') || ngValor('valor_parcela_acordo');   // sem entrada específica = 1ª parcela
       if (k === 'entrada_liberada') return ngValor('aceita_valor_entrada') || ngValor('aceita_valor_parcela');
       if (def.tipo === 'calc') return '';
@@ -7450,9 +7460,8 @@
       if (mod === 'entrada') {   // condições ACEITAS (vazia = solicitada). A entrada é a 1ª das parcelas: valor da parcela na "Data 1ª parcela"; as demais a partir do Próximo vencimento
         const ac = k => String(v(k) == null ? '' : v(k)).trim() || String(v(NG_ACEITAS[k]) == null ? '' : v(NG_ACEITAS[k])).trim();
         const qtd = +ac('aceita_quantidade_parcelas') || 0, ve = ac('aceita_valor_entrada'), d1 = ac('aceita_data_entrada'), val = ac('aceita_valor_parcela'), pv = ac('aceita_proximo_vencimento');
-        // com entrada específica: entrada + N parcelas; sem ela, a entrada é a 1ª das N parcelas
-        Object.assign(s, ve ? { entradaValor: ve, entradaData: d1, qtd: qtd ? String(qtd) : '', valor: val }
-          : d1 && qtd ? { entradaValor: val, entradaData: d1, qtd: qtd > 1 ? String(qtd - 1) : '', valor: val } : { qtd: qtd ? String(qtd) : '', valor: val });
+        // a entrada conta dentro da quantidade de parcelas: N parcelas = entrada + N−1 (valor da entrada específico ou, sem ele, o valor das parcelas)
+        Object.assign(s, (ve || d1) && qtd ? { entradaValor: ve || val, entradaData: d1, qtd: qtd > 1 ? String(qtd - 1) : '', valor: val } : { qtd: qtd ? String(qtd) : '', valor: val });
         if (pv) s.inicio = pv;
       }
       if (mod === 'pix') Object.assign(s, { periodo: 'semanal', qtd: v('qtd_semanas'), valor: v('valor_semanal'), entradaValor: v('valor_entrada') });
@@ -8999,7 +9008,7 @@
       GM_setValue('negModalidade', r.modalidade); $('#mf-ng-modalidade').value = ngModalidade();   // modalidade removida: cai na padrão (Renegociação)
       atPlano = (r.plano || []).map(l => ({ ...l }));
       $('#mf-ng-f-pedido').value = r.textos.pedido || ''; $('#mf-ng-f-acordo').value = r.textos.acordo || ''; $('#mf-ng-f-parcela').value = r.textos.parcela || '';
-      $('#mf-ng-frase-tipo').value = { realizado: 'fechou', finalizado: 'finalizou', pendente: 'solicitou', nao_concluido: 'nao' }[r.status] || 'fechou';
+      $('#mf-ng-frase-tipo').value = { realizado: 'fechou', finalizado: 'finalizou', pendente: 'solicitou', nao_concluido: 'solicitou' }[r.status] || 'fechou';
       atTrocar(r.tipo === 'renegociacao' ? 'renegociacao' : 'negociacao');
       mostrarAba('neg');
       msg('Registro aberto no Atendimento. O CPF não fica no histórico: use "Aplicar cliente atual" se precisar dele na planilha.');
