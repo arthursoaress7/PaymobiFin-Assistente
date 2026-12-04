@@ -483,6 +483,16 @@ O módulo de geração de acordos (`at*`) já possui:
 
 ---
 
+- [ ] **P4.16 — Aba BMP no Atendimento**
+
+  **Status:** Implementado (04/12/2026), aguardando teste no ER real  
+  **Objetivo:** registrar pagamentos BMP sem digitar à mão os dados do cliente.  
+  **Comportamento:** Atendimento > BMP. "Aplicar cliente atual" preenche Nome, CPF, Proposta, Valor original da parcela e Data vencimento (vencimento mais antigo em atraso); N° no RD, Valor pago e Data pagamento são manuais. "Copiar linha da planilha" (8 colunas, na ordem dos campos; planilha nova) e "Mensagem p/ grupo" (modelo editável em Configurações). Detalhes em `docs/script/04-atendimento.md`.  
+  **Critérios de aceite:** em clientes reais, os campos automáticos batem com o ER; a linha cola certa na planilha BMP; a mensagem sai no formato da equipe.  
+  **A confirmar com a equipe:** se "N° no RD" é o telefone do cliente no RD (hoje é o mesmo campo "Número de contato" da Negociação) e se a "Data vencimento" deve ser a do vencimento mais antigo em atraso.
+
+---
+
 ## Decisões do responsável (12/11/2026)
 
 | # | Tema | Decisão |
