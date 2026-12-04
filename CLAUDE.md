@@ -90,6 +90,8 @@ docs/script/10-navegacao-busca.md
 docs/script/11-rd-encerramento.md
 docs/script/12-desbloqueios.md
 docs/script/13-rotas-er.md         ← rotas do ER e do motor usadas pelo script
+docs/script/14-analisar-proposta.md
+docs/script/15-fluxo-renegociacao.md ← fluxo da renegociação (etapas, regras, pendências)
 PRIORIDADES.md                      ← prioridades funcionais
 README.md
 .github/SETUP.md                    ← configurações para o proprietário

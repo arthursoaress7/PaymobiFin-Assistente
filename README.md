@@ -82,8 +82,11 @@ PaymobiFin-Assistente/
         ├── 08-ccbs-contas.md
         ├── 09-equipe.md
         ├── 10-navegacao-busca.md
-        └── 11-rd-encerramento.md
-        └── 12-desbloqueios.md
+        ├── 11-rd-encerramento.md
+        ├── 12-desbloqueios.md
+        ├── 13-rotas-er.md
+        ├── 14-analisar-proposta.md
+        └── 15-fluxo-renegociacao.md
 ```
 
 Documentação técnica de cada módulo em [`docs/script/`](./docs/script/).

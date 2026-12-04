@@ -20,7 +20,7 @@ Armazena e exibe os acordos registrados pela equipe. Funciona como um log local 
 | Nome | ✓ | |
 | Número de contato | ✓ | Formato `(11) 912345678` |
 | Modalidade | ✓ | Chave da modalidade (ex.: `entrada`) |
-| Situação | ✓ | `realizado`, `finalizado`, `pendente`, `nao_concluido`, `anulado` |
+| Situação | ✓ | `realizado`, `finalizado`, `pendente`, `nao_concluido` (só registros antigos), `anulado` |
 | Textos | ✓ | Pedido do cliente, Acordo Realizado |
 | Campos digitados | ✓ | Todos os campos preenchidos no Atendimento |
 | Parcelas | ✓ | Plano de parcelas completo |
@@ -134,5 +134,5 @@ Cada item usa classes CSS para indicar a situação visualmente:
 | `realizado` | Verde |
 | `finalizado` | Azul (cliente pagou tudo) |
 | `pendente` | Laranja |
-| `nao_concluido` | Cinza |
+| `nao_concluido` | Cinza (só registros antigos: a opção saiu do card Acordo em 04/12/2026) |
 | `anulado` | Vermelho (com opacidade reduzida) |
