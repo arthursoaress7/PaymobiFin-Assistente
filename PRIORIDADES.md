@@ -185,7 +185,7 @@ O módulo de mensagens (`ng*` e `at*`) já possui:
   - `valor_restante` = `valor_total_juros` − `valor_pago_parcial` (Campanha do Fôlego) e `valor_total_juros` − `valor_entrada` (retorno do Fôlego, aba Mensagens): auto-calculado, bloqueia pagar acima do total
   - `parcela_negociada` (Campanha do Fôlego): o número digitado sai por extenso ("3" → "3° parcela")
   - Dados de pagamento (`chave_pix`, `banco`, `agência`, `conta`) vindos de Configurações
-  - `atSugerir()`: copia data 1° pagamento, quantidade de parcelas e "Todo Contrato" dos campos do acordo (só se estiverem vazios)
+  - Botão **"Trazer do acordo"** (`#mf-at-sugerir`): copia data 1° pagamento, quantidade de parcelas e "Todo Contrato" dos campos do acordo (só se estiverem vazios)
 - **Preenchimento manual:** todo o resto — nome, proposta, CPF, valores das parcelas, entrada, datas, quantidades, observações, vencimentos.
 - **Modelos editáveis:** o usuário pode personalizar o texto de qualquer modelo em Configurações > Gerador de negociações. Os modelos personalizados ficam em `negModelos`.
 
@@ -309,7 +309,7 @@ O módulo de geração de acordos (`at*`) já possui:
   **Comportamento esperado:** menos cliques e menos digitação para concluir um registro.  
   **Critérios de aceite:** lista de etapas que podem ser eliminadas ou combinadas.  
   **Dependências:** análise do fluxo (P3.1).  
-  **Observações:** `atSugerir()` já combina 3 preenchimentos. Possível: auto-gerar textos ao montar o plano, auto-copiar ao concluir.
+  **Observações:** o botão "Trazer do acordo" (`#mf-at-sugerir`) já combina 3 preenchimentos. Possível: auto-gerar textos ao montar o plano, auto-copiar ao concluir.
 
 ---
 

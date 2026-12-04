@@ -1,7 +1,7 @@
 # Módulo: Atendimento (Negociação e Renegociação)
 
-**Linhas:** 6920 – 7407  
-**Gerador de textos:** 4553 – 5057 (modelos, campos, `ngValor`, `ngMontar`); `ngFrases` logo antes do Atendimento  
+**Linhas:** 7284 – 7908  
+**Gerador de textos:** 4663 – 5252 (modelos, campos, `ngValor`, `ngMontar`); `ngFrases` logo antes do Atendimento  
 **Funções principais:** `atDesenhar()`, `atLinhas()`, `atMontarPlano()`, `ngGerarTextos()`, `ngFrases()`
 
 ---

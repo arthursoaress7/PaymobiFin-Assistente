@@ -49,7 +49,10 @@ O script é dividido em dois pontos de entrada principais:
 | Gerador de Negociações | Modelos (grupo e cliente), campos e montagem dos textos | 4663 |
 | Lembretes | Pagamentos parciais (v2) | 5253 |
 | Consulta CAC | Central de Atendimento | 5646 |
+| Negativação PEFIN (`pf`) | Lista de clientes para o arquivo Serasa (somente leitura) | 6000 |
 | Relatório de Pendências | Pendências do ER (somente leitura) | 6305 |
+| Impeditivos BMP (`ib`) | Fila de Propostas com o ícone 🚫 do KYC da BMP (somente leitura) | 6460 |
+| Analisar proposta (`an`) | Conferência de uma proposta (somente leitura; ver `14-analisar-proposta.md`) | 6583 |
 | Atendimento | Negociação, Renegociação, Desbloqueios, Baixa manual e Mensagens | 7284 |
 | Timers | Agendamentos de expediente | 7909 |
 | Navegação/Aparência | Nova UI / UI Antiga | 8245 |
