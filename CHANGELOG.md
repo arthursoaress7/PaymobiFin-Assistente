@@ -1,5 +1,19 @@
 # Changelog
 
+## [v13.52.0] — 2026-12-04
+
+### ✨ Novas funcionalidades
+
+- feat: Acordo Realizado da planilha preenchido automaticamente com o que o sistema liberou (f202838)
+- feat: aba bmp no atendimento com cópia para planilha e mensagem para o grupo (#209) (bb0a287)
+- feat: antecipação de uma ou várias parcelas (switch, parcelas e vencimentos de/até) (2550280)
+- feat: card Acordo preenchido pelo CAC (parcela e vencimento) e aplicação automática com o Atendimento vazio (ce789d2)
+- feat: fluxo de mensagens no Atendimento (grupo > confirmação p/ cliente > pagamento p/ cliente) na mesma camada (b946569)
+
+### 🐛 Correções
+
+- fix: preenchimento automático pelo CAC só em Negociação, Renegociação e Mensagens (b1b55bb)
+
 ## [v13.51.0] — 2026-12-01
 
 ### ✨ Novas funcionalidades

@@ -1,7 +1,7 @@
 # Visão Geral do Script — paymobifin-assistente.user.js
 
 **Arquivo:** `paymobifin-assistente.user.js` (até a v13.27.1 se chamava `automacaomobfacil.user.js`; esse nome ficou como ponte para migrar as instalações antigas e foi removido em 19/11/2026)  
-**Versão atual:** 13.51.0  
+**Versão atual:** 13.52.0  
 **Tipo:** Tampermonkey Userscript  
 **Sites alvo:**
 - `https://paymobi-app.ercard.com.br/*` — painel principal (ER). O endereço antigo `https://paymobi.ercard.com.br/*` continua aceito (`@include` com `paymobi(-app)?`)
@@ -50,7 +50,7 @@ O script é dividido em dois pontos de entrada principais:
 | Lembretes | Pagamentos parciais (v2) | 5058 |
 | Consulta CAC | Central de Atendimento | 5451 |
 | Relatório de Pendências | Pendências do ER (somente leitura) | 6107 |
-| Atendimento | Negociação, Renegociação, Desbloqueios e Mensagens | 6920 |
+| Atendimento | Negociação, Renegociação, Desbloqueios, BMP e Mensagens | 6920 |
 | Timers | Agendamentos de expediente | 7408 |
 | Navegação/Aparência | Nova UI / UI Antiga | 7744 |
 | Equipe | Compartilhamento via Pusher | 7862 |
