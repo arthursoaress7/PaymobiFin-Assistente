@@ -10,7 +10,7 @@
 
 O módulo de Atendimento centraliza o registro de negociações e renegociações. Ele mantém uma **ficha única em memória** que serve a Negociação, a Renegociação e a aba Mensagens — o que foi digitado em uma aparece nas outras. Nada é salvo até clicar em "Registrar no histórico".
 
-O Atendimento tem 4 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`) e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
+O Atendimento tem 5 telas (`.mf-at-seg`): **Negociação**, **Renegociação**, **Desbloqueios** (`12-desbloqueios.md`), **BMP** (ver "Aba BMP") e **Mensagens** (retorno ao cliente — ver "Mensagens: grupo × cliente").
 
 ---
 
@@ -229,6 +229,44 @@ O fluxo tem duas etapas e cada uma fica num lugar só:
 - Modelos personalizados salvos em `negModelos` (Configurações > Gerador de negociações).
 
 ---
+
+## Aba BMP
+
+Tela própria (`ngCtx === 'bmp'`, container `#mf-at-bmp`), no mesmo padrão de Desbloqueios: ficha em memória (`ngValores`), nada salvo, nenhuma chave nova (só `atModelo` passa a aceitar `'bmp'`). Criada em 04/12/2026.
+
+**Campos (ordem da tela, da planilha e da mensagem):**
+
+| Campo | Chave | Preenchimento |
+|---|---|---|
+| Nome | `nome` | Automático ("Aplicar cliente atual") |
+| CPF | `cpf` | Automático |
+| Proposta | `proposta` | Automático |
+| N° no RD | `contato` | **Manual** (o mesmo campo "Número de contato (RD Station)" da Negociação: o que for digitado aparece lá também; nunca vem do telefone da proposta) |
+| Valor original da parcela | `valor_parcela` | Automático (valor da parcela do CAC) |
+| Valor pago | `bmp_valor_pago` | **Manual** |
+| Data pagamento | `bmp_data_pagamento` | **Manual** (seletor de data) |
+| Data vencimento | `bmp_vencimento` | Automático: vencimento mais antigo em atraso (`vencMaisAntigo`); sem parcela em atraso fica vazio e o aviso pede para informar. Editável |
+
+Obrigatórios para copiar e para a mensagem (`AT_BMP_OBRIG`): Nome, CPF, Proposta, Valor pago e Data pagamento.
+
+**Copiar linha da planilha** (`#mf-at-bmp-copiar`): 1 linha, 8 colunas, na ordem da tabela acima (`AT_BMP`), formatos do projeto (`R$ 0,00`, `dd/mm/aaaa`, telefone `(11) 912345678`). Campo vazio vai em branco.
+
+**Mensagem p/ grupo** (`#mf-at-bmp-mensagem`): modelo `NG_ALL.bmp`, editável em Configurações > Gerador de negociações ("BMP — mensagem para o grupo"). Padrão:
+
+```
+*BMP*
+
+Nome: … · CPF: … · Proposta: … · N° no RD: … · Valor original da parcela: … ·
+Valor pago: … · Data pagamento: … · Data vencimento: …   (uma linha cada)
+```
+
+Linha com campo vazio sai do texto (regra de `ngMontar`). **Novo BMP** limpa só os campos do BMP e a mensagem.
+
+| Função | Descrição |
+|---|---|
+| `atBmpBloco()` | Desenha os campos em `#mf-at-bmp-campos` com os rótulos de `AT_BMP_ROT` |
+| `atBmpAplicarCliente()` | Preenche Nome, CPF, Proposta, Valor original e Data vencimento com a busca do topo (pergunta antes de substituir) |
+| `atDesenhar()` / `atValidar()` / `atLinhas()` (modificadas) | Ramo `bmp`: mostra a tela, valida `AT_BMP_OBRIG`, monta a linha de 8 colunas |
 
 ## Funções auxiliares
 
