@@ -50,7 +50,7 @@ O script é dividido em dois pontos de entrada principais:
 | Lembretes | Pagamentos parciais (v2) | 5058 |
 | Consulta CAC | Central de Atendimento | 5451 |
 | Relatório de Pendências | Pendências do ER (somente leitura) | 6107 |
-| Atendimento | Negociação, Renegociação, Desbloqueios, BMP e Mensagens | 6920 |
+| Atendimento | Negociação, Renegociação, Desbloqueios, Baixa manual e Mensagens | 6920 |
 | Timers | Agendamentos de expediente | 7408 |
 | Navegação/Aparência | Nova UI / UI Antiga | 7744 |
 | Equipe | Compartilhamento via Pusher | 7862 |

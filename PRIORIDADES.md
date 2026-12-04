@@ -483,13 +483,14 @@ O módulo de geração de acordos (`at*`) já possui:
 
 ---
 
-- [ ] **P4.16 — Aba BMP no Atendimento**
+- [ ] **P4.16 — Aba Baixa manual no Atendimento**
 
   **Status:** Implementado (04/12/2026), aguardando teste no ER real  
-  **Objetivo:** registrar pagamentos BMP sem digitar à mão os dados do cliente.  
-  **Comportamento:** Atendimento > BMP. "Aplicar cliente atual" preenche Nome, CPF, Proposta, Valor original da parcela e Data vencimento (vencimento mais antigo em atraso); N° no RD, Valor pago e Data pagamento são manuais. "Copiar linha da planilha" (8 colunas, na ordem dos campos; planilha nova) e "Mensagem p/ grupo" (modelo editável em Configurações). Detalhes em `docs/script/04-atendimento.md`.  
-  **Critérios de aceite:** em clientes reais, os campos automáticos batem com o ER; a linha cola certa na planilha BMP; a mensagem sai no formato da equipe.  
-  **A confirmar com a equipe:** se "N° no RD" é o telefone do cliente no RD (hoje é o mesmo campo "Número de contato" da Negociação) e se a "Data vencimento" deve ser a do vencimento mais antigo em atraso.
+  **Objetivo:** registrar baixas manuais sem digitar à mão os dados do cliente.  
+  **Histórico:** começou como aba BMP (8 colunas, PR #209); no mesmo dia a equipe pediu para trocar pela Baixa manual, que já existe na planilha.  
+  **Comportamento:** Atendimento > Baixa manual. A busca do topo preenche sozinha (ficha vazia) Proposta, Nome, CPF, IMEI, Data da Proposta, Loja e Vendedor; a Parcela é uma lista das parcelas do contrato (CAC) e a Data do Vencimento acompanha a parcela escolhida; Data do Pagamento, Observação, Valor Pago e Validação são manuais. "Copiar linha da planilha" (13 colunas, na ordem da aba Baixa manual) e "Mensagem p/ grupo" com caixa de texto editável (modelo em Configurações). Detalhes em `docs/script/04-atendimento.md`.  
+  **Critérios de aceite:** em clientes reais, os campos automáticos batem com o ER; a linha cola certa na aba Baixa manual; a mensagem sai no formato da equipe.  
+  **A confirmar com a equipe:** valores possíveis de "Validação" (hoje texto livre).
 
 ---
 
