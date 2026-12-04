@@ -255,12 +255,14 @@ Tela própria (`ngCtx === 'baixa'`, container `#mf-at-baixa`), no mesmo padrão 
 | Data da Proposta | `data_proposta` | Automático |
 | Loja | `filial` | Automático |
 | Vendedor | `atendente` | Automático |
-| Data do Vencimento | `baixa_vencimento` | Automático: vencimento da parcela atual do CAC (`vencParcelaAtual`); sem ele, o vencimento mais antigo em atraso. Editável |
+| Data do Vencimento | `baixa_vencimento` | Automático: **vencimento da parcela escolhida** em Parcela (tabela de parcelas do CAC). Sem a tabela: vencimento da parcela atual (`vencParcelaAtual`) ou o mais antigo em atraso. Editável |
 | Data do Pagamento | `baixa_data_pagamento` | **Manual** (seletor de data) |
 | Observação | `baixa_obs` | **Manual** (texto livre) |
 | Valor Pago | `baixa_valor_pago` | **Manual** |
 | Validação | `baixa_validacao` | **Manual** (texto livre) |
-| Parcela | `baixa_parcela` | Automático: parcela atual do CAC (1ª em aberto). Editável |
+| Parcela | `baixa_parcela` | Automático: **lista das parcelas do contrato** (CAC), aberta na parcela atual (1ª em aberto). Cada opção mostra número, vencimento, situação, saldo e dias de atraso; escolher uma preenche a Data do Vencimento dela. Sem a consulta do CAC, campo de texto |
+
+**Parcela acompanha o CAC (04/12/2026):** a consulta do CAC passa a levar a tabela de parcelas do contrato escolhido no resultado (`resultado.parcelas`: número, vencimento, saldo, dias de atraso e situação; só na sessão, `sessionStorage`, como o resto do resultado), e a busca guarda essa tabela no cliente (`cliente.parcelas`). Ao aplicar o cliente, a Baixa manual copia a tabela (`atBaixaParcelas`, em memória) e a Parcela vira uma lista. Na tela a Parcela fica antes da Data do Vencimento (`AT_BAIXA_TELA`); a planilha continua na ordem dela (`AT_BAIXA`, Parcela na última coluna).
 
 Obrigatórios para copiar e para a mensagem (`AT_BAIXA_OBRIG`): Proposta, Nome, Data do Pagamento e Valor Pago.
 
@@ -270,7 +272,8 @@ Obrigatórios para copiar e para a mensagem (`AT_BAIXA_OBRIG`): Proposta, Nome, 
 
 | Função | Descrição |
 |---|---|
-| `atBaixaBloco()` | Desenha os campos em `#mf-at-baixa-campos` com os rótulos de `AT_BAIXA_ROT` |
+| `atBaixaBloco()` | Desenha os campos em `#mf-at-baixa-campos` (ordem `AT_BAIXA_TELA`, rótulos `AT_BAIXA_ROT`); com a tabela do CAC, a Parcela é uma lista e escolher uma preenche o vencimento |
+| `atBaixaParcelaTxt(p)` | Texto de cada parcela na lista (número, vencimento, situação, saldo, dias de atraso) |
 | `atBaixaAplicarCliente(auto)` | Preenche os dados do cliente, Parcela e Data do vencimento com a busca do topo; `auto` = chamado pela busca com a ficha vazia (não troca de aba) |
 | `atDesenhar()` / `atValidar()` / `atLinhas()` (modificadas) | Ramo `baixa`: mostra a tela, valida `AT_BAIXA_OBRIG`, monta a linha de 13 colunas |
 

@@ -5871,6 +5871,8 @@
           produto: row.produtoTxt, situacao: (posicao && posicao['situação']) || row.situacao + (row.motivo ? ' / ' + row.motivo : ''),
           protocolo: c.lngProtocoloAtendimento || '', posicaoGeral: !!posicao,
           campos: calc.campos, origem: calc.origem,
+          // tabela de parcelas do contrato escolhido (Baixa manual: escolher a parcela preenche o vencimento dela)
+          parcelas: ((escolhido && escolhido.parcelas) || []).map(p => ({ num: p.num, venc: p.venc || '', saldo: p.saldo, dias: p.dias, situacao: p.situacao || '' })).sort((a, b) => a.num - b.num),
         };
         const st = cacSS() || {};
         cacSSSet({ etapa: 'resultado', resultado, voltar: extra.voltar || st.voltar || '', quando: Date.now(), abrirAba: !(extra.origemBusca || st.origemBusca) });
@@ -7328,7 +7330,7 @@
       baixa_obs: { rot: 'Observação', tipo: 'area' },
       baixa_valor_pago: { rot: 'Valor pago', tipo: 'moeda' },
       baixa_validacao: { rot: 'Validação', tipo: 'texto' },
-      baixa_parcela: { rot: 'Parcela', tipo: 'texto', dica: 'Número da parcela paga. Vem da parcela atual do CAC (1ª em aberto); pode trocar.' },
+      baixa_parcela: { rot: 'Parcela', tipo: 'texto', dica: 'Parcela que vai ser baixada. Com a consulta do CAC vira uma lista das parcelas do contrato: escolher uma preenche a Data do vencimento dela.' },
       plano_entrada_valor: { rot: 'Entrada (linha 1)', tipo: 'moeda' },
       plano_entrada_data: { rot: 'Data da entrada', tipo: 'data' },
       plano_qtd: { rot: 'Nº de parcelas', tipo: 'num' },
@@ -7377,6 +7379,9 @@
     const AT_BAIXA_ROT = { proposta: 'Proposta', nome: 'Nome', cpf: 'CPF', imei: 'IMEI', data_proposta: 'Data da Proposta', filial: 'Loja', atendente: 'Vendedor',
       baixa_vencimento: 'Data do Vencimento', baixa_data_pagamento: 'Data do Pagamento', baixa_obs: 'Observação', baixa_valor_pago: 'Valor Pago', baixa_validacao: 'Validação', baixa_parcela: 'Parcela' };
     const AT_BAIXA_OBRIG = ['proposta', 'nome', 'baixa_data_pagamento', 'baixa_valor_pago'];
+    // tela: a Parcela vem antes da Data do vencimento, porque escolher a parcela preenche o vencimento
+    const AT_BAIXA_TELA = ['proposta', 'nome', 'cpf', 'imei', 'data_proposta', 'filial', 'atendente', 'baixa_parcela', 'baixa_vencimento', 'baixa_data_pagamento', 'baixa_valor_pago', 'baixa_validacao', 'baixa_obs'];
+    let atBaixaParcelas = [];   // parcelas do contrato (CAC) do cliente aplicado: { num, venc (aaaa-mm-dd), saldo (centavos), dias, situacao }
     let atPlano = [];   // linhas da Renegociação (em memória, como o resto da ficha)
     const atIso = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
     const atNomeEquipe = () => String(GM_getValue('equipeNome', '') || '').trim();
@@ -7830,9 +7835,27 @@
     };
 
     /* ---- Baixa manual: renderização e handlers (ficha em memória ngValores; nada é salvo) ---- */
+    // texto de cada parcela na lista: "4 — venc. 10/11/2026 — Em aberto (R$ 274,92, 24 dias de atraso)"
+    function atBaixaParcelaTxt(p) {
+      const det = [p.saldo != null && p.saldo > 0 ? 'saldo ' + ngReais(p.saldo) : '', p.dias > 0 ? p.dias + (p.dias === 1 ? ' dia' : ' dias') + ' de atraso' : ''].filter(Boolean).join(', ');
+      return p.num + (p.venc ? ' — venc. ' + ngData(p.venc) : '') + (p.situacao ? ' — ' + p.situacao : '') + (det ? ' (' + det + ')' : '');
+    }
     function atBaixaBloco() {
       const g = $('#mf-at-baixa-campos'); g.innerHTML = '';
-      AT_BAIXA.forEach(c => g.appendChild(ngCampoEl(c, AT_BAIXA_ROT[c], AT_BAIXA_OBRIG.includes(c))));
+      // com a tabela do CAC, a Parcela é uma lista das parcelas do contrato; sem ela, campo de texto
+      const def = NG_CAMPOS.baixa_parcela, atual = String(ngValores.baixa_parcela == null ? '' : ngValores.baixa_parcela).trim();
+      if (atBaixaParcelas.length) {
+        def.tipo = 'select';
+        def.opcoes = [['', '(escolha a parcela)'], ...atBaixaParcelas.map(p => [String(p.num), atBaixaParcelaTxt(p)])];
+        if (atual && !def.opcoes.some(([v]) => v === atual)) def.opcoes.push([atual, atual + ' (digitada)']);
+      } else { def.tipo = 'texto'; delete def.opcoes; }
+      AT_BAIXA_TELA.forEach(c => g.appendChild(ngCampoEl(c, AT_BAIXA_ROT[c], AT_BAIXA_OBRIG.includes(c))));
+      // escolher a parcela preenche a Data do vencimento dela (a data pode ser trocada à mão depois)
+      const sel = g.querySelector('[data-campo="baixa_parcela"]'), venc = g.querySelector('[data-campo="baixa_vencimento"]');
+      if (sel && venc && atBaixaParcelas.length) sel.addEventListener('change', () => {
+        const p = atBaixaParcelas.find(x => String(x.num) === sel.value);
+        if (p && p.venc) { venc.value = p.venc; ngValores.baixa_vencimento = p.venc; venc.classList.remove('mf-erro'); }
+      });
     }
     // cliente da busca do topo -> dados do cliente + Parcela e Data do vencimento (parcela atual do CAC = 1ª em aberto; sem ela, o vencimento mais antigo em atraso)
     function atBaixaAplicarCliente(auto) {   // auto = chamado pela busca (CAC terminou) com a ficha vazia
@@ -7842,13 +7865,20 @@
       const c = st.cliente.campos;
       const novos = { proposta: c.proposta, nome: c.nome, cpf: c.cpf, imei: c.imei, data_proposta: atIso(c.dataProposta), filial: c.filial, atendente: c.vendedor,
         baixa_parcela: String(c.parcelaAtual || '').replace(/\D/g, ''), baixa_vencimento: atIso(c.vencParcelaAtual) || atIso(c.vencMaisAntigo) };
+      // tabela de parcelas do CAC: a lista da Parcela; o vencimento sai da parcela escolhida (padrão: a parcela atual, 1ª em aberto)
+      const lista = Array.isArray(st.cliente.parcelas) ? st.cliente.parcelas.filter(p => p && p.num > 0) : [];
+      if (lista.length) {
+        const p = lista.find(x => String(x.num) === novos.baixa_parcela);
+        if (p && p.venc) novos.baixa_vencimento = p.venc;
+      }
       const conflitos = Object.entries(novos).filter(([k, v]) => v && String(ngValores[k] || '').trim() && String(ngValores[k]).trim() !== String(v));
       if (conflitos.length && !confirm(conflitos.length + ' campo(s) já preenchido(s) serão substituídos pelos dados do cliente atual. Continuar?')) return;
       let n = 0;
       Object.entries(novos).forEach(([k, v]) => { if (v) { ngValores[k] = v; n++; } });
+      atBaixaParcelas = lista;   // outro cliente: a lista é a dele (sem CAC: vazia, a Parcela volta a ser texto)
       atDesenhar();
       if (!auto) mostrarAba('neg');
-      msg('Dados de ' + (c.nome || 'cliente') + (auto ? ' preenchidos na Baixa manual' : ' aplicados') + ' (' + n + ' campo(s)). Confira Parcela e Data do vencimento; preencha Data do pagamento e Valor pago.');
+      msg('Dados de ' + (c.nome || 'cliente') + (auto ? ' preenchidos na Baixa manual' : ' aplicados') + ' (' + n + ' campo(s)).' + (lista.length ? ' Escolha a parcela que vai ser baixada (a Data do vencimento acompanha);' : ' Confira Parcela e Data do vencimento;') + ' preencha Data do pagamento e Valor pago.');
     }
     $('#mf-at-baixa-aplicar').onclick = () => atBaixaAplicarCliente();
     $('#mf-at-baixa-copiar').onclick = () => {
@@ -7868,6 +7898,7 @@
       const tem = AT_BAIXA.some(k => String(ngValores[k] || '').trim()) || !!$('#mf-at-baixa-msg-texto').value.trim();
       if (tem && !confirm('Começar uma nova baixa manual? Os dados digitados serão apagados.')) return;
       AT_BAIXA.forEach(k => delete ngValores[k]);
+      atBaixaParcelas = [];
       $('#mf-at-baixa-msg-texto').value = '';
       atDesenhar(); msg('Pronto para uma nova baixa manual.');
     };
@@ -9349,6 +9380,7 @@
       const put = (k, v, s) => { if (v && !cliente.campos[k]) { cliente.campos[k] = v; cliente.origem[k] = s; } };
       put('nome', res.cliente.nome, 'CAC'); put('cpf', res.cliente.cpf, 'CAC');
       Object.entries(res.campos).forEach(([k, v]) => put(k, v, 'CAC · ' + (res.origem[k] || '')));
+      if (Array.isArray(res.parcelas) && res.parcelas.length) cliente.parcelas = res.parcelas;   // Baixa manual: lista de parcelas
       cliente.avisos = [...(cliente.avisos || []), 'Cobrança: CAC (' + res.consultadoEm + (res.conta ? ', conta ' + res.conta : '') + ').'];
       bsSet({ ...st, etapa: '', cliente });
       bsStatus('');
