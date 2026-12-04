@@ -9342,7 +9342,7 @@
       msg('Cliente localizado: ' + (cliente.campos.nome || '') + ' (Mesa' + (st.soCac ? '' : ' + CAC') + ').');
       // Atendimento vazio: preenche sozinho com os dados do CAC (cliente, cobrança e card Acordo); com dados digitados, nada muda (usar "Aplicar cliente atual")
       const atVazio = !atPlano.length && !$('#mf-ng-texto').value.trim() && !Object.entries(ngValores).some(([k, v]) => k !== 'responsavel' && NG_CAMPOS[k] && !['check', 'select'].includes(NG_CAMPOS[k].tipo) && String(v || '').trim());   // responsável padrão não conta
-      if (atVazio && ngCtx !== 'desbloqueios') atAplicarCliente(true);
+      if (atVazio && ['negociacao', 'renegociacao', 'mensagens'].includes(ngCtx)) atAplicarCliente(true);   // Desbloqueios e BMP têm o próprio "Aplicar"
     }
     setInterval(bsJuntarCac, 1000);
 
