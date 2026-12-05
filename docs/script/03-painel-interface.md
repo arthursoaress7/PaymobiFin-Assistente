@@ -1,6 +1,6 @@
 # Módulo: Painel Principal e Interface
 
-**Linhas:** 1067 – 4057 (bloco `iniciarPainel`)  
+**Linhas:** 1137 – 4167 (bloco `iniciarPainel`)  
 **Funções principais:** `iniciarPainel()`, `atualizarUI()`, `atualizarConfigUI()`
 
 ---

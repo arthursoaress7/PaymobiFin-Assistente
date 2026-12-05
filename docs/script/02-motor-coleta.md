@@ -1,6 +1,6 @@
 # Módulo: Motor de Coleta (MobFacil)
 
-**Linhas:** 152 – 1066  
+**Linhas:** 222 – 1136  
 **Funções de entrada:** `iniciarMotor()` (linha 376)
 
 ---

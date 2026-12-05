@@ -14,7 +14,7 @@ O **PaymobiFin - Assistente** é um userscript Tampermonkey que roda em dois sit
 | `paymobi-app.ercard.com.br` (antigo: `paymobi.ercard.com.br`) | Painel principal com todas as funcionalidades |
 | `enviamotor.mobfacil.com.br` | Motor de coleta de dados de crédito (iframe) |
 
-**Arquivo de código:** `paymobifin-assistente.user.js` — único arquivo JavaScript, ~10.400 linhas, sem transpilador ou bundler.
+**Arquivo de código:** `paymobifin-assistente.user.js` — único arquivo JavaScript, ~11.000 linhas, sem transpilador ou bundler.
 
 **Nome antigo:** até a v13.27.1 o script se chamava `automacaomobfacil.user.js`. Esse arquivo ficou como ponte (congelado na 13.27.2) para migrar as instalações antigas e foi removido em 19/11/2026 (P4.8). Instalações que ainda apontem para o nome antigo não recebem mais atualizações: reinstalar pelo endereço de `paymobifin-assistente.user.js`.
 
@@ -626,11 +626,13 @@ Decisão do responsável em 23/11/2026. Tarefas em `PRIORIDADES.md`, P0. O plano
 
 **Documentação acompanha o código (P0.2):**
 
+- Mudança numa etapa de atendimento também atualiza o documento do fluxo (Renegociação: `docs/script/15-fluxo-renegociacao.md`; Fôlego até o cumprimento: `docs/script/05-historico.md`).
+
 - Todo PR que muda comportamento, função, chave de armazenamento ou rota usada atualiza no **mesmo PR** os documentos da tabela do item 18.
 - PR que altera `paymobifin-assistente.user.js` sem tocar em nenhum documento deve explicar no corpo do PR por que nenhum documento mudou.
 - A verificação automática disso no `validate-pr.yml` é Categoria B (workflow): só com autorização explícita.
 
-**Logs temporários (P0.3) — regras para o desenho, a aprovar:**
+**Logs temporários (em espera desde 04/12/2026; foco atual: melhorar as ferramentas existentes e manter a documentação atualizada) — regras para o desenho, se for retomado:**
 
 - Registrar por ação: data/hora, módulo (prefixo), ação, resultado (ok/erro/aviso), duração e motivo do erro.
 - **Nunca** registrar dados pessoais de clientes (nome, CPF, telefone, valores de um cliente), senhas, `equipeSecret`/`equipeChave`, cookies, tokens ou respostas do ER/motor. Identificar proposta só se o responsável aprovar.

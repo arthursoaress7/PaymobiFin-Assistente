@@ -41,24 +41,27 @@ O script é dividido em dois pontos de entrada principais:
 
 | Seção no código | Módulo | Linha aprox. |
 |---|---|---|
-| Leitura da árvore | Motor de coleta React | 174 |
-| Iframe do motor | Navegação da árvore MobFacil | 544 |
-| Interface base | Painel, abas, arrastar, redimensionar | 1067 |
-| CCBs | Download de certificados | 4058 |
-| Contas | Troca rápida de conta | 4261 |
-| Gerador de Negociações | Modelos (grupo e cliente), campos e montagem dos textos | 4553 |
-| Lembretes | Pagamentos parciais (v2) | 5058 |
-| Consulta CAC | Central de Atendimento | 5451 |
-| Relatório de Pendências | Pendências do ER (somente leitura) | 6107 |
-| Atendimento | Negociação, Renegociação, Desbloqueios, Baixa manual e Mensagens | 6920 |
-| Timers | Agendamentos de expediente | 7408 |
-| Navegação/Aparência | Nova UI / UI Antiga | 7744 |
-| Equipe | Compartilhamento via Pusher | 7862 |
-| Histórico | Acordos registrados pela equipe; acordos em aberto da Campanha do Fôlego | 8329 |
-| Busca de cliente | Central de busca somente leitura | 8637 |
-| Navegação automática | Troca de tela automática no ER | 8943 |
-| Mesa de crédito | Datas do dia | 8951 |
-| RD Atendimento | Encerramento com IA (app.tallos.com.br) | 9007 |
+| Leitura da árvore | Motor de coleta React | 244 |
+| Iframe do motor | Navegação da árvore MobFacil | 614 |
+| Interface base | Painel, abas, arrastar, redimensionar | 1137 |
+| CCBs | Download de certificados | 4168 |
+| Contas | Troca rápida de conta | 4371 |
+| Gerador de Negociações | Modelos (grupo e cliente), campos e montagem dos textos | 4663 |
+| Lembretes | Pagamentos parciais (v2) | 5253 |
+| Consulta CAC | Central de Atendimento | 5646 |
+| Negativação PEFIN (`pf`) | Lista de clientes para o arquivo Serasa (somente leitura) | 6000 |
+| Relatório de Pendências | Pendências do ER (somente leitura) | 6305 |
+| Impeditivos BMP (`ib`) | Fila de Propostas com o ícone 🚫 do KYC da BMP (somente leitura) | 6460 |
+| Analisar proposta (`an`) | Conferência de uma proposta (somente leitura; ver `14-analisar-proposta.md`) | 6583 |
+| Atendimento | Negociação, Renegociação, Desbloqueios, Baixa manual e Mensagens | 7284 |
+| Timers | Agendamentos de expediente | 7909 |
+| Navegação/Aparência | Nova UI / UI Antiga | 8245 |
+| Equipe | Compartilhamento via Pusher | 8363 |
+| Histórico | Acordos registrados pela equipe; acordos em aberto da Campanha do Fôlego | 8830 |
+| Busca de cliente | Central de busca somente leitura | 9138 |
+| Navegação automática | Troca de tela automática no ER | 9449 |
+| Mesa de crédito | Datas do dia | 9457 |
+| RD Atendimento | Encerramento com IA (app.tallos.com.br) | 9513 |
 | Boleto+ (`iniciarBoletoPlus`) | Acesso ao APP das Efetivadas (paymobi.com.br, só responde ao ER) | fim do arquivo |
 
 ---
@@ -111,3 +114,4 @@ Documentação completa das chaves: ver [README principal](../../README.md#9-arm
 - [11 - RD Atendimento: Encerramento com IA](./11-rd-encerramento.md)
 - [12 - Desbloqueios](./12-desbloqueios.md)
 - [14 - Analisar proposta](./14-analisar-proposta.md)
+- [15 - Fluxo da renegociação](./15-fluxo-renegociacao.md)

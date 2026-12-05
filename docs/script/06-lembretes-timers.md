@@ -1,7 +1,7 @@
 # Módulo: Lembretes e Timers
 
-**Lembretes — Linhas:** 5058 – 5450  
-**Timers — Linhas:** 7408 – 7743  
+**Lembretes — Linhas:** 5253 – 5645  
+**Timers — Linhas:** 7909 – 8244  
 **Chaves de armazenamento:** `mfLembretes` (v2), `mfLembretesBackup_v0/_v1`, `mfLembretesExcluidos`, `mfLembretesAviso`
 
 ---
@@ -59,6 +59,8 @@ Uma versão antiga do script (v11.x) que encontrar a base v2 abre em **somente l
 Cada mudança registra: autor, versão do script, data. Cada pagamento tem ID único e autor. O acompanhamento mostra quem fez o quê.
 
 ### Conclusão pelo Histórico (Campanha do Fôlego)
+
+No fluxo do Fôlego (`05-historico.md`), o lembrete do restante continua sendo criado à mão na Agenda, com a proposta do acordo: é pela proposta que o "Cliente cumpriu" acha o lembrete.
 
 "Cliente cumpriu" na aba Histórico (`hsFolegoCumprir`, ver `05-historico.md`) também conclui os lembretes **pendentes da mesma proposta** (status `concluido`, com "concluído: cliente cumpriu o acordo (Campanha do Fôlego)" no acompanhamento), sem pergunta extra: a confirmação do Histórico já avisa.
 

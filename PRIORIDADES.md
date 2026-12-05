@@ -29,54 +29,66 @@ O Claude deve respeitar integralmente o `instructions.md` e as regras de governa
 
 ---
 
-## Mudança de plano (23/11/2026)
+## Foco atual (04/12/2026)
 
-**Decisão do responsável:** as prioridades atuais passam a ser:
+**Decisão do responsável:** o trabalho fica concentrado em duas frentes:
 
-1. **Otimização das funções existentes.**
-2. **Documentação com fluxo automático de atualização:** a documentação sempre acompanha o estado atual do projeto.
-3. **Logs temporários:** o script registra como se comportou e o que aconteceu em cada ação, para revisar quando quiser otimizar algo.
+1. **Melhorar as ferramentas que já existem.** Corrigir, simplificar e automatizar o que a equipe já usa: Atendimento (Negociação, Renegociação, Mensagens, Baixa manual), Histórico, Lembretes, CAC, relatórios e o resto do painel.
+2. **Manter a documentação atualizada.** A documentação acompanha o código em todo PR, e os documentos de fluxo descrevem o que a equipe faz hoje.
 
-**Fora do escopo:** o plano de implementar uma API, que era a P0 de 11/11/2026 (camada única de acesso ao ER, branch `feature/api-er`), e a antiga P4.11 (API oficial do fornecedor e site próprio). Nada disso chegou ao script em produção (`erBuscar` nunca foi implementado). `docs/PLANO-API-ER.md` e `docs/PROPOSTA-CAMADA-ER.md` foram removidos (histórico no Git); o mapeamento das rotas que o script usa hoje continua em [`docs/script/13-rotas-er.md`](./docs/script/13-rotas-er.md). Não retomar sem nova decisão do responsável.
+**O que isso significa na prática:**
+
+- Funcionalidade nova só entra quando resolve um problema real da operação, registrada aqui antes, com prioridade definida.
+- Antes de qualquer melhoria: ler o documento do módulo e o código. Depois dela: atualizar no mesmo PR o documento do módulo, os documentos de fluxo e o status neste arquivo.
+- Itens implementados só viram "Concluído" depois do teste no ER real.
+- **Em espera:** logs temporários de comportamento (antiga P0.3, ver "Em espera" no fim da P0). Continuam registrados, mas saem do foco até nova decisão.
+- **Fora do escopo** (decisão de 23/11/2026, mantida): API ou camada de acesso ao ER (`feature/api-er`), API oficial do fornecedor e site próprio. O mapeamento das rotas usadas hoje continua em [`docs/script/13-rotas-er.md`](./docs/script/13-rotas-er.md). Não retomar sem nova decisão do responsável.
 
 ---
 
 ## P0 — Prioridades atuais
 
-**Status geral:** Pendente  
-**Objetivo:** melhorar o que já existe, com documentação sempre fiel ao código e registro do comportamento do script para orientar as otimizações.
+**Status geral:** Em andamento  
+**Objetivo:** melhorar o que já existe, com a documentação sempre fiel ao código.
 
 ### Tarefas
 
-- [ ] **P0.1 — Otimização das funções existentes**  
-  **Status:** Pendente  
-  **Objetivo:** tornar mais rápidas, confiáveis e simples as funções já em uso, sem criar funcionalidades novas sem necessidade confirmada.  
-  **Como:** as frentes P1 (lembretes), P2 (mensagens), P3 (acordos) e P4 (geral) abaixo são o backlog desta tarefa. Os logs da P0.3 indicam onde atacar primeiro (ações lentas, com erro ou repetidas).  
-  **Critérios de aceite:** cada otimização com antes/depois descrito no PR e status atualizado neste arquivo.
+- [ ] **P0.1 — Melhoria das ferramentas existentes**  
+  **Status:** Em andamento  
+  **Objetivo:** tornar mais rápidas, confiáveis e simples as ferramentas já em uso.  
+  **Backlog:** as frentes P1 (lembretes), P2 (mensagens), P3 (acordos) e P4 (geral) abaixo.  
+  **Ordem de trabalho atual:**
+  1. **Fluxo da renegociação (P3.7):** pendências A e B (textos ao cliente com a regra da entrada), C (aceite/recusa) e D (texto do financeiro).
+  2. **Validar no ER real o que já foi entregue:** P3.6 (Fôlego até o cumprimento), P3.7 (etapas 1, 2 e 3), P4.15 (lista PEFIN) e P4.16 (Baixa manual).
+  3. **Revisar os textos das mensagens ao cliente (P2.1)**, incluindo a confirmação da Renegociação, ainda marcada como "a validar".
+  4. Demais itens de P1 a P4, conforme a necessidade da equipe.  
+  **Critérios de aceite:** cada melhoria com o antes e o depois descritos no PR, teste registrado e status atualizado neste arquivo.
 
-- [ ] **P0.2 — Documentação com atualização automática**  
-  **Status:** Pendente  
+- [ ] **P0.2 — Documentação sempre atualizada**  
+  **Status:** Em andamento (regra aplicada desde 23/11/2026)  
   **Objetivo:** a documentação nunca fica atrás do código.  
-  **Como (em etapas):**
-  1. Regra (Categoria A, aplicada em 23/11/2026): todo PR que muda comportamento atualiza no mesmo PR os documentos do item 18 do `instructions.md`; PR que altera o script sem tocar em documento explica o porquê (item 23 do `instructions.md`).
-  2. Verificação automática no `validate-pr.yml`: avisar ou bloquear PR que altera `paymobifin-assistente.user.js` sem alterar nenhum arquivo em `docs/`, `instructions.md` ou `README.md` (Categoria B: workflow, exige autorização).
-  3. Inclui o item já registrado em P4.5: conferir se a versão da documentação bate com o `@version` (a validação já confere `instructions.md`, `CLAUDE.md`, `01-visao-geral.md` e `03-painel-interface.md`).  
-  **Critérios de aceite:** etapa 2 aprovada e ativa; nenhum PR integrado com documentação desatualizada.  
-  **Decisão pendente:** a verificação da etapa 2 só avisa ou bloqueia o merge?
+  **Regras em vigor:**
+  1. Todo PR que muda comportamento atualiza no mesmo PR os documentos do item 18 do `instructions.md`. PR que altera o script sem tocar em documento explica o porquê (item 23 do `instructions.md`).
+  2. **Documentos de fluxo:** mudança numa etapa de atendimento atualiza também o documento do fluxo. Renegociação em [`docs/script/15-fluxo-renegociacao.md`](./docs/script/15-fluxo-renegociacao.md); Campanha do Fôlego até o cumprimento em [`docs/script/05-historico.md`](./docs/script/05-historico.md).
+  3. **Status aqui:** ao fechar uma tarefa, atualizar o status e o "Andamento" dela neste arquivo, no mesmo PR.
+  4. A versão da documentação bate com o `@version` (a validação já confere `instructions.md`, `CLAUDE.md`, `01-visao-geral.md` e `03-painel-interface.md`).  
+  **Próximo passo (Categoria B: workflow, exige autorização):** verificação automática no `validate-pr.yml` para avisar ou bloquear PR que altera `paymobifin-assistente.user.js` sem alterar nenhum documento.  
+  **Decisão pendente:** essa verificação só avisa ou bloqueia o merge?  
+  **Critérios de aceite:** nenhum PR integrado com documentação desatualizada; documentos de fluxo iguais ao comportamento do painel.
 
-- [ ] **P0.3 — Logs temporários de comportamento** (Categoria B: nova chave de armazenamento)  
-  **Status:** Pendente — aguardando desenho  
-  **Objetivo:** registrar, em cada ação do script, o que aconteceu e como ele se comportou, para revisão quando for preciso otimizar.  
-  **Comportamento esperado:** cada ação (coleta, CAC, relatórios, mensagens, acordos, lembretes, troca de conta etc.) grava data/hora, módulo, ação, resultado (ok/erro/aviso), duração e motivo do erro. Os registros são temporários (limite de entradas e de dias, descarte automático) e podem ser vistos, copiados/exportados e limpos no painel.  
-  **Regras:** sem dados pessoais de clientes, senhas, segredos da equipe, cookies, tokens ou respostas do ER (item 23 do `instructions.md`).  
-  **Critérios de aceite:** desenho aprovado pelo responsável (chave, limites, onde visualizar); logs gravados nas ações dos módulos; nenhum dado sensível nos registros; script sem lentidão perceptível.  
-  **Decisões pendentes:** por quantos dias guardar e quantas entradas no máximo; se o número da proposta pode aparecer no log; onde ver os logs (aba do painel ou Configurações).
+### Em espera
+
+- [ ] **Logs temporários de comportamento** (antiga P0.3; Categoria B: nova chave de armazenamento)  
+  **Status:** Em espera desde 04/12/2026 (fora do foco atual). O desenho nunca foi aprovado.  
+  **Ideia:** registrar em cada ação (coleta, CAC, relatórios, mensagens, acordos, lembretes, troca de conta etc.) data/hora, módulo, ação, resultado, duração e motivo do erro. Registros temporários, com limite e descarte automático, que podem ser vistos, exportados e limpos no painel.  
+  **Regras se for retomado:** as do item 23 do `instructions.md` (sem dados pessoais de clientes, senhas, segredos, cookies, tokens ou respostas do ER).  
+  **Decisões pendentes:** dias e quantidade de entradas guardadas; se o número da proposta pode aparecer; onde ver os logs.
 
 ---
 
 ## P1 — Otimização dos lembretes
 
-**Status geral:** Pendente  
+**Status geral:** Em andamento (P1.1 e P1.2 concluídas; P1.3 parcial)  
 **Objetivo:** tornar o sistema de lembretes mais eficiente para comunicação e acompanhamento das atividades da equipe.
 
 ### Implementação atual (analisada no código)
@@ -119,7 +131,7 @@ O módulo de lembretes (`lb*`) já possui:
 
 ---
 
-- [ ] **P1.2 — Edição compartilhada**
+- [x] **P1.2 — Edição compartilhada**
 
   **Status:** Concluído (já implementado)  
   **Objetivo:** qualquer usuário da equipe deve conseguir editar os lembretes, independentemente de quem os criou.
@@ -155,7 +167,7 @@ O módulo de lembretes (`lb*`) já possui:
 
 ## P2 — Otimização das mensagens
 
-**Status geral:** Pendente  
+**Status geral:** Em andamento  
 **Objetivo:** melhorar as funcionalidades existentes de criação, preenchimento e envio de mensagens.
 
 ### Implementação atual (analisada no código)
@@ -173,7 +185,7 @@ O módulo de mensagens (`ng*` e `at*`) já possui:
   - `valor_restante` = `valor_total_juros` − `valor_pago_parcial` (Campanha do Fôlego) e `valor_total_juros` − `valor_entrada` (retorno do Fôlego, aba Mensagens): auto-calculado, bloqueia pagar acima do total
   - `parcela_negociada` (Campanha do Fôlego): o número digitado sai por extenso ("3" → "3° parcela")
   - Dados de pagamento (`chave_pix`, `banco`, `agência`, `conta`) vindos de Configurações
-  - `atSugerir()`: copia data 1° pagamento, quantidade de parcelas e "Todo Contrato" dos campos do acordo (só se estiverem vazios)
+  - Botão **"Trazer do acordo"** (`#mf-at-sugerir`): copia data 1° pagamento, quantidade de parcelas e "Todo Contrato" dos campos do acordo (só se estiverem vazios)
 - **Preenchimento manual:** todo o resto — nome, proposta, CPF, valores das parcelas, entrada, datas, quantidades, observações, vencimentos.
 - **Modelos editáveis:** o usuário pode personalizar o texto de qualquer modelo em Configurações > Gerador de negociações. Os modelos personalizados ficam em `negModelos`.
 
@@ -189,7 +201,8 @@ O módulo de mensagens (`ng*` e `at*`) já possui:
   **Critérios de aceite:** lista de modelos que precisam ajuste, novos modelos necessários ou modelos obsoletos.  
   **Dependências:** feedback da equipe sobre o uso real.  
   **Observações:** não criar modelos novos sem necessidade confirmada.  
-  **Andamento (17/11/2026):** mensagens do grupo e do cliente separadas (#58, #60); Campanha do Fôlego no formato aprovado pela gestora, com quebra de acordo opcional (#59, #61, #62). Falta revisar os textos dos 3 modelos para o cliente (ex.: "Retorno do setor" ainda tem cabeçalho de texto interno).
+  **Andamento (17/11/2026):** mensagens do grupo e do cliente separadas (#58, #60); Campanha do Fôlego no formato aprovado pela gestora, com quebra de acordo opcional (#59, #61, #62). Falta revisar os textos dos 3 modelos para o cliente (ex.: "Retorno do setor" ainda tem cabeçalho de texto interno).  
+  **Andamento (04/12/2026):** mensagens do Atendimento em etapas, grupo → confirmação → pagamento (#208, v13.52.0); mensagem da Renegociação com condições solicitadas e aceitas e 3 opções de Resultado (#185, #190, #211). Falta revisar com a equipe os textos ao cliente: Confirmação da Renegociação ("a validar") e as pendências P3.7-A e P3.7-B.
 
 ---
 
@@ -228,7 +241,7 @@ O módulo de mensagens (`ng*` e `at*`) já possui:
 
 ## P3 — Otimização da geração de acordos
 
-**Status geral:** Pendente  
+**Status geral:** Em andamento  
 **Objetivo:** melhorar o processo de geração e formalização de acordos.
 
 ### Implementação atual (analisada no código)
@@ -238,7 +251,8 @@ O módulo de geração de acordos (`at*`) já possui:
 - **Plano de parcelas sugerido:** `atSugestao()` gera o plano a partir da modalidade. `atPlanoCampos()` preenche campos vazios com a sugestão, preservando edições manuais.
 - **Cálculos automáticos:**
   - Vencimentos das parcelas: `atSomarMeses` (mensal, corrige dia 31 em mês curto) e `atSomarDias` (semanal, soma 7 dias)
-  - 1º vencimento: próximo "dia D" após a data de entrada (auto-calculado quando entrada e dia de vencimento estão informados)
+  - 1º vencimento: na Renegociação, a Data do vencimento liberada pelo sistema; nas outras modalidades, o próximo "dia D" após a data de entrada (quando entrada e dia de vencimento estão informados)
+  - Renegociação: a entrada conta dentro da quantidade de parcelas (18 parcelas = entrada + 17), e o plano sai das condições liberadas pelo sistema (ver `docs/script/15-fluxo-renegociacao.md`)
   - Rótulos de ação: "Pagamento Parcela 01/24" (mensal) ou "Pagamentos 01/88" (PIX semanal)
   - Situação padrão: "Efetivado (Entrada)" na 1ª linha, "Em Aberto" nas demais, "Efetivado (Quitação)" na quitação
   - Valor pago: valor da 1ª linha, "N/A" nas demais
@@ -295,7 +309,7 @@ O módulo de geração de acordos (`at*`) já possui:
   **Comportamento esperado:** menos cliques e menos digitação para concluir um registro.  
   **Critérios de aceite:** lista de etapas que podem ser eliminadas ou combinadas.  
   **Dependências:** análise do fluxo (P3.1).  
-  **Observações:** `atSugerir()` já combina 3 preenchimentos. Possível: auto-gerar textos ao montar o plano, auto-copiar ao concluir.
+  **Observações:** o botão "Trazer do acordo" (`#mf-at-sugerir`) já combina 3 preenchimentos. Possível: auto-gerar textos ao montar o plano, auto-copiar ao concluir.
 
 ---
 
@@ -304,7 +318,25 @@ O módulo de geração de acordos (`at*`) já possui:
   **Status:** Implementado (26/11/2026), aguardando teste da equipe  
   **Objetivo:** acompanhar os acordos do Fôlego até o cliente cumprir e avisar o grupo.  
   **Comportamento:** Renegociação com Fôlego e Resultado "fechou" vai direto para o histórico ao copiar a mensagem ou a linha; aba Histórico lista os acordos em aberto com "Cliente cumpriu", que finaliza o registro, conclui o lembrete pendente da proposta e gera a mensagem `*CAMPANHA DO FÔLEGO — ACORDO CUMPRIDO*` (data do acordo, nome, CPF buscado no ER). Detalhes em `docs/script/05-historico.md`.  
+  **Revisão (04/12/2026):** continua funcionando com o fluxo de mensagens em etapas (só a etapa do grupo registra) e com o Resultado de 3 opções. Passo a passo completo na tabela do `05-historico.md`.  
   **A confirmar com o responsável:** título da mensagem, data usada ("realizado no dia" = data do registro) e busca do CPF pela proposta (assumidos na implementação).
+
+---
+
+- [ ] **P3.7 — Fluxo da renegociação: pedido → grupo → cliente → formalização**
+
+  **Status:** Em andamento (etapas 1 e 2 prontas; 3 e 5 parciais; 4 pendente)  
+  **Objetivo:** deixar o fluxo da renegociação o mais automático possível, sempre com revisão, mensagens por copiar e colar e dados passando de tela em tela.  
+  **Documento do fluxo:** [`docs/script/15-fluxo-renegociacao.md`](./docs/script/15-fluxo-renegociacao.md) (etapas, regras, mapa do código e pendências).  
+  **Feito:** mensagem do grupo com condições solicitadas e aceitas (#185); solicitado e liberado com os mesmos 5 campos (#190); fluxo grupo → confirmação → pagamento (#208); Resultado com 3 opções, mensagem fechada só com as aceitas, entrada dentro da quantidade de parcelas (#211).  
+  **Pendências:**
+  - **P3.7-A** — Confirmação ao cliente seguindo "a entrada conta dentro das parcelas" (texto ao cliente: aprovar antes).
+  - **P3.7-B** — Pagamento ao cliente (`retornoPix`) informando o valor da entrada específica.
+  - **P3.7-C** — Registrar aceite ou recusa do cliente (decisão da equipe: a recusa encerra ou volta com nova proposta?).
+  - **P3.7-D** — Texto padrão da formalização para o financeiro (aguardando o modelo da equipe).
+  - **P3.7-E** — Continuar a renegociação depois de recarregar a página (etapa guardada no registro). **Crítica:** muda o armazenamento (`mfAcordos`), precisa de autorização.
+  - **P3.7-F** — Lembrete automático do prazo de validade do acordo.  
+  **Critérios de aceite:** cada pendência fechada com teste das 3 opções de Resultado, com e sem entrada específica, e com o documento do fluxo atualizado no mesmo PR.
 
 ---
 
@@ -503,7 +535,8 @@ O módulo de geração de acordos (`at*`) já possui:
 | C | Tratamento dos protocolos abertos pelo CAC (P4.12) | **Em revisão:** rever as opções antes de decidir |
 | E | Configurações do proprietário (`.github/SETUP.md`) | **Aprovado:** aplicar quando o proprietário estiver disponível. Até lá, o fluxo de merges funciona em modo parcial |
 | F | Uso das rotas internas × contrato com o fornecedor (dúvida 9) | **Em estudo** pelo responsável |
-| G | Dúvidas de P1 a P3 (tabela abaixo) | Retomadas com a P0.1 (otimização das funções existentes) |
+| G | Dúvidas de P1 a P3 (tabela abaixo) | Retomadas com a P0.1 (melhoria das ferramentas existentes) |
+| H | Foco do trabalho (04/12/2026) | **Melhorar as ferramentas existentes e manter a documentação atualizada.** Logs temporários (antiga P0.3) em espera; API continua fora do escopo |
 
 ---
 
