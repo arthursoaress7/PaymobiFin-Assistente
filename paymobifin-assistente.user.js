@@ -7827,6 +7827,25 @@
       // card Acordo (Campanha do Fôlego): parcela negociada = a parcela atual (1ª em aberto) e o vencimento dela, do CAC; só se vazios
       if (c.parcelaAtual && !String(ngValores.parcela_negociada || '').trim()) novos.parcela_negociada = num(c.parcelaAtual);
       if (c.vencParcelaAtual && !String(ngValores.vencimento || '').trim()) novos.vencimento = atIso(c.vencParcelaAtual);
+      // Renegociação (05/12/2026): condições solicitadas sugeridas com os dados do contrato, só nos campos vazios; tudo editável.
+      // As condições liberadas pelo sistema copiam as solicitadas até serem alteradas (ngAceitasHook).
+      let sugeriu = 0;
+      if (ngCtx !== 'mensagens' && ngModalidade() === 'entrada') {
+        const vazio = k => !String(ngValores[k] == null ? '' : ngValores[k]).trim();
+        const lista = (Array.isArray(st.cliente.parcelas) ? st.cliente.parcelas : []).filter(p => p && p.num > 0);
+        const abertas = lista.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao || '') : p.saldo > 0).length;
+        const hoje = lbHoje();
+        // dia do vencimento do contrato: da 1ª data de "Vencimentos do contrato" ou de uma parcela da CAC
+        const dm = String(c.periodoVenc || '').match(/^(\d{2})\//) || String((lista.find(p => p.venc) || {}).venc || '').match(/-(\d{2})$/);
+        const sug = {
+          valor_parcela_acordo: novos.valor_parcela,                        // valor das parcelas = valor atual da parcela
+          valor_entrada: novos.valor_parcela,                               // entrada = valor atual da parcela
+          data_entrada: hoje,                                               // entrada hoje
+          quantidade_parcelas: abertas ? String(abertas) : '',              // parcelas que faltam pagar no contrato
+          proximo_vencimento: dm ? atSomarMeses(hoje.slice(0, 8) + dm[1], 1) : '',   // próximo mês, no dia de vencimento do contrato
+        };
+        Object.entries(sug).forEach(([k, v]) => { if (v && vazio(k)) { novos[k] = v; sugeriu++; } });
+      }
       // Mensagens: campo que o modelo usa com outro sentido (ex.: "Valor da parcela" do retorno PIX = parcela do acordo) não é preenchido pela proposta
       const outroSentido = ngCtx === 'mensagens' ? (ngDef().rotulos || {}) : {};
       Object.keys(novos).forEach(k => { if (k in outroSentido) delete novos[k]; });
@@ -7838,9 +7857,10 @@
       atDebLimpar(); atDebTrazer(true);   // calculadora de débito: dados do cliente aplicado, sem o cálculo anterior
       atDesenhar();   // fica na tela atual (Negociação, Renegociação ou Mensagens)
       ngAcordoAuto();
-      if (auto) return msg('Dados de ' + (c.nome || 'cliente') + ' preenchidos no Atendimento (' + n + ' campo(s)), inclusive o card Acordo.');
+      const avisoSug = sugeriu ? ' Condições da renegociação sugeridas com os dados do contrato: revise e altere o que o cliente pediu.' : '';
+      if (auto) return msg('Dados de ' + (c.nome || 'cliente') + ' preenchidos no Atendimento (' + n + ' campo(s)), inclusive o card Acordo.' + avisoSug);
       mostrarAba('neg');
-      msg('Dados de ' + (c.nome || 'cliente') + ' aplicados (' + n + ' campo(s)).' + (ngCtx === 'mensagens' ? ' Revise e gere o texto.' : ' O número de contato não vem da proposta: digite o que o cliente usou.'));
+      msg('Dados de ' + (c.nome || 'cliente') + ' aplicados (' + n + ' campo(s)).' + (ngCtx === 'mensagens' ? ' Revise e gere o texto.' : ' O número de contato não vem da proposta: digite o que o cliente usou.') + avisoSug);
     }
     $('#mf-at-aplicar').onclick = () => atAplicarCliente();
     $('#mf-ng-aplicar').onclick = () => atAplicarCliente();

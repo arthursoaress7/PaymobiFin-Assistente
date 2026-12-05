@@ -73,7 +73,7 @@ O restante deste documento descreve a **Renegociação** (`entrada`), que é a m
 **Onde:** Atendimento > **Negociação**. Resultado **"Cliente solicitou"**, Modalidade **Renegociação**.
 
 1. "Aplicar cliente atual" (ou o preenchimento automático pelo CAC) traz os dados do cliente: valor da parcela, vencimentos do contrato, parcelas em atraso em faixas e "A partir de qual parcela o cliente pediu acordo?" (a **última** parcela vencida, regra do #102 confirmada em 05/12/2026).
-2. Preencher o grupo **"O que o cliente solicitou"** com os 5 campos:
+2. Conferir e ajustar o grupo **"O que o cliente solicitou"**. Desde 05/12/2026, o "Aplicar cliente" **sugere** os 5 campos com os dados do contrato, só onde estiverem vazios, e tudo continua editável: valor das parcelas e da entrada = valor atual da parcela; data da entrada = hoje; quantidade = parcelas que faltam pagar; data do vencimento = próximo mês, no dia de vencimento do contrato. Altere o que o cliente pediu de diferente:
 
 | Campo | Chave | Observação |
 |---|---|---|
@@ -242,5 +242,6 @@ Resultado **"Cliente concluiu"** dá o título "Acordo finalizado" e o status `f
 | 26/11/2026 | Solicitado e liberado com os mesmos 5 campos; sem entrada específica, a entrada vale uma parcela (#190) |
 | 04/12/2026 | Fluxo de mensagens grupo → confirmação → pagamento publicado na v13.52.0 (#208) |
 | 04/12/2026 | Resultado com 3 opções; mensagem fechada/concluída só com as aceitas; a entrada conta dentro das parcelas (#211) |
+| 05/12/2026 | Condições solicitadas sugeridas com os dados do contrato no "Aplicar cliente" (preenchimento de confiança média, sempre revisável) |
 | 05/12/2026 | Confirmada a regra do #102: "A partir de qual parcela o cliente pediu acordo?" = última parcela vencida |
 | 05/12/2026 | Mensagem do grupo de renegociação fechada/concluída no formato da equipe (dados do contrato + o que foi renegociado + condições em uma linha), títulos dos campos mais claros, coluna H de Renegociações pelo que foi renegociado, "Pedido do cliente" sempre "solicitou" |

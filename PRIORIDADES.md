@@ -328,7 +328,7 @@ O módulo de geração de acordos (`at*`) já possui:
   **Status:** Em andamento (etapas 1 e 2 prontas; 3 e 5 parciais; 4 pendente)  
   **Objetivo:** deixar o fluxo da renegociação o mais automático possível, sempre com revisão, mensagens por copiar e colar e dados passando de tela em tela.  
   **Documento do fluxo:** [`docs/script/15-fluxo-renegociacao.md`](./docs/script/15-fluxo-renegociacao.md) (etapas, regras, mapa do código e pendências).  
-  **Feito:** mensagem do grupo com condições solicitadas e aceitas (#185); solicitado e liberado com os mesmos 5 campos (#190); fluxo grupo → confirmação → pagamento (#208); Resultado com 3 opções, mensagem fechada só com as aceitas, entrada dentro da quantidade de parcelas (#211).  
+  **Feito:** condições solicitadas sugeridas com os dados do contrato no "Aplicar cliente" (05/12/2026); mensagem do grupo da renegociação realizada no formato da equipe (#220); mensagem do grupo com condições solicitadas e aceitas (#185); solicitado e liberado com os mesmos 5 campos (#190); fluxo grupo → confirmação → pagamento (#208); Resultado com 3 opções, mensagem fechada só com as aceitas, entrada dentro da quantidade de parcelas (#211).  
   **Pendências:**
   - **P3.7-A** — Confirmação ao cliente seguindo "a entrada conta dentro das parcelas" (texto ao cliente: aprovar antes).
   - **P3.7-B** — Pagamento ao cliente (`retornoPix`) informando o valor da entrada específica.
