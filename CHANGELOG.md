@@ -1,5 +1,11 @@
 # Changelog
 
+## [v13.54.0] — 2026-12-05
+
+### ✨ Novas funcionalidades
+
+- feat: condições da renegociação sugeridas com os dados do contrato (#222) (c666ced)
+
 ## [v13.53.1] — 2026-12-05
 
 ### 🐛 Correções
