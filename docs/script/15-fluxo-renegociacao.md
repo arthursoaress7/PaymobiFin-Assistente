@@ -72,7 +72,7 @@ O restante deste documento descreve a **Renegociação** (`entrada`), que é a m
 
 **Onde:** Atendimento > **Negociação**. Resultado **"Cliente solicitou"**, Modalidade **Renegociação**.
 
-1. "Aplicar cliente atual" (ou o preenchimento automático pelo CAC) traz os dados do cliente.
+1. "Aplicar cliente atual" (ou o preenchimento automático pelo CAC) traz os dados do cliente: valor da parcela, vencimentos do contrato, parcelas em atraso em faixas e "A partir de qual parcela o cliente pediu acordo?" (a **última** parcela vencida, regra do #102 confirmada em 05/12/2026).
 2. Preencher o grupo **"O que o cliente solicitou"** com os 5 campos:
 
 | Campo | Chave | Observação |
@@ -186,7 +186,7 @@ Resultado **"Cliente concluiu"** dá o título "Acordo finalizado" e o status `f
 | O plano, o "Acordo Realizado" e as mensagens ao cliente usam as **liberadas** | `atSugestao`, `frases().acordo`, `confirma:entrada`, `retornoPix` |
 | O "Pedido do cliente" usa as **solicitadas** e começa sempre com "Cliente solicitou"; o "Acordo Realizado" diz "Prosseguimos com o acordo solicitado" quando o liberado é igual ao solicitado | `frases()` da modalidade `entrada` |
 | "Cliente fechou" e "Cliente concluiu" usam o modelo `acordo:entrada_realizado`; "Cliente solicitou" usa `acordo:entrada` | `ngChaveTexto` |
-| "A partir de qual parcela o cliente pediu acordo?" vai para a coluna P de Negociações; "O que foi renegociado" vai para a frase da mensagem, a coluna V de Negociações e a coluna H de Renegociações | `parcela_inicial`, `abrangencia_tipo` |
+| "A partir de qual parcela o cliente pediu acordo?" vem da CAC como a **última parcela vencida** (#102, confirmada em 05/12/2026: atraso 2 a 12 → 12; editável) e vai para a coluna P de Negociações; "O que foi renegociado" vai para a frase da mensagem, a coluna V de Negociações e a coluna H de Renegociações | `parcela_inicial`, `abrangencia_tipo` |
 | O bloco "Condições solicitadas" só entra na mensagem com "Cliente solicitou" | variáveis `pedido_*` em `ngValor` |
 | Título da mensagem = Resultado | `operacao` em `ngValor` |
 | Obrigatórios da Renegociação: nome, quantidade e valor das parcelas | `NG_MODALIDADES.entrada.obrig` |
@@ -242,4 +242,5 @@ Resultado **"Cliente concluiu"** dá o título "Acordo finalizado" e o status `f
 | 26/11/2026 | Solicitado e liberado com os mesmos 5 campos; sem entrada específica, a entrada vale uma parcela (#190) |
 | 04/12/2026 | Fluxo de mensagens grupo → confirmação → pagamento publicado na v13.52.0 (#208) |
 | 04/12/2026 | Resultado com 3 opções; mensagem fechada/concluída só com as aceitas; a entrada conta dentro das parcelas (#211) |
+| 05/12/2026 | Confirmada a regra do #102: "A partir de qual parcela o cliente pediu acordo?" = última parcela vencida |
 | 05/12/2026 | Mensagem do grupo de renegociação fechada/concluída no formato da equipe (dados do contrato + o que foi renegociado + condições em uma linha), títulos dos campos mais claros, coluna H de Renegociações pelo que foi renegociado, "Pedido do cliente" sempre "solicitou" |
