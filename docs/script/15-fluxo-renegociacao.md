@@ -44,8 +44,8 @@ O **Resultado** decide o título da mensagem do grupo, as frases da planilha e o
 | Opção | Valor (`#mf-ng-frase-tipo`) | Título (`{{operacao}}`) | Mensagem do grupo da Renegociação | Status no histórico |
 |---|---|---|---|---|
 | Cliente solicitou (simulação) | `solicitou` | Acordo solicitado | Condições solicitadas **e** aceitas | `pendente` |
-| Cliente fechou (acordo realizado), **padrão** | `fechou` | Acordo realizado | Só as condições aceitas | `realizado` |
-| Cliente concluiu (pagou tudo: acordo finalizado) | `finalizou` | Acordo finalizado | Só as condições aceitas | `finalizado` |
+| Cliente fechou (acordo realizado), **padrão** | `fechou` | `*RENEGOCIAÇÃO — ACORDO REALIZADO*` | Modelo `acordo:entrada_realizado`: dados do contrato + o que foi renegociado + condições liberadas em uma linha | `realizado` |
+| Cliente concluiu (pagou tudo: acordo finalizado) | `finalizou` | `*RENEGOCIAÇÃO — ACORDO FINALIZADO*` | Mesmo modelo de "fechou" | `finalizado` |
 
 "Negociação não concluída" saiu do card. Registros antigos com status `nao_concluido` continuam no histórico e, reabertos, voltam como "Cliente solicitou".
 
@@ -140,25 +140,33 @@ Linha com campo vazio sai do texto (`ngMontar`). O bloco "Condições solicitada
 2. **Montar parcelas** (`atSugestao` / `atMontarPlano`): o plano sai das condições **liberadas**. Com valor ou data de entrada, **N parcelas = entrada + N−1**. Exemplo: entrada de R$ 500 e 18 parcelas dão 18 linhas, com a 01/18 de R$ 500 em 26/11/2026 e da 02/18 à 18/18 de R$ 185 a partir de 15/12/2026. Sem valor de entrada, a entrada vale uma parcela.
 3. **Pagamento p/ cliente** (`atMsgGerar('pagamento')`, modelo `retornoPix`): quantidade, valor, 1º vencimento depois da entrada, PIX/TED (Configurações > Gerador de negociações), comprovante e validade em dias úteis (padrão 5).
    - ⚠️ **Pendente (P3.7-B):** pede o "pagamento da primeira parcela" mostrando só o valor das parcelas. Com entrada específica, o cliente não vê o valor da entrada.
-4. **Mensagem p/ grupo**, hoje usada como formalização:
+4. **Mensagem p/ grupo** com "Cliente fechou" (ou "Cliente concluiu"): modelo próprio `acordo:entrada_realizado` (formato de 05/12/2026):
 
 ```
-Acordo realizado
+*RENEGOCIAÇÃO — ACORDO REALIZADO*
 
-Cliente: NOME
-CPF: 00000000000
-Proposta: 0000
+Nome: KETLYN BARBOSA RAMALHO
+CPF: 47731282830
+Valor Parcela: R$ 210,00
+Vencimento: 10/08/2026 até 10/06/2027
+Parcelas em Atraso: 2 a 12
 
-Condições aceitas:
-Valor da entrada: R$ 500,00
-Data da entrada: 26/11/2026
-Parcelas: 18
-Valor de cada parcela: R$ 185,00
-Próximo vencimento: 15/12/2026
+Cliente renegociou todo o contrato:
+Entrada: R$ 210,00 + 23x R$ 199,42
+Vencimento: Todo dia 27
 ```
+
+   | Linha | De onde vem |
+   |---|---|
+   | Valor Parcela | Valor atual da parcela (CAC, bloco Cobrança) |
+   | Vencimento | Vencimentos do contrato, 1ª a última (CAC), com "até" (`vencimento_contrato_ate`) |
+   | Parcelas em Atraso | Só as vencidas e não pagas, em faixas (`parcelas_atraso_lista`, CAC). Parcela pulada aparece fora da faixa: `2 a 5, 7 e 9 a 12` |
+   | Cliente renegociou … | **O que foi renegociado** (`renegociado_txt`): todo o contrato / a partir da 3° parcela / as 8°, 9° e 10° parcelas |
+   | Entrada | Entrada liberada + (N−1) × valor das parcelas liberado (`reneg_condicoes`). Valores com centavos |
+   | Vencimento: Todo dia | Dia da Data do vencimento liberada (`reneg_dia`) |
 
    - ⚠️ **Pendente (P3.7-D):** o **texto padrão enviado ao financeiro** ainda não existe no painel. A equipe precisa fornecer o modelo (dados obrigatórios: contrato novo, plano de parcelas, comprovante da entrada, responsável?).
-5. **Copiar linhas da planilha:** 1 linha por parcela, 27 colunas (ver `04-atendimento.md`).
+5. **Copiar linhas da planilha:** 1 linha por parcela, 27 colunas (ver `04-atendimento.md`). A coluna H (Número da Parcela Renegociada) vem de "O que foi renegociado": `Todo Contrato`, `A partir da 3°` ou `8°, 9° e 10° parcelas`.
 6. **Registrar no histórico** (`atRegistrar`): status `realizado`.
 
 ### Depois: cliente pagou tudo
@@ -176,7 +184,9 @@ Resultado **"Cliente concluiu"** dá o título "Acordo finalizado" e o status `f
 | As condições liberadas copiam as solicitadas até serem alteradas | `ngAceitasHook`, `ngAceitaAuto` |
 | Campo liberado vazio = solicitado | `ngValor` (`NG_ACEITAS`) |
 | O plano, o "Acordo Realizado" e as mensagens ao cliente usam as **liberadas** | `atSugestao`, `frases().acordo`, `confirma:entrada`, `retornoPix` |
-| O "Pedido do cliente" usa as **solicitadas** | `frases().pedido` |
+| O "Pedido do cliente" usa as **solicitadas** e começa sempre com "Cliente solicitou"; o "Acordo Realizado" diz "Prosseguimos com o acordo solicitado" quando o liberado é igual ao solicitado | `frases()` da modalidade `entrada` |
+| "Cliente fechou" e "Cliente concluiu" usam o modelo `acordo:entrada_realizado`; "Cliente solicitou" usa `acordo:entrada` | `ngChaveTexto` |
+| "A partir de qual parcela o cliente pediu acordo?" vai para a coluna P de Negociações; "O que foi renegociado" vai para a frase da mensagem, a coluna V de Negociações e a coluna H de Renegociações | `parcela_inicial`, `abrangencia_tipo` |
 | O bloco "Condições solicitadas" só entra na mensagem com "Cliente solicitou" | variáveis `pedido_*` em `ngValor` |
 | Título da mensagem = Resultado | `operacao` em `ngValor` |
 | Obrigatórios da Renegociação: nome, quantidade e valor das parcelas | `NG_MODALIDADES.entrada.obrig` |
@@ -186,6 +196,8 @@ Resultado **"Cliente concluiu"** dá o título "Acordo finalizado" e o status `f
 | Parte | Símbolo |
 |---|---|
 | Campos e rótulos | `NG_CAMPOS`, `NG_ACEITAS`, `NG_MODALIDADES.entrada` (`campos`, `rotulos`, `obrig`, `texto`, `frases`) |
+| Mensagem do grupo fechada/concluída | `NG_ALL['acordo:entrada_realizado']`, `ngChaveTexto`; variáveis `vencimento_contrato_ate`, `renegociado_txt`, `reneg_condicoes`, `reneg_dia` em `ngValor` |
+| Parcelas em atraso em faixas | `atFaixasParcelas` (chamada em `atAplicarCliente`) |
 | Confirmação ao cliente | `NG_CONFIRMACOES.entrada` |
 | Pagamento ao cliente | `NG_MODELOS.retornoPix`, `AT_RETORNO_MOD` |
 | Geração das mensagens do Atendimento | `atMsgGerar(etapa)`; botões `#mf-at-mensagem`, `#mf-at-confirmacao` (só Negociação), `#mf-at-pagamento` (só Renegociação) |
@@ -230,3 +242,4 @@ Resultado **"Cliente concluiu"** dá o título "Acordo finalizado" e o status `f
 | 26/11/2026 | Solicitado e liberado com os mesmos 5 campos; sem entrada específica, a entrada vale uma parcela (#190) |
 | 04/12/2026 | Fluxo de mensagens grupo → confirmação → pagamento publicado na v13.52.0 (#208) |
 | 04/12/2026 | Resultado com 3 opções; mensagem fechada/concluída só com as aceitas; a entrada conta dentro das parcelas (#211) |
+| 05/12/2026 | Mensagem do grupo de renegociação fechada/concluída no formato da equipe (dados do contrato + o que foi renegociado + condições em uma linha), títulos dos campos mais claros, coluna H de Renegociações pelo que foi renegociado, "Pedido do cliente" sempre "solicitou" |
