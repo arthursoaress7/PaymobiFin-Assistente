@@ -1,5 +1,19 @@
 # Changelog
 
+## [v13.53.1] — 2026-12-05
+
+### 🐛 Correções
+
+- fix: mensagem do grupo da renegociação realizada no formato da equipe e colunas da planilha (#220) (e44ca7b)
+
+### 🔧 Outros
+
+- docs: regra da última parcela vencida confirmada para "A partir de qual parcela o cliente pediu acordo?" (#221) (88a6229)
+- docs: linhas do atendimento, módulos que faltavam na visão geral e botão Trazer do acordo (#219) (25fb114)
+- docs: PRIORIDADES com foco em melhorar as ferramentas existentes e manter a documentação atualizada (#218) (6ee6dea)
+- docs: fluxo completo da campanha do fôlego e linhas dos módulos atualizadas (#216) (4250904)
+- docs: fluxo da renegociação documentado e docs alinhadas ao estado atual (#215) (e1c77eb)
+
 ## [v13.53.0] — 2026-12-04
 
 ### ✨ Novas funcionalidades

@@ -3,7 +3,7 @@
 // @name:pt-BR   PaymobiFin - Assistente
 // @name:pt      PaymobiFin - Assistente
 // @namespace    mobfacil-planilha
-// @version      13.53.0
+// @version      13.53.1
 // @author       Arthur
 // @description  PaymobiFin - Assistente: atendimento (negociação e renegociação), histórico da equipe, lembretes, relatórios, CCBs e troca rápida de contas
 // @include      /^https?:\/\/paymobi(-app)?\.ercard\.com\.br(:\d+)?\/.*/
@@ -31,7 +31,7 @@
   'use strict';
 
   // versão: lida do cabeçalho (@version) pelo Tampermonkey; o número só existe num lugar
-  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.53.0');
+  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.53.1');
   const TITULO = 'PaymobiFin - Assistente';
   const CONFIG = {
     TEMPO_MAX: 120,         // s máximos por proposta (janela principal)
@@ -4748,8 +4748,8 @@
       tratamento: { rot: 'Tratamento', tipo: 'select', opcoes: [['Senhor', 'Senhor'], ['Senhora', 'Senhora']] },
       primeiro_nome: { rot: 'Primeiro nome do cliente (do Nome)', tipo: 'calc' },
       parcela_ref: { rot: '"à 1ª parcela" / "às 3ª, 4ª e 5ª parcelas" (da Parcela negociada)', tipo: 'calc' },
-      abrangencia_tipo: { rot: 'Abrangência', tipo: 'select', opcoes: [['', '(não informar)'], ['inteiro', 'Contrato inteiro'], ['apartir', 'A partir de uma parcela'], ['especificas', 'Parcelas específicas']] },
-      parcela_inicial: { rot: 'A partir da parcela', tipo: 'num' },
+      abrangencia_tipo: { rot: 'O que foi renegociado', tipo: 'select', opcoes: [['', '(não informar)'], ['inteiro', 'Contrato inteiro'], ['apartir', 'A partir de uma parcela'], ['especificas', 'Parcelas específicas']] },
+      parcela_inicial: { rot: 'A partir de qual parcela o cliente pediu acordo?', tipo: 'num' },
       parcelas_especificas: { rot: 'Parcelas negociadas (ex.: 8, 9 e 10)', tipo: 'texto' },
       abrangencia: { rot: 'Abrangência (texto)', tipo: 'calc' },
       operacao: { rot: 'Operação (Resultado do atendimento)', tipo: 'calc' },
@@ -4798,6 +4798,12 @@
       aceita_proximo_vencimento: { rot: 'Data do vencimento liberada pelo sistema', tipo: 'data' },
       // sem entrada específica, a entrada é a 1ª parcela (valor = valor das parcelas)
       entrada_solicitada: { rot: 'Valor da entrada solicitada (vazio = valor das parcelas)', tipo: 'calc' },
+      // mensagem do grupo da Renegociação com "Cliente fechou"/"Cliente concluiu" (formato de 05/12/2026)
+      parcelas_atraso_lista: { rot: 'Parcelas em atraso (números)', tipo: 'texto', dica: 'Só as vencidas e não pagas (ex.: 2 a 5, 7 e 9 a 12). Vem da CAC em "Aplicar cliente atual"; parcela pulada fica de fora da faixa.' },
+      vencimento_contrato_ate: { rot: 'Vencimentos do contrato ("10/08/2026 até 10/06/2027")', tipo: 'calc' },
+      renegociado_txt: { rot: 'O que foi renegociado, para a frase "Cliente renegociou …"', tipo: 'calc' },
+      reneg_condicoes: { rot: 'Condições liberadas em uma linha ("R$ 210,00 + 23x R$ 199,42")', tipo: 'calc' },
+      reneg_dia: { rot: 'Dia do vencimento das parcelas liberado ("27")', tipo: 'calc' },
       // mensagem da Renegociação: as condições solicitadas só entram com Resultado "Cliente solicitou"; fechado/concluído leva só as aceitas
       pedido_valor_entrada: { rot: 'Valor da entrada solicitada (só com "Cliente solicitou")', tipo: 'calc' },
       pedido_data_entrada: { rot: 'Data da entrada solicitada (só com "Cliente solicitou")', tipo: 'calc' },
@@ -4812,7 +4818,7 @@
     const NG_MODALIDADES = {
       entrada: {   // "Renegociação" (chave 'entrada' mantida pelo histórico). Condições solicitadas pelo cliente + condições liberadas pelo sistema
         // de renegociação (revisão do grupo), com os mesmos 5 campos. Sem entrada específica, a entrada é a 1ª parcela (valor = valor das parcelas).
-        nome: 'Renegociação (entrada + parcelas)', campos: ['nome', 'proposta', 'cpf', ...NG_ABR, 'valor_entrada', 'data_entrada', 'quantidade_parcelas', 'valor_parcela_acordo', 'proximo_vencimento', ...Object.keys(NG_ACEITAS), 'observacoes'],
+        nome: 'Renegociação (entrada + parcelas)', campos: ['nome', 'proposta', 'cpf', 'valor_parcela', 'vencimento_contrato', 'parcelas_atraso_lista', ...NG_ABR, 'valor_entrada', 'data_entrada', 'quantidade_parcelas', 'valor_parcela_acordo', 'proximo_vencimento', ...Object.keys(NG_ACEITAS), 'observacoes'],
         obrig: ['nome', 'quantidade_parcelas', 'valor_parcela_acordo'],
         rotulos: { valor_entrada: 'Valor da entrada (se houver; vazio = 1ª parcela)', data_entrada: 'Data da entrada (se houver)', quantidade_parcelas: 'Quantidade de parcelas sugerida', valor_parcela_acordo: 'Valor das parcelas', proximo_vencimento: 'Data do vencimento',
           aceita_valor_entrada: 'Valor da entrada (se houver; vazio = 1ª parcela)', aceita_data_entrada: 'Data da entrada (se houver)', aceita_quantidade_parcelas: 'Quantidade de parcelas liberada', aceita_valor_parcela: 'Valor das parcelas', aceita_proximo_vencimento: 'Data do vencimento' },
@@ -4820,8 +4826,9 @@
         // planilha: "Acordo Solicitado" = solicitadas; "Acordo Realizado" = liberadas
         frases: (v, verbo) => { const e = (ve, d, q, val, pv) => (v(ve) ? v(q) + ' parcelas, sendo a 1ª (entrada) de ' + v(ve) + (v(d) ? ' em ' + v(d) : '') + ' e as demais de ' + v(val) + (v(pv) ? ' a partir de ' + v(pv) : '')
               : v(q) + ' parcelas de ' + v(val) + (v(d) ? ', sendo a 1ª (entrada) em ' + v(d) : '') + (v(pv) ? (v(d) ? ' e' : ',') + ' as demais a partir de ' + v(pv) : ''));
-          return { pedido: 'Cliente ' + verbo + ' ' + e('valor_entrada', 'data_entrada', 'quantidade_parcelas', 'valor_parcela_acordo', 'proximo_vencimento'),
-            acordo: 'Prosseguimos com ' + e('aceita_valor_entrada', 'aceita_data_entrada', 'aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_proximo_vencimento') }; },
+          const igual = Object.entries(NG_ACEITAS).every(([a, s]) => v(a) === v(s));
+          return { pedido: 'Cliente solicitou ' + e('valor_entrada', 'data_entrada', 'quantidade_parcelas', 'valor_parcela_acordo', 'proximo_vencimento'),
+            acordo: igual ? 'Prosseguimos com o acordo solicitado' : 'Prosseguimos com ' + e('aceita_valor_entrada', 'aceita_data_entrada', 'aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_proximo_vencimento') }; },
       },
       folego: {
         nome: 'Campanha do Fôlego (pagamento parcial)', campos: ['nome', 'proposta', 'cpf', 'parcela_negociada', 'valor_parcela', 'vencimento', 'valor_pago_parcial', 'data_pagamento', 'valor_total_juros', 'valor_restante', 'data_restante', 'quebra_acordo', 'valor_pago_anterior', 'data_pago_anterior'],
@@ -4869,6 +4876,9 @@
     const NG_ALL = { ...NG_MODELOS };
     Object.entries(NG_CONFIRMACOES).forEach(([k, m]) => { NG_ALL['confirma:' + k] = m; });
     Object.entries(NG_MODALIDADES).forEach(([k, md]) => { NG_ALL['acordo:' + k] = { ...md, nome: 'Acordo realizado — ' + md.nome, desc: 'Acordo realizado: ' + md.nome + '. Registra só o que foi efetivamente combinado.' }; });
+    NG_ALL['acordo:entrada_realizado'] = { ...NG_MODALIDADES.entrada, nome: 'Acordo realizado — Renegociação (cliente fechou ou concluiu)',
+      desc: 'Mensagem do grupo da Renegociação com Resultado "Cliente fechou" ou "Cliente concluiu": dados do contrato e as condições liberadas pelo sistema. Com "Cliente solicitou" vale o modelo da Renegociação.',
+      texto: '*RENEGOCIAÇÃO — {{operacao_maiusc}}*\n\nNome: {{nome}}\nCPF: {{cpf}}\nValor Parcela: {{valor_parcela}}\nVencimento: {{vencimento_contrato_ate}}\nParcelas em Atraso: {{parcelas_atraso_lista}}\n\nCliente renegociou {{renegociado_txt}}:\nEntrada: {{reneg_condicoes}}\nVencimento: Todo dia {{reneg_dia}}\n\nObservações: {{observacoes}}' };
     // aba Baixa manual do Atendimento: mensagem para o grupo (só em Configurações; não aparece na aba Mensagens). Campos em NG_CAMPOS (bloco do Atendimento).
     NG_ALL.baixa = {
       nome: 'Baixa manual — mensagem para o grupo', desc: 'Baixa manual: dados do cliente, parcela, datas, valor pago e observação.',
@@ -4887,6 +4897,18 @@
     const ngNoAtendimento = () => ngCtx !== 'mensagens' && ngCtx !== 'desbloqueios' && ngCtx !== 'baixa';
     const ngChave = () => ngNoAtendimento() ? 'acordo:' + ngModalidade() : ngModeloAtual();
     const ngDef = () => NG_ALL[ngChave()];
+    // "3" -> "3° parcela"; "8, 9 e 10" ou "3 4 5" -> "8°, 9° e 10° parcelas"; texto livre fica como digitado
+    function ngParcelasTxt(v) {
+      const t = String(v == null ? '' : v).trim(), ns = t.match(/\d+/g);
+      if (!ns || t.replace(/\d+|[°ºª,;/]|\be\b|\s|parcelas?/gi, '')) return t.replace(/\s+/g, ' ');
+      const ord = ns.map(ngOrdinal);
+      return (ord.length > 1 ? ord.slice(0, -1).join(', ') + ' e ' + ord[ord.length - 1] + ' parcelas' : ord[0] + ' parcela');
+    }
+    // texto da mensagem do grupo: a Renegociação fechada/concluída tem um modelo próprio (05/12/2026); o formulário continua o da modalidade (ngDef)
+    const ngChaveTexto = () => {
+      const c = ngChave(), sel = $('#mf-ng-frase-tipo');
+      return c === 'acordo:entrada' && sel && sel.value !== 'solicitou' ? 'acordo:entrada_realizado' : c;
+    };
     const ngOrdinal = n => n + '°';
     const ngValores = {};   // SÓ em memória: some ao recarregar a página
     const ngModelosSalvos = () => GM_getValue('negModelos', {}) || {};
@@ -4940,7 +4962,16 @@
       if (k === 'quebra_acordo_txt') return ngValores.quebra_acordo ? ', após quebra de acordo' : '';
       if ((k === 'valor_pago_anterior' || k === 'data_pago_anterior') && !ngValores.quebra_acordo) return '';   // só vale com a quebra marcada
       // Renegociação: vazio = usa a "Parcela(s) negociada(s)" do acordo (mesmo formato)
-      if (k === 'parcela_renegociada' && String(v == null ? '' : v).trim() === '') return ngValores.parcela_negociada ? ngValor('parcela_negociada') : '';
+      if (k === 'parcela_renegociada' && String(v == null ? '' : v).trim() === '') {   // vazio: Renegociação = o que foi renegociado; Fôlego = a parcela negociada
+        if (ngModalidade() === 'entrada') {
+          const t = ngValores.abrangencia_tipo;
+          if (t === 'inteiro') return 'Todo Contrato';
+          if (t === 'apartir') return ngValor('parcela_inicial') ? 'A partir da ' + ngOrdinal(ngValor('parcela_inicial')) : '';
+          if (t === 'especificas') return ngParcelasTxt(ngValores.parcelas_especificas);
+          return '';
+        }
+        return ngValores.parcela_negociada ? ngValor('parcela_negociada') : '';
+      }
       if (k === 'parcela_antecipada_txt') {   // "3" -> "3°"; "3 a 12" / "3-12" / "3 até 12" -> "3° a 12°"; outro texto fica como digitado
         const t = String(ngValores.parcela_antecipada || '').trim(), m = t.match(/^(\d+)\s*[°º]?\s*(?:(?:a|até|-|–)\s*(\d+)\s*[°º]?)?$/i);
         return !t ? '' : !m ? t : m[2] ? m[1] + '° a ' + m[2] + '°' : m[1] + '°';
@@ -4959,12 +4990,7 @@
         const f = t.replace(/°/g, 'ª');
         return (/\bparcelas\b/.test(f) ? 'às ' : 'à ') + f;
       }
-      if (k === 'parcela_negociada' || k === 'parcela_renegociada') {   // "3" -> "3° parcela"; "8, 9 e 10" ou "3 4 5" -> "8°, 9° e 10° parcelas"; texto livre fica como digitado
-        const t = String(v == null ? '' : v).trim(), ns = t.match(/\d+/g);
-        if (!ns || t.replace(/\d+|[°ºª,;/]|\be\b|\s|parcelas?/gi, '')) return t.replace(/\s+/g, ' ');
-        const ord = ns.map(ngOrdinal);
-        return (ord.length > 1 ? ord.slice(0, -1).join(', ') + ' e ' + ord[ord.length - 1] + ' parcelas' : ord[0] + ' parcela');
-      }
+      if (k === 'parcela_negociada' || k === 'parcela_renegociada') return ngParcelasTxt(v);
       if (k === 'antecipacao_descr') {
         if (ngValores.tipo_antecipacao === 'quitacao') return 'a quitação de todo o contrato';
         const q = ngValor('qtd_antecipadas');
@@ -4976,6 +5002,20 @@
         if (ngNoAtendimento() && sel && sel.value !== 'solicitou') return '';
         return ngValor({ pedido_valor_entrada: 'entrada_solicitada', pedido_data_entrada: 'data_entrada', pedido_quantidade_parcelas: 'quantidade_parcelas', pedido_valor_parcela: 'valor_parcela_acordo', pedido_proximo_vencimento: 'proximo_vencimento' }[k] || '');
       }
+      if (k === 'vencimento_contrato_ate') return ngValor('vencimento_contrato').replace(/\s+a\s+/, ' até ');
+      if (k === 'renegociado_txt') {   // "todo o contrato" / "a partir da 3° parcela" / "a 8° parcela" / "as 8°, 9° e 10° parcelas"
+        const t = ngValores.abrangencia_tipo;
+        if (t === 'inteiro') return 'todo o contrato';
+        if (t === 'apartir') return ngValor('parcela_inicial') ? 'a partir da ' + ngOrdinal(ngValor('parcela_inicial')) + ' parcela' : '';
+        if (t === 'especificas') { const f = ngParcelasTxt(ngValores.parcelas_especificas); return f ? (/\bparcelas\b/.test(f) ? 'as ' : 'a ') + f : ''; }
+        return '';
+      }
+      if (k === 'reneg_condicoes') {   // a entrada conta dentro da quantidade: 24 parcelas = entrada + 23x
+        const q = +String(ngValor('aceita_quantidade_parcelas')).replace(/\D/g, '') || 0, ent = ngValor('entrada_liberada'), val = ngValor('aceita_valor_parcela');
+        if (!q || !ent) return '';
+        return q > 1 ? ent + ' + ' + (q - 1) + 'x ' + val : ent;
+      }
+      if (k === 'reneg_dia') { const d = String(ngValores.aceita_proximo_vencimento || ngValores.proximo_vencimento || ''), m = d.match(/^\d{4}-\d{2}-(\d{2})/) || d.match(/^(\d{2})\//); return m ? String(+m[1]) : ''; }
       if (k === 'entrada_solicitada') return ngValor('valor_entrada') || ngValor('valor_parcela_acordo');   // sem entrada específica = 1ª parcela
       if (k === 'entrada_liberada') return ngValor('aceita_valor_entrada') || ngValor('aceita_valor_parcela');
       if (def.tipo === 'calc') return '';
@@ -5012,7 +5052,7 @@
     }
     const ngModeloAtual = () => GM_getValue('negModeloAtual', 'retornoPix') in NG_MODELOS ? GM_getValue('negModeloAtual', 'retornoPix') : 'retornoPix';
     // campos que no Atendimento ficam nos blocos fixos (Cliente / Cobrança), e não repetidos na modalidade
-    const AT_FIXOS = new Set(['nome', 'proposta', 'cpf', 'parcela_atual', 'valor_parcela', 'parcelas_atraso', 'dias_atraso', 'vencimento_antigo']);
+    const AT_FIXOS = new Set(['nome', 'proposta', 'cpf', 'parcela_atual', 'valor_parcela', 'parcelas_atraso', 'parcelas_atraso_lista', 'dias_atraso', 'vencimento_antigo', 'vencimento_contrato']);
     function ngDesenharCampos() {
       const m = ngDef();
       $('#mf-ng-desc').textContent = m.desc;
@@ -5023,7 +5063,7 @@
       m.campos.forEach(c => {
         const def = NG_CAMPOS[c];
         if (def.tipo === 'calc') return;
-        if (ngNoAtendimento() && AT_FIXOS.has(c) && !(ngCtx === 'renegociacao' && (c === 'valor_parcela' || c === 'parcelas_atraso'))) return;   // Renegociação não mostra o bloco Cobrança
+        if (ngNoAtendimento() && AT_FIXOS.has(c) && !(ngCtx === 'renegociacao' && ['valor_parcela', 'parcelas_atraso', 'parcelas_atraso_lista', 'vencimento_contrato'].includes(c))) return;   // Renegociação não mostra o bloco Cobrança
         const rot = (m.rotulos && m.rotulos[c]) || def.rot;
         const obrig = m.obrig.includes(c);
         const lab = ngCampoEl(c, rot, obrig);
@@ -5079,7 +5119,7 @@
     function ngBlocosNova(grade, m) {
       const caixa = $('#mf-ng-campos');
       // Nova UI: os mesmos campos em blocos recolhíveis; abre o bloco com campo obrigatório ou já preenchido
-      const nomes = { cliente: 'Cliente', abrangencia: 'Abrangência', condicoes: 'Condições', textos: 'Textos e observações' };
+      const nomes = { cliente: 'Cliente', abrangencia: 'O que foi renegociado', condicoes: 'Condições', textos: 'Textos e observações' };
       const essenciais = new Set([...m.obrig, ...(m.umDe || []).flat()]);
       Object.keys(nomes).forEach(b => {
         const labs = [...grade.children].filter(l => l.dataset.bloco === b);
@@ -5193,7 +5233,7 @@
       painel.querySelectorAll('#mf-ng-campos [data-campo]').forEach(i => i.classList.toggle('mf-erro', f.some(x => x.startsWith((ngDef().rotulos || {})[i.dataset.campo] || NG_CAMPOS[i.dataset.campo].rot))));
       painel.querySelectorAll('#mf-ng-campos .mf-erro').forEach(i => { const d = i.closest('details'); if (d) d.open = true; });   // Nova UI: abre o bloco do campo com erro
       if (f.length) return msg('Preencha antes de gerar:\n- ' + f.join('\n- '));
-      $('#mf-ng-texto').value = ngMontar(ngTextoModelo(ngChave()));
+      $('#mf-ng-texto').value = ngMontar(ngTextoModelo(ngChaveTexto()));
       msg('Texto gerado. Revise (pode editar) e clique em Copiar texto.');
     };
     $('#mf-ng-copiar').onclick = () => {
@@ -5221,7 +5261,9 @@
       const vars = [...m.campos.filter(c => NG_CAMPOS[c].tipo !== 'check').map(c => '{{' + c + '}} ' + ((m.rotulos && m.rotulos[c]) || NG_CAMPOS[c].rot)),
         ...(/\{\{\s*acao_parcial/.test(NG_ALL[k].texto) ? ['{{acao_parcial}} "Cliente pagou parcialmente" ou, com Resultado = solicitou / não concluída, "Cliente solicita pagar parcialmente"'] : []),
         ...(/\{\{\s*operacao/.test(NG_ALL[k].texto) ? ['{{operacao}} "Acordo solicitado", "Acordo realizado" ou "Acordo finalizado" (campo Resultado do Atendimento)', '{{operacao_maiusc}} o mesmo, em MAIÚSCULAS'] : []),
-        ...(m.campos.includes('abrangencia_tipo') ? ['{{abrangencia}} Abrangência por extenso (calculada)'] : []),
+        ...(m.campos.includes('abrangencia_tipo') ? ['{{abrangencia}} O que foi renegociado, por extenso (calculado)'] : []),
+        // demais variáveis calculadas usadas no texto (ex.: Renegociação: {{reneg_condicoes}}, {{pedido_valor_parcela}})
+        ...Object.keys(NG_CAMPOS).filter(c => NG_CAMPOS[c].tipo === 'calc' && !m.campos.includes(c) && !['operacao', 'operacao_maiusc', 'acao_parcial', 'abrangencia', 'antecipacao_descr'].includes(c) && new RegExp('\\{\\{\\s*\\??' + c + '\\b').test(NG_ALL[k].texto)).map(c => '{{' + c + '}} ' + NG_CAMPOS[c].rot + ' (calculada)'),
         ...(m.campos.includes('quebra_acordo') ? ['{{?quebra_acordo_txt}} ", após quebra de acordo" quando "Houve quebra de acordo" está marcado (pagamento anterior só sai com ele marcado)'] : []),
         ...(m.campos.includes('tipo_antecipacao') ? ['{{antecipacao_descr}} "a antecipação de N parcelas" ou "a quitação de todo o contrato" (calculada)'] : []),
         ...(/\{\{\s*(chave_pix|banco|agencia|conta)/.test(NG_ALL[k].texto) ? Object.entries(NG_VARS_PAGAMENTO).map(([v, r]) => '{{' + v + '}} ' + r + ' (dados para pagamento)') : [])];
@@ -7339,7 +7381,7 @@
       plano_inicio: { rot: '1º vencimento das parcelas', tipo: 'data' },
     });
     const AT_CLIENTE = ['proposta', 'nome', 'cpf', 'imei', 'data_proposta', 'filial', 'atendente', 'contato', 'quem_negociou', 'data_contato'];
-    const AT_COBRANCA = ['valor_parcela', 'fpd', 'parcelas_atraso', 'dias_atraso', 'vencimento_antigo', 'parcela_atual'];
+    const AT_COBRANCA = ['valor_parcela', 'fpd', 'parcelas_atraso', 'parcelas_atraso_lista', 'dias_atraso', 'vencimento_antigo', 'vencimento_contrato', 'parcela_atual'];
     const AT_ACOMP = ['data_envio', 'data_1pag', 'vencimentos', 'parcelas_negociadas', 'qtd_parcelas_neg', 'pag_entrada', 'boleto_disp', 'contrato_novo', 'data_reneg', 'regua', 'recebeu_boletos', 'concluida'];
     // Bloco Renegociação: só o que é da formalização. A parcela renegociada vem da "Parcelas negociadas" do Acordo
     // (parcela_renegociada vazio = usa parcela_negociada; ver ngValor), sem campo repetido na tela (26/11/2026).
@@ -7714,7 +7756,7 @@
     let atMsgEtapa = 'grupo';
     function atMsgGerar(etapa) {
       const mod = ngModalidade();
-      const chave = etapa === 'confirmacao' ? (NG_CONFIRMACOES[mod] ? 'confirma:' + mod : '') : etapa === 'pagamento' ? (AT_RETORNO_MOD[mod] || '') : ngChave();
+      const chave = etapa === 'confirmacao' ? (NG_CONFIRMACOES[mod] ? 'confirma:' + mod : '') : etapa === 'pagamento' ? (AT_RETORNO_MOD[mod] || '') : ngChaveTexto();
       if (!chave) return msg('A modalidade "' + ngModNome(mod) + '" ainda não tem ' + (etapa === 'confirmacao' ? 'confirmação' : 'retorno com dados de pagamento') + ' para o cliente.');
       const def = NG_ALL[chave];
       if (etapa !== 'grupo') {   // extras desta etapa (ficam em ngValores, como os outros campos)
@@ -7760,6 +7802,13 @@
       atDesenhar(); msg('Pronto para um novo atendimento.');
     };
     // cliente da busca do topo -> ficha (pergunta antes de trocar o que já foi digitado). NUNCA o telefone da proposta.
+    // [2,3,4,5,7,9,10,11,12] -> "2 a 5, 7 e 9 a 12" (parcela pulada fica de fora da faixa)
+    function atFaixasParcelas(nums) {
+      const ns = [...new Set(nums.map(Number).filter(n => n > 0))].sort((a, b) => a - b), fx = [];
+      ns.forEach(n => { const u = fx[fx.length - 1]; if (u && n === u[1] + 1) u[1] = n; else fx.push([n, n]); });
+      const t = fx.map(([a, b]) => a === b ? String(a) : b === a + 1 ? a + ' e ' + b : a + ' a ' + b);
+      return t.length > 1 ? t.slice(0, -1).join(', ') + ' e ' + t[t.length - 1] : (t[0] || '');
+    }
     function atAplicarCliente(auto) {   // auto = chamado pela busca (CAC terminou) com o Atendimento vazio: não troca de aba
       auto = auto === true;
       const st = bsGet();
@@ -7770,6 +7819,7 @@
         nome: c.nome, proposta: c.proposta, cpf: c.cpf, imei: c.imei, data_proposta: atIso(c.dataProposta), filial: c.filial, atendente: c.vendedor,
         valor_parcela: c.valorParcela ? bsReais(c.valorParcela) : '', fpd: c.fpd, parcelas_atraso: num(c.parcelasAtraso), dias_atraso: num(c.diasAtraso),
         vencimento_antigo: atIso(c.vencMaisAntigo), parcela_atual: num(c.parcelaAtual), vencimento_contrato: c.periodoVenc || '',
+        parcelas_atraso_lista: atFaixasParcelas((Array.isArray(st.cliente.parcelas) ? st.cliente.parcelas : []).filter(p => p && p.num > 0 && p.dias > 0 && (p.saldo == null || p.saldo > 0)).map(p => p.num)),
       };
       // "A partir da parcela" = última parcela vencida do contrato (sem parcela vencida: a 1ª em aberto)
       const pIni = c.ultimaVencida || c.parcelaAtual;

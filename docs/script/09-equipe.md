@@ -1,6 +1,6 @@
 # Módulo: Equipe e Compartilhamento
 
-**Linhas:** 7862 – 8328  
+**Linhas:** 8363 – 8829  
 **Funções principais:** `eqCifrar()`, `eqDecifrar()`, `eqHmac()`, `eqChaveAes()`, `eqTodos()`, `eqAplicar()`, `eqUnir()`
 
 ---

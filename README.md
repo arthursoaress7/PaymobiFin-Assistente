@@ -2,7 +2,7 @@
 
 Userscript Tampermonkey que adiciona um painel flutuante ao sistema ER da Paymobi, automatizando tarefas operacionais da equipe de cobrança e crédito.
 
-**Versão atual:** 13.53.0
+**Versão atual:** 13.53.1
 
 ---
 
@@ -82,8 +82,11 @@ PaymobiFin-Assistente/
         ├── 08-ccbs-contas.md
         ├── 09-equipe.md
         ├── 10-navegacao-busca.md
-        └── 11-rd-encerramento.md
-        └── 12-desbloqueios.md
+        ├── 11-rd-encerramento.md
+        ├── 12-desbloqueios.md
+        ├── 13-rotas-er.md
+        ├── 14-analisar-proposta.md
+        └── 15-fluxo-renegociacao.md
 ```
 
 Documentação técnica de cada módulo em [`docs/script/`](./docs/script/).
