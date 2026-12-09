@@ -142,7 +142,7 @@
     ],
     VAZIAS_APOS_ID: 3,     // colunas entre a Proposta e a Qtd Restritivos (Nome, CPF, IMEI)
     TIMEOUT_CCB: 20,        // s máximos esperando cada resposta do sistema no download de CCB
-    CCB_LER_DIAS: 7,        // dias para trás (data de inclusão) lidos da Fila por "Ler propostas elegíveis" quando a tela não tem a lista
+    CCB_LER_DIAS: 14,       // dias para trás (data de inclusão) lidos da Fila por "Ler propostas elegíveis" quando a tela não tem a lista
     CCB_BUSCA_DESDE: '01/01/2020', // início do período na pesquisa direta da Fila (CCBs e busca do topo), sem depender dos filtros da tela
     // Analisar proposta (aba do menu Mais)
     AN_ESPERA: 35,          // s máximos esperando o MobFacil (iframe escondido) devolver o resultado do motor
@@ -4448,7 +4448,8 @@
           const r = await erFilaLista(f('#txtPropostasPesquisa'), ini, fim, tipo);
           if (r.erro) return msg('Não consegui ler a Fila: ' + r.erro);
           if (!r.linhas.length) return msg('A Fila não tem propostas incluídas de ' + ini + ' a ' + fim + (r.aviso ? ' (ER: "' + r.aviso + '")' : '') + '. Digite os nomes/números e clique em Baixar CCBs (cada proposta é pesquisada sem depender do período).');
-          ls = r.linhas; periodo = ' (incluídas de ' + ini + ' a ' + fim + ')';
+          // o ER devolve no máximo 500 propostas por consulta: com 500, a lista pode ter vindo cortada
+          ls = r.linhas; periodo = ' (incluídas de ' + ini + ' a ' + fim + (ls.length >= 500 ? '; ATENÇÃO: o ER limita a 500 por consulta e a lista pode estar incompleta' : '') + ')';
         } finally { ccbCarregando = false; $('#mf-ccb-ler').disabled = false; }
       }
       if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia (nenhuma proposta nos filtros da Fila): ajuste o filtro ou pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');

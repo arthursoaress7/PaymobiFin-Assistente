@@ -13,7 +13,7 @@ Faz o download em lote das CCBs das propostas listadas na Fila de Propostas do E
 
 ### Fluxo
 
-1. "Ler propostas elegíveis" — usa a lista que estiver na tela da Fila. Desde 12/2026 o ER abre a Fila **sem a lista**, e os filtros da tela podem não trazer nada (o ER responde "Não foi localizada nenhuma proposta nas condições apresentadas", visto em 09/12/2026). Sem lista na tela, o botão lê a Fila **direto no ER** (`erFilaLista`): todas as situações (`strSituacao: '00'`), os últimos `CCB_LER_DIAS` dias pela **data de inclusão** e o texto da pesquisa da Fila. As datas do filtro da tela não são usadas: o ER abre a Fila com só o dia de hoje e "Data situação", que não trouxe nenhuma proposta no teste de 09/12/2026. A mensagem mostra o período lido; sem propostas, mostra o aviso do ER
+1. "Ler propostas elegíveis" — usa a lista que estiver na tela da Fila. Desde 12/2026 o ER abre a Fila **sem a lista**, e os filtros da tela podem não trazer nada (o ER responde "Não foi localizada nenhuma proposta nas condições apresentadas", visto em 09/12/2026). Sem lista na tela, o botão lê a Fila **direto no ER** (`erFilaLista`): todas as situações (`strSituacao: '00'`), os últimos `CCB_LER_DIAS` dias pela **data de inclusão** e o texto da pesquisa da Fila. Período de 14 dias decidido pelo responsável em 09/12/2026 (rotina semanal com folga); com 500 propostas (limite do ER por consulta) a mensagem avisa que a lista pode estar incompleta. As datas do filtro da tela não são usadas: o ER abre a Fila com só o dia de hoje e "Data situação", que não trouxe nenhuma proposta no teste de 09/12/2026. A mensagem mostra o período lido; sem propostas, mostra o aviso do ER
 2. "Baixar CCBs" — para cada nome ou número: se não estiver na lista da tela, pesquisa **direto no ER** (`erFilaLista(item, CCB_BUSCA_DESDE, hoje, 'INCLUSAO')`, todas as situações), sem depender dos filtros da tela. Depois abre o cadastro e os documentos pelas funções do próprio sistema (`MostraDetalheProposta`, `DetalheProposta('D')`) e baixa o documento. Antes de 12/2026 a pesquisa usava o filtro da tela (`objFilaPropostas.FilaPropostas('X')`)
 3. Os arquivos são salvos localmente via link de download gerado pelo script
 
@@ -37,7 +37,7 @@ A regra de **uma** proposta efetivada e assinada por nome/número continua igual
 | Parâmetro | Valor padrão | Descrição |
 |---|---|---|
 | `TIMEOUT_CCB` | 20 s | Tempo máximo esperando cada resposta do sistema |
-| `CCB_LER_DIAS` | 7 | Dias para trás (data de inclusão) lidos por "Ler propostas elegíveis" quando a tela não tem a lista |
+| `CCB_LER_DIAS` | 14 | Dias para trás (data de inclusão) lidos por "Ler propostas elegíveis" quando a tela não tem a lista |
 | `CCB_BUSCA_DESDE` | 01/01/2020 | Início do período na pesquisa de cada proposta (Baixar CCBs) |
 
 ### Navegação automática
