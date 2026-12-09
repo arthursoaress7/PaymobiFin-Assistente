@@ -4233,6 +4233,9 @@
           jQuery: (() => { try { return !!PAGINA.jQuery; } catch (_) { return false; } })() },
         menu, blocos, tabelas, campos,
         estruturaFila: raizFila ? esqueleto(raizFila, 0) : null,
+        // texto dos avisos do próprio ER (alertas/parágrafos vermelhos fora do painel): mensagem do sistema, não dado de cliente
+        avisosDoEr: [...document.querySelectorAll('.bg-danger, .alert, .callout, .text-danger, .bg-warning')].filter(el => fora(el) && visivel(el))
+          .map(el => limpoTxt(el.textContent).slice(0, 200)).filter(Boolean).slice(0, 10),
         funcoesFila: fonte('objFilaPropostas', ['FilaPropostas', 'FilaPropostasCards', 'FilaPropostasDetalhe', 'AgrupaPropostas',
           'MostraDetalheProposta', 'DetalheProposta', 'DetalhePropostaCard', 'FiltrosFilaProposta']),
       };
@@ -4397,6 +4400,12 @@
 
     const ccbStatus = t => ($('#mf-ccb-st').textContent = t);
     let ccbCarregando = false;
+    // aviso do próprio ER no lugar da lista (parágrafo vermelho/alerta dentro da Fila), ex.: filtro recusado
+    const filaAvisoEr = () => {
+      const raiz = document.querySelector('#divFilaPropostas');
+      const el = raiz && raiz.querySelector('.bg-danger, .alert, .callout, .text-danger');
+      return el ? limpoTxt(el.textContent).slice(0, 200) : '';
+    };
     $('#mf-ccb-ler').onclick = async () => {
       if (ccb.rodando || ccbCarregando) return;
       // desde 12/2026 o ER abre a Fila de Propostas sem a lista (só os filtros e a pesquisa): carrega a lista como o botão
@@ -4412,6 +4421,8 @@
         } finally { ccbCarregando = false; $('#mf-ccb-ler').disabled = false; }
       }
       const ls = linhasFila();
+      const avisoEr = !ls.length && !document.querySelector('#tabPropostasLista') ? filaAvisoEr() : '';
+      if (avisoEr) return msg('A Fila não trouxe a lista. O ER respondeu: "' + avisoEr + '". Ajuste o filtro da Fila (ou pesquise) e clique de novo; o "Baixar CCBs" pelo nome ou número da proposta pesquisa cada uma no sistema.');
       if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia (nenhuma proposta nos filtros da Fila): ajuste o filtro ou pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');
       const ign = cfg('ignorarCanceladasTestes');
       const eleg = ls.filter(l => elegivelCCB(l) && !(ign && motivoIgnorar(l.cels)));

@@ -13,7 +13,7 @@ Faz o download em lote das CCBs das propostas listadas na Fila de Propostas do E
 
 ### Fluxo
 
-1. "Ler propostas elegíveis" — lê os IDs da Fila de Propostas. Desde 12/2026 o ER abre a Fila **sem a lista** (só os filtros e a pesquisa); nesse caso o botão carrega a lista como o "Filtrar" do sistema (`objFilaPropostas.FilaPropostas('X')`, com os filtros da tela), espera `/FilaPropostas/FilaPropostasLista` e lê. Sem nenhuma proposta nos filtros, avisa para ajustar o filtro ou pesquisar
+1. "Ler propostas elegíveis" — lê os IDs da Fila de Propostas. Desde 12/2026 o ER abre a Fila **sem a lista** (só os filtros e a pesquisa); nesse caso o botão carrega a lista como o "Filtrar" do sistema (`objFilaPropostas.FilaPropostas('X')`, com os filtros da tela), espera `/FilaPropostas/FilaPropostasLista` e lê. Sem nenhuma proposta nos filtros, avisa para ajustar o filtro ou pesquisar. Se o ER responder com um aviso no lugar da lista (parágrafo vermelho `.bg-danger` dentro de `#divFilaPropostas`, visto em 09/12/2026), a mensagem do painel mostra o texto do ER (`filaAvisoEr`). "Baixar CCBs" pelo nome ou número continua pesquisando cada proposta no sistema
 2. "Baixar CCBs" — para cada proposta, acessa o endpoint do ER e faz o download do documento
 3. Os arquivos são salvos localmente via link de download gerado pelo script
 
