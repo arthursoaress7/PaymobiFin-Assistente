@@ -2,7 +2,7 @@
 
 ## Navegação Automática
 
-**Linhas:** 9520 – 9604 (inclui Mesa de Crédito: datas do dia)  
+**Linhas:** 9648 – 9736 (inclui Mesa de Crédito: datas do dia)  
 **Chave de armazenamento:** `navAuto`
 
 ---

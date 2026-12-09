@@ -60,7 +60,7 @@ O script é dividido em dois pontos de entrada principais:
 | Histórico | Acordos registrados pela equipe; acordos em aberto da Campanha do Fôlego | 8830 |
 | Busca de cliente | Central de busca somente leitura | 9138 |
 | Navegação automática | Troca de tela automática no ER | 9449 |
-| Mesa de crédito | Datas do dia | 9528 |
+| Mesa de crédito | Datas do dia | 9656 |
 | RD Atendimento | Encerramento com IA (app.tallos.com.br) | 9513 |
 | Boleto+ (`iniciarBoletoPlus`) | Acesso ao APP das Efetivadas (paymobi.com.br, só responde ao ER) | fim do arquivo |
 

@@ -183,7 +183,7 @@ Função = onde a rota aparece (pode ser uma função interna).
 | `/MesaCredito/MesaAnaliseMobFacil` | HTML (iframe do motor) | `coletarEtapas` | Coleta |
 | `/FilaPendencias/FilaPendenciasLista` | HTML | `pdLista` | Pendências |
 | `/FilaPendencias/DetalheCompra` | HTML | `pdDetalhe` | Pendências |
-| `/FilaPropostas/FilaPropostasLista` | HTML | CCBs | CCBs |
+| `/FilaPropostas/FilaPropostasLista` | HTML | `erFilaLista` (CCBs: leitura e pesquisa direta, todas as situações, desde 12/2026), `ibLista`, `anFila` | CCBs / Impeditivos BMP / Análise em massa |
 | `/FilaPropostas/DetalhePropostaCadastro` | HTML | CCBs | CCBs |
 | `/FilaPropostas/DetalhePropostaDocumentos` | HTML | CCBs | CCBs |
 | `/Documentos/BaixaDocumento` | Arquivo | CCBs | CCBs |

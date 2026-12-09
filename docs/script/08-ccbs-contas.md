@@ -2,7 +2,7 @@
 
 ## CCBs (Cédulas de Crédito Bancário)
 
-**Linhas:** 4247 – 4462  
+**Linhas:** 4259 – 4499  
 **Origem dos dados:** Fila de Propostas (`MostraConsulta('FilaPropostas')`)
 
 ---
@@ -13,8 +13,8 @@ Faz o download em lote das CCBs das propostas listadas na Fila de Propostas do E
 
 ### Fluxo
 
-1. "Ler propostas elegíveis" — lê os IDs da Fila de Propostas. Desde 12/2026 o ER abre a Fila **sem a lista** (só os filtros e a pesquisa); nesse caso o botão carrega a lista como o "Filtrar" do sistema (`objFilaPropostas.FilaPropostas('X')`, com os filtros da tela), espera `/FilaPropostas/FilaPropostasLista` e lê. Sem nenhuma proposta nos filtros, avisa para ajustar o filtro ou pesquisar. Se o ER responder com um aviso no lugar da lista (parágrafo vermelho `.bg-danger` dentro de `#divFilaPropostas`, visto em 09/12/2026), a mensagem do painel mostra o texto do ER (`filaAvisoEr`). "Baixar CCBs" pelo nome ou número continua pesquisando cada proposta no sistema
-2. "Baixar CCBs" — para cada proposta, acessa o endpoint do ER e faz o download do documento
+1. "Ler propostas elegíveis" — usa a lista que estiver na tela da Fila. Desde 12/2026 o ER abre a Fila **sem a lista**, e os filtros da tela podem não trazer nada (o ER responde "Não foi localizada nenhuma proposta nas condições apresentadas", visto em 09/12/2026). Sem lista na tela, o botão lê a Fila **direto no ER** (`erFilaLista`): todas as situações (`strSituacao: '00'`), as datas e o tipo de data do filtro da Fila (se as datas forem válidas; senão os últimos `CCB_LER_DIAS` dias) e o texto da pesquisa da Fila. A mensagem mostra o período lido; sem propostas, mostra o aviso do ER
+2. "Baixar CCBs" — para cada nome ou número: se não estiver na lista da tela, pesquisa **direto no ER** (`erFilaLista(item, CCB_BUSCA_DESDE, hoje, 'INCLUSAO')`, todas as situações), sem depender dos filtros da tela. Depois abre o cadastro e os documentos pelas funções do próprio sistema (`MostraDetalheProposta`, `DetalheProposta('D')`) e baixa o documento. Antes de 12/2026 a pesquisa usava o filtro da tela (`objFilaPropostas.FilaPropostas('X')`)
 3. Os arquivos são salvos localmente via link de download gerado pelo script
 
 ### Mais de uma CCB assinada
@@ -37,6 +37,8 @@ A regra de **uma** proposta efetivada e assinada por nome/número continua igual
 | Parâmetro | Valor padrão | Descrição |
 |---|---|---|
 | `TIMEOUT_CCB` | 20 s | Tempo máximo esperando cada resposta do sistema |
+| `CCB_LER_DIAS` | 7 | Dias para trás lidos por "Ler propostas elegíveis" quando o filtro da Fila não tem datas válidas |
+| `CCB_BUSCA_DESDE` | 01/01/2020 | Início do período na pesquisa de cada proposta (Baixar CCBs) |
 
 ### Navegação automática
 
@@ -50,7 +52,7 @@ Cada passo espera a resposta do sistema (`aguardarResposta`). Se a resposta for 
 
 ## Contas (Troca rápida)
 
-**Linhas:** 4463 – 4754
+**Linhas:** 4500 – 4791
 
 ---
 

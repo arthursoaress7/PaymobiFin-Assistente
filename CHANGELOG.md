@@ -6,7 +6,7 @@
 
 - fix: datas do dia da Mesa de Crédito sem refiltrar em loop, que derrubava a busca do topo/CAC e o download de CCBs (hotfix)
 - fix: botão "Diagnóstico da tela" (sem dados de clientes) para enviar a estrutura da tela do ER quando uma função não achar algo
-- fix: "Ler propostas elegíveis da fila" carrega a lista pelo filtro do sistema quando o ER abre a Fila sem a lista, e mostra o aviso do ER quando ele recusa o filtro
+- fix: CCBs leem e pesquisam a Fila direto no ER (todas as situações, período fixo), sem depender dos filtros da tela, que o ER passou a abrir sem a lista
 
 ## [v13.54.0] — 2026-12-05
 

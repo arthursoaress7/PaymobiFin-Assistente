@@ -142,6 +142,8 @@
     ],
     VAZIAS_APOS_ID: 3,     // colunas entre a Proposta e a Qtd Restritivos (Nome, CPF, IMEI)
     TIMEOUT_CCB: 20,        // s máximos esperando cada resposta do sistema no download de CCB
+    CCB_LER_DIAS: 7,        // dias para trás lidos da Fila por "Ler propostas elegíveis" quando a tela não tem datas válidas
+    CCB_BUSCA_DESDE: '01/01/2020', // início do período na pesquisa de cada proposta (CCBs), sem depender dos filtros da tela
     // Analisar proposta (aba do menu Mais)
     AN_ESPERA: 35,          // s máximos esperando o MobFacil (iframe escondido) devolver o resultado do motor
     AN_KYC_DIAS: 3,         // dias: depois disso, "sem ícone 🚫 da BMP na Fila" não confirma mais (o ícone some com o tempo)
@@ -4233,6 +4235,13 @@
           jQuery: (() => { try { return !!PAGINA.jQuery; } catch (_) { return false; } })() },
         menu, blocos, tabelas, campos,
         estruturaFila: raizFila ? esqueleto(raizFila, 0) : null,
+        // filtros da Fila (configuração da tela, não dado de cliente): datas e a opção escolhida em cada lista; a pesquisa fica de fora
+        filtrosFila: (() => { const fm = document.querySelector('#frmFiltroFilaPropostas'); if (!fm) return null; const o = {};
+          fm.querySelectorAll('input[id], select[id]').forEach(el => {
+            if (el.tagName === 'SELECT') o[el.id] = [...el.selectedOptions].map(op => op.value + ' = ' + limpoTxt(op.textContent)).slice(0, 5);
+            else if (/data/i.test(el.id)) o[el.id] = el.value;
+            else o[el.id] = el.value ? '(preenchido)' : '';
+          }); return o; })(),
         // texto dos avisos do próprio ER (alertas/parágrafos vermelhos fora do painel): mensagem do sistema, não dado de cliente
         avisosDoEr: [...document.querySelectorAll('.bg-danger, .alert, .callout, .text-danger, .bg-warning')].filter(el => fora(el) && visivel(el))
           .map(el => limpoTxt(el.textContent).slice(0, 200)).filter(Boolean).slice(0, 10),
@@ -4272,8 +4281,8 @@
       const sit = ths.findIndex(x => /^sit\b|situa/.test(x)), cli = ths.findIndex(x => /client|nome/.test(x)), ass = ths.findIndex(x => /assina/.test(x));
       return sit >= 0 && cli >= 0 && ass >= 0 ? { sit, cli, ass } : COLS_FILA;
     }
-    function linhasFila() {
-      const tab = document.querySelector('#tabPropostasLista');
+    function linhasFila(raiz) {
+      const tab = (raiz || document).querySelector('#tabPropostasLista');
       if (!tab) return [];
       const ci = colunasFila(tab);
       return [...tab.querySelectorAll('tbody tr')].map(tr => {
@@ -4318,20 +4327,36 @@
       return null;
     };
 
+    /* Fila consultada DIRETO no ER (a mesma rota da tela, /FilaPropostas/FilaPropostasLista), com filtros fixos: todas as
+       situações ('00'), período e tipo de data informados. Desde 12/2026 o ER abre a Fila sem a lista e os filtros da tela
+       podem não trazer nada ("Não foi localizada nenhuma proposta nas condições apresentadas"); assim as CCBs não dependem
+       deles. Mesmo padrão de ibLista/anFila. Retorna { linhas } (formato de linhasFila), { linhas: [], aviso } ou { erro }. */
+    const erHojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    async function erFilaLista(termo, ini, fim, tipoData) {
+      const r = await cacReq('/FilaPropostas/FilaPropostasLista', { strDados: JSON.stringify({ strDataInicial: ini, strDataFinal: fim, strLojista: '', strLoja: '', strProduto: '',
+        strSituacao: '00', strPontoAtendimento: '', strPromotora: '', strPromotoraFilial: '', strVisualizacao: 'N', strNomePesquisa: termo || '', strSituacaoDocumentos: '',
+        strPagamento: '', strConveniada: '', strStatusAssinatura: '', strParceiro: '', lstPlanos: [], strCodigoEmprestimo: '', strDataVencimentoLiberacaoInicial: '',
+        strDataVencimentoLiberacaoFinal: '', strTipoData: tipoData || 'INCLUSAO', strAnalista: '' }) });
+      if (r.erro) return { erro: 'o ER não respondeu (' + r.erro + ')' };
+      if (ehLogin(r.texto)) return { erro: 'A sessão do ER expirou. Entre no ER de novo e tente outra vez.', sessao: true };
+      if (!r.ok) return { erro: 'o ER respondeu com erro (HTTP ' + r.status + ')' };
+      const doc = cacDoc(r.texto);
+      if (!doc.querySelector('#tabPropostasLista')) {
+        const aviso = limpoTxt((doc.querySelector('.bg-danger, .alert, .callout, .text-danger') || doc.body || {}).textContent).slice(0, 200);
+        return /n[ãa]o foi localizada/i.test(aviso) ? { linhas: [], aviso } : { erro: 'a resposta não trouxe a Fila de Propostas' + (aviso ? ' (ER: "' + aviso + '")' : '') };
+      }
+      return { linhas: linhasFila(doc) };
+    }
+
     async function baixarUmaCCB(item, ign, jaBaixadas) {
       const porNumero = /^\d+$/.test(item);
       const casa = l => (porNumero ? l.numero === item || l.id === item : normalizarNome(l.nome) === normalizarNome(item));
       let linhas = linhasFila();
       if (!linhas.some(casa)) {
-        // 1. pesquisa no sistema
-        const campo = PAGINA.document.querySelector('#txtPropostasPesquisa');
-        if (!campo) throw new ErroCCB('Campo de pesquisa da fila não encontrado.', true);
-        await aguardarResposta('/FilaPropostas/FilaPropostasLista', () => {
-          campo.value = item;
-          PAGINA.jQuery(campo).trigger('input');
-          PAGINA.objFilaPropostas.FilaPropostas('X');
-        });
-        linhas = linhasFila();
+        // 1. pesquisa direto no ER (todas as situações, desde CCB_BUSCA_DESDE): não depende dos filtros da tela da Fila
+        const r = await erFilaLista(item, CONFIG.CCB_BUSCA_DESDE, erHojeBR(), 'INCLUSAO');
+        if (r.erro) throw new ErroCCB(r.erro, true);
+        linhas = r.linhas;
       }
       // 2. exatamente uma proposta efetivada e assinada
       const corresp = linhas.filter(casa);
@@ -4400,34 +4425,35 @@
 
     const ccbStatus = t => ($('#mf-ccb-st').textContent = t);
     let ccbCarregando = false;
-    // aviso do próprio ER no lugar da lista (parágrafo vermelho/alerta dentro da Fila), ex.: filtro recusado
-    const filaAvisoEr = () => {
-      const raiz = document.querySelector('#divFilaPropostas');
-      const el = raiz && raiz.querySelector('.bg-danger, .alert, .callout, .text-danger');
-      return el ? limpoTxt(el.textContent).slice(0, 200) : '';
-    };
     $('#mf-ccb-ler').onclick = async () => {
       if (ccb.rodando || ccbCarregando) return;
       // desde 12/2026 o ER abre a Fila de Propostas sem a lista (só os filtros e a pesquisa): carrega a lista como o botão
       // "Filtrar" do sistema (objFilaPropostas.FilaPropostas('X'), com os filtros da tela) e espera a resposta
-      if (!document.querySelector('#tabPropostasLista') && filaPronta()) {
+      let ls = linhasFila(), periodo = '';
+      if (!ls.length) {
+        // lista fora da tela: lê direto no ER com todas as situações, nas datas do filtro da Fila (se válidas) ou nos últimos CCB_LER_DIAS dias
+        const f = sel => { const el = document.querySelector('#frmFiltroFilaPropostas ' + sel) || document.querySelector(sel); return el ? String(el.value || '').trim() : ''; };
+        const dt = /^\d{2}\/\d{2}\/\d{4}$/;
+        let ini = f('input#txtDataInicial'), fim = f('input#txtDataFinal');
+        if (!dt.test(ini) || !dt.test(fim)) {
+          const d = new Date(Date.now() - CONFIG.CCB_LER_DIAS * 864e5);
+          ini = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(d); fim = erHojeBR();
+        }
+        const tipo = f('select#txtTipoData') || 'INCLUSAO';
         ccbCarregando = true; $('#mf-ccb-ler').disabled = true;
-        msg('A Fila abriu sem a lista: carregando a lista pelo filtro do sistema…');
+        msg('Lendo a Fila direto no ER (todas as situações, ' + ini + ' a ' + fim + ')…');
         try {
-          await aguardarResposta('/FilaPropostas/FilaPropostasLista', () => PAGINA.objFilaPropostas.FilaPropostas('X'));
-          await sleep(300);
-        } catch (e) {
-          return msg('Não consegui carregar a lista da Fila: ' + e.message + ' Pesquise na Fila e clique de novo.');
+          const r = await erFilaLista(f('#txtPropostasPesquisa'), ini, fim, tipo);
+          if (r.erro) return msg('Não consegui ler a Fila: ' + r.erro);
+          if (!r.linhas.length) return msg('A Fila não tem propostas de ' + ini + ' a ' + fim + (r.aviso ? ' (ER: "' + r.aviso + '")' : '') + '. Ajuste as datas no filtro da Fila e clique de novo, ou digite os nomes/números e clique em Baixar CCBs (cada proposta é pesquisada sem depender do filtro).');
+          ls = r.linhas; periodo = ' (' + ini + ' a ' + fim + ', data ' + tipo.toLowerCase() + ')';
         } finally { ccbCarregando = false; $('#mf-ccb-ler').disabled = false; }
       }
-      const ls = linhasFila();
-      const avisoEr = !ls.length && !document.querySelector('#tabPropostasLista') ? filaAvisoEr() : '';
-      if (avisoEr) return msg('A Fila não trouxe a lista. O ER respondeu: "' + avisoEr + '". Ajuste o filtro da Fila (ou pesquise) e clique de novo; o "Baixar CCBs" pelo nome ou número da proposta pesquisa cada uma no sistema.');
       if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia (nenhuma proposta nos filtros da Fila): ajuste o filtro ou pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');
       const ign = cfg('ignorarCanceladasTestes');
       const eleg = ls.filter(l => elegivelCCB(l) && !(ign && motivoIgnorar(l.cels)));
       $('#mf-ccb-lista').value = [...new Set(eleg.map(l => l.numero || l.id))].join('\n');
-      msg(eleg.length + ' de ' + ls.length + ' propostas da fila estão efetivadas e assinadas. Revise a lista e clique em Baixar CCBs.');
+      msg(eleg.length + ' de ' + ls.length + ' propostas da fila' + periodo + ' estão efetivadas e assinadas. Revise a lista e clique em Baixar CCBs.');
     };
     $('#mf-ccb-parar').onclick = () => { if (ccb.rodando) { ccb.parar = true; ccbStatus('Parando depois do download atual...'); } };
     $('#mf-ccb-baixar').onclick = async () => {
