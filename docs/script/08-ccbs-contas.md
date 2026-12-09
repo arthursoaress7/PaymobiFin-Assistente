@@ -2,7 +2,7 @@
 
 ## CCBs (Cédulas de Crédito Bancário)
 
-**Linhas:** 4259 – 4499  
+**Linhas:** 4259 – 4501  
 **Origem dos dados:** Fila de Propostas (`MostraConsulta('FilaPropostas')`)
 
 ---
@@ -52,7 +52,7 @@ Cada passo espera a resposta do sistema (`aguardarResposta`). Se a resposta for 
 
 ## Contas (Troca rápida)
 
-**Linhas:** 4500 – 4791
+**Linhas:** 4502 – 4793
 
 ---
 

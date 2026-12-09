@@ -143,7 +143,7 @@
     VAZIAS_APOS_ID: 3,     // colunas entre a Proposta e a Qtd Restritivos (Nome, CPF, IMEI)
     TIMEOUT_CCB: 20,        // s máximos esperando cada resposta do sistema no download de CCB
     CCB_LER_DIAS: 7,        // dias para trás (data de inclusão) lidos da Fila por "Ler propostas elegíveis" quando a tela não tem a lista
-    CCB_BUSCA_DESDE: '01/01/2020', // início do período na pesquisa de cada proposta (CCBs), sem depender dos filtros da tela
+    CCB_BUSCA_DESDE: '01/01/2020', // início do período na pesquisa direta da Fila (CCBs e busca do topo), sem depender dos filtros da tela
     // Analisar proposta (aba do menu Mais)
     AN_ESPERA: 35,          // s máximos esperando o MobFacil (iframe escondido) devolver o resultado do motor
     AN_KYC_DIAS: 3,         // dias: depois disso, "sem ícone 🚫 da BMP na Fila" não confirma mais (o ícone some com o tempo)
@@ -4332,7 +4332,7 @@
        podem não trazer nada ("Não foi localizada nenhuma proposta nas condições apresentadas"); assim as CCBs não dependem
        deles. Mesmo padrão de ibLista/anFila. Retorna { linhas } (formato de linhasFila), { linhas: [], aviso } ou { erro }. */
     const erHojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-    async function erFilaLista(termo, ini, fim, tipoData) {
+    async function erFilaReq(termo, ini, fim, tipoData) {
       const r = await cacReq('/FilaPropostas/FilaPropostasLista', { strDados: JSON.stringify({ strDataInicial: ini, strDataFinal: fim, strLojista: '', strLoja: '', strProduto: '',
         strSituacao: '00', strPontoAtendimento: '', strPromotora: '', strPromotoraFilial: '', strVisualizacao: 'N', strNomePesquisa: termo || '', strSituacaoDocumentos: '',
         strPagamento: '', strConveniada: '', strStatusAssinatura: '', strParceiro: '', lstPlanos: [], strCodigoEmprestimo: '', strDataVencimentoLiberacaoInicial: '',
@@ -4340,7 +4340,12 @@
       if (r.erro) return { erro: 'o ER não respondeu (' + r.erro + ')' };
       if (ehLogin(r.texto)) return { erro: 'A sessão do ER expirou. Entre no ER de novo e tente outra vez.', sessao: true };
       if (!r.ok) return { erro: 'o ER respondeu com erro (HTTP ' + r.status + ')' };
-      const doc = cacDoc(r.texto);
+      return { doc: cacDoc(r.texto) };
+    }
+    async function erFilaLista(termo, ini, fim, tipoData) {
+      const q = await erFilaReq(termo, ini, fim, tipoData);
+      if (q.erro) return q;
+      const doc = q.doc;
       if (!doc.querySelector('#tabPropostasLista')) {
         const aviso = limpoTxt((doc.querySelector('.bg-danger, .alert, .callout, .text-danger') || doc.body || {}).textContent).slice(0, 200);
         return /n[ãa]o foi localizada/i.test(aviso) ? { linhas: [], aviso } : { erro: 'a resposta não trouxe a Fila de Propostas' + (aviso ? ' (ER: "' + aviso + '")' : '') };
@@ -9334,8 +9339,8 @@
     /* ================= BUSCA DE CLIENTE (central, somente leitura) =================
        Aceita CPF (11 dígitos), nº da proposta (3 a 9 dígitos) ou nome (parte). Fontes, todas do próprio sistema:
          · Mesa de Crédito: GET /MesaCredito/MesaCreditoLista?strDados={...strNomePesquisa} (busca no servidor por nº, CPF ou nome)
-         · Fila de Propostas: a MESMA requisição que a tela da Fila faz ao pesquisar (qualquer data). O formato é aprendido
-           quando você pesquisa na Fila (ou baixa CCBs) — nada é inventado; sem esse modelo, a Fila não é usada.
+         · Fila de Propostas: /FilaPropostas/FilaPropostasLista direto (erFilaReq: todas as situações, desde CCB_BUSCA_DESDE,
+           data de inclusão), sem depender dos filtros da tela. O modelo aprendido (GM 'filaReqModelo') ainda é gravado, mas não é mais usado.
          · Proposta escolhida: aba Cliente (/MesaCredito/MesaAnaliseCliente) e detalhe (/MesaCredito/MesaAnaliseProposta)
          · Cobrança: Consulta CAC pelo CPF (conta master quando precisar; troca e volta como no módulo CAC)
        Identidade: nada é preenchido antes de existir UM cliente escolhido; os dados do CAC só entram se o CPF bate.
@@ -9388,20 +9393,15 @@
       return linhas ? { linhas } : { erro: ehLogin(r.texto) ? 'sessão expirada' : 'resposta da Mesa sem a lista de propostas' };
     }
     // Fila: só com o modelo aprendido da própria tela da Fila
+    // Fila consultada direto (erFilaReq): todas as situações, desde CCB_BUSCA_DESDE, pela data de inclusão. Até a v13.54.0
+    // usava o modelo aprendido da pesquisa feita na tela (GM 'filaReqModelo'), que congelava as datas e filtros daquele dia:
+    // com o ER abrindo a Fila só com hoje (12/2026), propostas antigas não apareciam.
     async function bsFila(termo) {
-      const mod = GM_getValue('filaReqModelo', null);
-      if (!mod || !mod.url || !/\{\{termo\}\}/.test(mod.dados || '')) return { semModelo: true };
-      const dados = mod.dados.replace('{{termo}}', encodeURIComponent(termo)).replace(/(^|&)_=\d+/, '$1_=' + Date.now());   // anti-cache do jQuery renovado
-      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_REDE * 1000);
-      try {
-        const url = cacBase() + mod.url;
-        const r = await fetch(mod.metodo === 'POST' ? url : url + (url.includes('?') ? '&' : '?') + dados,
-          mod.metodo === 'POST' ? { method: 'POST', credentials: 'include', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' }, body: dados }
-            : { credentials: 'include', signal: ctl.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-        const t = await r.text();
-        const linhas = r.ok ? bsLinhasFila(cacDoc(t)) : null;
-        return linhas ? { linhas } : { erro: 'Fila respondeu HTTP ' + r.status };
-      } catch (_) { return { erro: 'Fila: erro de rede' }; } finally { clearTimeout(tm); }
+      const q = await erFilaReq(termo, CONFIG.CCB_BUSCA_DESDE, erHojeBR(), 'INCLUSAO');
+      if (q.erro) return { erro: 'Fila: ' + q.erro };
+      const linhas = bsLinhasFila(q.doc);
+      if (linhas) return { linhas };
+      return /n[ãa]o foi localizada/i.test(limpoTxt(q.doc.body && q.doc.body.textContent)) ? { linhas: [] } : { erro: 'Fila: a resposta não trouxe a lista' };
     }
     // aprende o formato da pesquisa da Fila quando VOCÊ pesquisa nela (o termo vira {{termo}}; nada pessoal é guardado)
     (() => {
@@ -9517,7 +9517,7 @@
         // sem proposta encontrada: pelo CPF/nome, só o CAC (cadastro e cobrança)
         if (!cands.length) {
           if (tipo === 'proposta') { bsSet(null); bsStatus(''); return msg('Proposta ' + busca + ' não encontrada' + (res.erro ? ' (' + res.erro + ')' : '') + '.'); }
-          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg('Nenhum cliente encontrado na Mesa' + (GM_getValue('filaReqModelo', null) ? ' nem na Fila' : '') + ' para "' + termoBruto + '".'); }
+          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg('Nenhum cliente encontrado na Mesa nem na Fila para "' + termoBruto + '".'); }
           bsSet({ termo: busca, tipo, quando: Date.now(), etapa: 'cac', soCac: true, cacDesde: Date.now() });
           bsStatus('Nada na Mesa: consultando o CAC...');
           $('#mf-cac-termo').value = busca;

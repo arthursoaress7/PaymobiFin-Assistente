@@ -2,7 +2,7 @@
 
 ## Navegação Automática
 
-**Linhas:** 9648 – 9736 (inclui Mesa de Crédito: datas do dia)  
+**Linhas:** 9645 – 9733 (inclui Mesa de Crédito: datas do dia)  
 **Chave de armazenamento:** `navAuto`
 
 ---
@@ -61,7 +61,7 @@ Ao abrir, a Mesa vem do sistema com as datas padrão dele (dois dias para trás)
 
 ## Busca de Cliente
 
-**Linhas:** 9138 – 9448  
+**Linhas:** 9339 – 9644  
 **Armazenamento:** `sessionStorage` da aba (não persiste entre sessões)
 
 ---
@@ -98,6 +98,10 @@ A busca não altera nenhum dado no sistema. Ela apenas lê e exibe informações
 
 Os resultados ficam no `sessionStorage` da aba. Fechar a aba ou recarregar limpa os resultados. Isso evita que dados de clientes fiquem persistidos no navegador além do necessário.
 
+
+### Fila de Propostas na busca (desde a v13.54.1)
+
+Sem resultado na Mesa, a busca procura na Fila **direto** (`bsFila` → `erFilaReq`): `/FilaPropostas/FilaPropostasLista` com todas as situações (`'00'`), desde `CCB_BUSCA_DESDE` (01/01/2020) até hoje, pela data de inclusão. Até a v13.54.0 usava o modelo aprendido da última pesquisa feita na tela (GM `filaReqModelo`), que guardava as datas e os filtros daquele dia; com o ER abrindo a Fila só com o dia de hoje (12/2026), propostas antigas não apareciam. O modelo continua sendo gravado quando alguém pesquisa na Fila, mas não é mais usado. "Não foi localizada nenhuma proposta" do ER vale como nenhum resultado.
 ---
 
 ## Relação entre os módulos

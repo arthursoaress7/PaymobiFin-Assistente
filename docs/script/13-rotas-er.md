@@ -192,7 +192,7 @@ Função = onde a rota aparece (pode ser uma função interna).
 | `/CentralAtendimento/CentralInicio` | HTML | `cacAbrir` | CAC |
 | `/CentralAtendimento/CentralCompras` | HTML | `cacAbrir`, `pfCac` | CAC / PEFIN |
 | `/CentralAtendimento/DetalheCompra` | HTML | `cacAbrir`, `pfCac` | CAC / PEFIN |
-| Fila (modelo aprendido, `filaReqModelo`) | HTML | `bsFila` | Busca |
+| `/FilaPropostas/FilaPropostasLista` (direto, `erFilaReq`; até a v13.54.0 pelo modelo aprendido `filaReqModelo`) | HTML | `bsFila` | Busca |
 
 **Dependências da tela ao vivo:** árvore React do motor MobFacil (`arvoreReact`, `listaReact`, cliques), `PAGINA.eval` nos CCBs, login/troca de conta, navegação automática, "Ler da tela".
 
