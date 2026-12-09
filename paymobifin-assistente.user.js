@@ -4187,6 +4187,38 @@
         .map(el => ({ id: el.id, tag: el.tagName.toLowerCase(), visivel: visivel(el) }));
       const menu = [...new Set([...document.querySelectorAll('a[onclick*="MostraConsulta"]')].filter(fora)
         .map(a => (String(a.getAttribute('onclick')).match(/MostraConsulta\(\s*['"]([^'"]+)/) || [])[1]).filter(Boolean))];
+      // esqueleto de um bloco (ex.: a Fila em cartões): tag, id, classes, nomes de atributos data-*, função do onclick com os
+      // argumentos mascarados e só o TAMANHO do texto; dos irmãos iguais (cartões repetidos) só os 2 primeiros entram inteiros
+      const mascarar = v => String(v || '').replace(/'[^']*'|"[^"]*"/g, "'…'").replace(/\d+/g, '#').slice(0, 120);
+      let nos = 0;
+      const esqueleto = (el, prof) => {
+        if (!el || nos++ > 250 || prof > 9) return null;
+        const o = { tag: el.tagName.toLowerCase() };
+        if (el.id) o.id = el.id;
+        if (el.className && typeof el.className === 'string') o.classe = el.className.slice(0, 80);
+        const dados = [...el.attributes].map(a => a.name).filter(n => /^data-|^documento$|^nome$|^proposta/i.test(n));
+        if (dados.length) o.atributos = dados;
+        if (el.getAttribute('onclick')) o.onclick = mascarar(el.getAttribute('onclick'));
+        if (el.getAttribute('href') && /javascript/i.test(el.getAttribute('href'))) o.href = mascarar(el.getAttribute('href'));
+        const texto = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
+        if (texto) o.texto = texto.length + ' caracteres';
+        const filhos = [...el.children];
+        if (filhos.length) {
+          const vistos = {};
+          o.filhos = [];
+          filhos.forEach(f => {
+            const ch = f.tagName + '.' + f.className;
+            vistos[ch] = (vistos[ch] || 0) + 1;
+            if (vistos[ch] <= 2) { const e = esqueleto(f, prof + 1); if (e) o.filhos.push(e); }
+          });
+          const rep = Object.entries(vistos).filter(([, n]) => n > 2).map(([k, n]) => k.slice(0, 60) + ' ×' + n);
+          if (rep.length) o.repetidos = rep;
+        }
+        return o;
+      };
+      const raizFila = document.querySelector('#divFilaPropostas');
+      // código das funções do próprio ER (não é dado de cliente): mostra as rotas e os parâmetros que a tela usa agora
+      const fonte = (obj, nomes) => { const r = {}; try { const o = PAGINA[obj]; if (o) nomes.forEach(n => { if (typeof o[n] === 'function') r[n] = String(o[n]).slice(0, 2500); }); } catch (_) {} return r; };
       let telasProntas = {};
       try { telasProntas = Object.fromEntries(Object.keys(TELAS).map(k => [k, TELAS[k].pronta()])); } catch (_) {}
       return {
@@ -4200,6 +4232,9 @@
           MostraConsulta: (() => { try { return typeof PAGINA.MostraConsulta; } catch (_) { return '?'; } })(),
           jQuery: (() => { try { return !!PAGINA.jQuery; } catch (_) { return false; } })() },
         menu, blocos, tabelas, campos,
+        estruturaFila: raizFila ? esqueleto(raizFila, 0) : null,
+        funcoesFila: fonte('objFilaPropostas', ['FilaPropostas', 'FilaPropostasCards', 'FilaPropostasDetalhe', 'AgrupaPropostas',
+          'MostraDetalheProposta', 'DetalheProposta', 'DetalhePropostaCard', 'FiltrosFilaProposta']),
       };
     }
     $('#mf-dbg-tela').onclick = () => {

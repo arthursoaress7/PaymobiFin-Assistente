@@ -217,6 +217,8 @@ Botão em Configurações > Painel, navegação e diagnóstico (`#mf-dbg-tela`, 
 - nomes das funções de `objFilaPropostas`/`objMesaCredito`, itens `MostraConsulta` do menu;
 - tabelas: id, classe, visível, bloco onde estão, quantidade de linhas, **títulos** das colunas, células da 1ª linha e nomes das funções dos `onclick`;
 - campos e blocos com id: id, tipo, visível e se está preenchido (sem o valor).
+- esqueleto da Fila de Propostas (`#divFilaPropostas`): tag, id, classes, nomes de atributos `data-*`, função do `onclick` com os argumentos mascarados (`'…'`, dígitos como `#`) e só o **tamanho** do texto; de elementos repetidos (cartões) só os 2 primeiros entram;
+- código das funções da Fila do próprio ER (`objFilaPropostas.FilaPropostas`, `FilaPropostasCards`, `DetalhePropostaCard`...), até 2.500 caracteres cada: mostra as rotas e parâmetros que a tela usa.
 
 Nunca entra conteúdo de células, valor de campo, endereço com parâmetros, cookies ou dados de clientes (item 14 do `instructions.md`). Não grava nada. A mensagem "Não achei a lista da Fila de Propostas" (CCBs) indica esse botão.
 
