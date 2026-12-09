@@ -227,6 +227,24 @@ Fora os avisos do ER, nunca entra conteúdo de células, valor de campo, endere�
 
 ---
 
+### Histórico de execução (memória da aba, desde 09/12/2026)
+
+Prefixo `lg`. Registra tudo o que acontece enquanto a página está aberta, para mapear erros:
+- **mensagens** do painel (`msg`), com o texto original;
+- **cliques** nos controles do painel (id e texto do botão/aba/opção; valores digitados não entram);
+- **requisições do painel ao ER** (`cacReq`): método, rota, dados enviados, status (marca sessão expirada), tamanho da resposta e tempo;
+- **requisições da própria página do ER** (eventos `ajaxSend`/`ajaxComplete` do jQuery dela, ligados assim que ele existir): método, endereço, dados, status, tamanho e tempo;
+- **erros de script** e promessas rejeitadas sem tratamento.
+
+Fica **só na memória da aba** (array `lgItens`): nada vai para o `GM`, `sessionStorage` ou servidor, e ao recarregar começa vazio. Por decisão do responsável (09/12/2026) guarda os **dados originais de clientes** (nome, CPF, proposta), já que não é armazenado. **Nunca** entram senhas, `equipeSecret`/`equipeChave`, cookies ou tokens (`lgMascarar` troca por `***` o valor de campos com esses nomes, em `a=b&c=d` e em JSON) nem o corpo das respostas do ER (só o tamanho).
+
+| `CONFIG` | Padrão | Descrição |
+|---|---|---|
+| `LG_MAX` | 3000 | Entradas máximas; acima disso descarta as mais antigas (o texto copiado diz quantas) |
+| `LG_TEXTO_MAX` | 2000 | Caracteres máximos do detalhe de cada entrada |
+
+Em Configurações > Painel, navegação e diagnóstico: **Copiar histórico (N)** (cabeçalho com versão, página e horários + uma linha por entrada: `hora [módulo] ação · resultado · ms · detalhe`) e **Limpar histórico**.
+
 ## Busca do topo e aba CCBs
 
 O bloco "Buscar cliente" (`#mf-bs`) fica no topo em todas as abas, menos na aba CCBs: lá ele é escondido e no lugar aparece a Visualização das CCBs (`#mf-ccb-vis`), pelo CSS `#mf-p[data-aba-ativa=ccb]`. Detalhes em [CCBs e Contas](./08-ccbs-contas.md).

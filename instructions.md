@@ -393,6 +393,7 @@ Ver `.github/SETUP.md`.
 - **`@updateURL` aponta para `main`** — qualquer merge na `main` distribui para todos os usuários.
 - **`PAGINA.eval()`** — usado no módulo CCBs. Frágil se o site adicionar CSP restritivo.
 - **Diagnósticos (`debug`)** — nunca incluem valores pessoais. O "Diagnóstico da tela" (`erEstruturaTela`) copia só a estrutura da página do ER (ids, títulos de colunas, nomes de funções), nunca conteúdo de células nem valores de campos.
+- **Histórico de execução (`lg`)** — decisão do responsável (09/12/2026): registra o estado original, **com dados de clientes**, porque fica só na memória da aba (nenhum `GM_setValue`, `sessionStorage` ou envio) e some ao recarregar; é copiado só pelo botão "Copiar histórico". Nunca entram senhas, `equipeSecret`/`equipeChave`, cookies ou tokens (campos com esses nomes viram `***`, `lgMascarar`) nem o corpo das respostas do ER (só status, tamanho e tempo).
 - **Acesso ao ER** — a autenticação é o cookie de sessão do ER. Nenhum cookie, cabeçalho de sessão ou resposta do ER é gravado em `GM_setValue`, exibido no painel, enviado pelo Pusher ou registrado em log/diagnóstico. Ao mapear rotas (DevTools, HAR), remover `Cookie` e dados pessoais de clientes antes de registrar ou compartilhar.
 
 ---
@@ -465,6 +466,7 @@ else if (window.top === window) iniciarPainel();
 | `pf` | Negativação PEFIN |
 | `rd` | RD Atendimento |
 | `er` | Acesso ao ER (sessão, base, requisições) |
+| `lg` | Histórico de execução (memória da aba) |
 
 ### Seletor interno do painel
 
@@ -632,7 +634,9 @@ Decisão do responsável em 23/11/2026. Tarefas em `PRIORIDADES.md`, P0. O plano
 - PR que altera `paymobifin-assistente.user.js` sem tocar em nenhum documento deve explicar no corpo do PR por que nenhum documento mudou.
 - A verificação automática disso no `validate-pr.yml` é Categoria B (workflow): só com autorização explícita.
 
-**Logs temporários (em espera desde 04/12/2026; foco atual: melhorar as ferramentas existentes e manter a documentação atualizada) — regras para o desenho, se for retomado:**
+**Histórico de execução (implementado em 09/12/2026, decisão do responsável):** só em memória da aba, sem chave de armazenamento (por isso não é Categoria B), com os dados originais de clientes para mapear erros; segredos e respostas do ER continuam fora (item 14). Ver `docs/script/03-painel-interface.md`. As regras abaixo valem para um log **gravado** (com chave de armazenamento), se um dia for pedido.
+
+**Logs temporários gravados (em espera desde 04/12/2026) — regras para o desenho, se for retomado:**
 
 - Registrar por ação: data/hora, módulo (prefixo), ação, resultado (ok/erro/aviso), duração e motivo do erro.
 - **Nunca** registrar dados pessoais de clientes (nome, CPF, telefone, valores de um cliente), senhas, `equipeSecret`/`equipeChave`, cookies, tokens ou respostas do ER/motor. Identificar proposta só se o responsável aprovar.

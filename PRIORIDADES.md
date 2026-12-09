@@ -41,7 +41,7 @@ O Claude deve respeitar integralmente o `instructions.md` e as regras de governa
 - Funcionalidade nova só entra quando resolve um problema real da operação, registrada aqui antes, com prioridade definida.
 - Antes de qualquer melhoria: ler o documento do módulo e o código. Depois dela: atualizar no mesmo PR o documento do módulo, os documentos de fluxo e o status neste arquivo.
 - Itens implementados só viram "Concluído" depois do teste no ER real.
-- **Em espera:** logs temporários de comportamento (antiga P0.3, ver "Em espera" no fim da P0). Continuam registrados, mas saem do foco até nova decisão.
+- **Logs:** o histórico de execução em memória (sem gravar nada) foi pedido e implementado em 09/12/2026 (P4.19). Logs **gravados** continuam em espera (antiga P0.3, ver "Em espera" no fim da P0).
 - **Fora do escopo** (decisão de 23/11/2026, mantida): API ou camada de acesso ao ER (`feature/api-er`), API oficial do fornecedor e site próprio. O mapeamento das rotas usadas hoje continua em [`docs/script/13-rotas-er.md`](./docs/script/13-rotas-er.md). Não retomar sem nova decisão do responsável.
 
 ---
@@ -82,7 +82,8 @@ O Claude deve respeitar integralmente o `instructions.md` e as regras de governa
   **Status:** Em espera desde 04/12/2026 (fora do foco atual). O desenho nunca foi aprovado.  
   **Ideia:** registrar em cada ação (coleta, CAC, relatórios, mensagens, acordos, lembretes, troca de conta etc.) data/hora, módulo, ação, resultado, duração e motivo do erro. Registros temporários, com limite e descarte automático, que podem ser vistos, exportados e limpos no painel.  
   **Regras se for retomado:** as do item 23 do `instructions.md` (sem dados pessoais de clientes, senhas, segredos, cookies, tokens ou respostas do ER).  
-  **Decisões pendentes:** dias e quantidade de entradas guardadas; se o número da proposta pode aparecer; onde ver os logs.
+  **Decisões pendentes:** dias e quantidade de entradas guardadas; onde ver os logs.  
+  **Atualização (09/12/2026):** o responsável pediu um histórico **só em memória** (P4.19), que já cobre o mapeamento de erros sem gravar nada; este item segue em espera só para um log gravado.
 
 ---
 
@@ -545,6 +546,16 @@ O módulo de geração de acordos (`at*`) já possui:
   **Critérios de aceite:** no ER real, nome, CPF e proposta batem com a Fila; a contagem de CCBs bate com os documentos; os casos com mais de uma CCB aparecem na lista; nas outras abas a busca do topo continua igual.  
   **Download na visualização (pedido de 09/12/2026):** ao baixar, a visualização lista cada item com proposta, cliente, CPF e o arquivo ou o motivo, com o resumo (itens na lista, baixadas, arquivos, problemas); a caixa da lista mostra quantas propostas tem antes de baixar. Motivo: 52 propostas da planilha viraram 87 downloads sem nenhum nome repetido (provável lista lida da Fila + lista colada juntas).  
   **Pendência possível:** propostas diferentes do mesmo cliente baixam com o mesmo nome de arquivo (`CPF_NOME.pdf`); hoje a visualização só avisa.
+
+---
+
+- [ ] **P4.19 — Histórico de execução (memória da aba)**
+
+  **Status:** Implementado (09/12/2026, `feature/historico-execucao`), aguardando teste no ER real  
+  **Pedido do responsável (09/12/2026):** guardar o histórico inteiro do que acontece enquanto a aplicação roda, para mapear erros (como o lote de 52 propostas que virou 87 arquivos); ao recarregar a página, descartar.  
+  **Decisão do responsável:** manter o estado original, **com dados de clientes**, porque nada é armazenado (fica só na memória da aba). Senhas, segredos da equipe, cookies, tokens e o corpo das respostas do ER continuam fora.  
+  **Comportamento:** registra mensagens do painel, cliques nos controles do painel, requisições do painel ao ER (`cacReq`: método, rota, dados, status, tamanho e tempo) e da própria página (jQuery do ER), erros de script. Limite `LG_MAX` (3000 entradas, descarta as mais antigas) e `LG_TEXTO_MAX` por entrada. Botões "Copiar histórico (N)" e "Limpar histórico" em Configurações > Painel, navegação e diagnóstico. Detalhes em `docs/script/03-painel-interface.md`.  
+  **Critérios de aceite:** depois de um lote de CCBs, o histórico copiado mostra a sequência de cliques, mensagens e requisições de cada proposta; a senha do login aparece como `***`; ao recarregar, o histórico começa vazio.
 
 ---
 

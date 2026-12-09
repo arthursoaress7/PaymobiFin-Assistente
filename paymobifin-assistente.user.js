@@ -166,6 +166,8 @@
     MESA_HOJE_ESPERA_MS: 15000,   // ms máximos esperando a lista da Mesa carregar antes/depois de aplicar as datas do dia
     MESA_HOJE_INTERVALO_MS: 30000, // ms mínimos entre duas aplicações automáticas das datas do dia (evita refiltrar em loop)
     CCB_VIS_PAUSA_MS: 150,  // ms entre uma proposta e outra ao contar as CCBs assinadas na visualização (não sobrecarrega o ER)
+    LG_MAX: 3000,           // entradas máximas do histórico de execução (memória da aba); acima disso descarta as mais antigas
+    LG_TEXTO_MAX: 2000,     // caracteres máximos do detalhe de cada entrada do histórico
     PD_PAUSA_MS: 150,       // ms entre um detalhe e outro no Relatório de Pendências (não sobrecarrega o ER)
     PF_PAUSA_MS: 300,       // ms entre um cliente e outro ao adicionar CPFs colados na lista PEFIN (não sobrecarrega o ER)
     RD_PAUSA_IA: 4000,      // ms entre uma conversa e outra na análise (respeita o limite do plano grátis do Gemini)
@@ -2528,6 +2530,10 @@
               <button id="mf-dbg" class="cinza">Diagnóstico</button>
             </div>
             <button id="mf-dbg-tela" class="cinza" style="width:100%;margin-top:8px" title="Copia só a estrutura da tela do ER (nomes de tabelas, colunas, campos e funções), sem dados de clientes. Use quando uma função disser que não achou algo na tela.">Diagnóstico da tela (sem dados de clientes)</button>
+            <div class="mf-grade" style="margin-top:8px">
+              <button id="mf-lg-copiar" class="cinza" title="Copia tudo o que aconteceu desde que a página abriu (mensagens, cliques, requisições ao ER e erros), com os dados originais. Fica só na memória desta aba e some ao recarregar.">Copiar histórico</button>
+              <button id="mf-lg-limpar" class="cinza" title="Apaga o histórico desta aba">Limpar histórico</button>
+            </div>
           </details>
         </div>
         <div id="mf-msg"></div>
@@ -2536,6 +2542,72 @@
     painel.dataset.ui = cfg('aparencia') === 'antiga' ? 'antiga' : 'nova';   // aparência aplicada antes de mostrar (sem "piscar")
     document.body.appendChild(painel);
     const $ = s => painel.querySelector(s);
+    /* ================= HISTÓRICO DE EXECUÇÃO (lg) =================
+       Tudo o que acontece enquanto a página está aberta, para mapear erros: mensagens do painel, cliques nos botões do
+       painel, requisições do painel ao ER (cacReq) e da própria página (jQuery do ER), erros de script. Decisão do
+       responsável (09/12/2026): guarda o estado ORIGINAL, com dados de clientes, porque fica SÓ na memória desta aba
+       (nada vai para o GM, sessionStorage ou servidor) e some ao recarregar. Nunca entram senhas, equipeSecret/equipeChave,
+       cookies ou tokens (campos com esses nomes são mascarados) nem o corpo das respostas do ER (só status, tamanho e tempo).
+       Limites em CONFIG (LG_MAX, LG_TEXTO_MAX). Copiar/limpar em Configurações > Painel, navegação e diagnóstico. */
+    const lgItens = [], lgInicio = Date.now();
+    let lgDescartados = 0;
+    const lgSegredo = /senha|password|passwd|secret|chave|token|cookie|captcha/i;
+    // tira valores de campos sensíveis de "a=1&senha=x" ou de JSON {"senha":"x"}
+    const lgMascarar = t => String(t == null ? '' : t)
+      .replace(/([?&]?)([^=&?\s"]*)=([^&\s]*)/g, (m, sep, k, v) => (lgSegredo.test(k) ? sep + k + '=***' : m))
+      .replace(/"([^"]+)"\s*:\s*"[^"]*"/g, (m, k) => (lgSegredo.test(k) ? '"' + k + '":"***"' : m));
+    function lgReg(modulo, acao, resultado, detalhe, ms) {
+      try {
+        let det = detalhe == null ? '' : (typeof detalhe === 'string' ? detalhe : JSON.stringify(detalhe));
+        det = lgMascarar(det).replace(/\s+/g, ' ').trim();
+        if (det.length > CONFIG.LG_TEXTO_MAX) det = det.slice(0, CONFIG.LG_TEXTO_MAX) + '… (+' + (det.length - CONFIG.LG_TEXTO_MAX) + ' caracteres)';
+        lgItens.push({ t: Date.now(), modulo, acao, resultado: resultado == null ? '' : String(resultado), detalhe: det, ms: ms == null ? null : Math.round(ms) });
+        if (lgItens.length > CONFIG.LG_MAX) { const n = lgItens.length - CONFIG.LG_MAX; lgItens.splice(0, n); lgDescartados += n; }
+        const b = painel.querySelector('#mf-lg-copiar'); if (b) b.textContent = 'Copiar histórico (' + lgItens.length + ')';
+      } catch (_) {}
+    }
+    const lgHora = t => { const d = new Date(t); return d.toLocaleTimeString('pt-BR', { hour12: false, timeZone: 'America/Sao_Paulo' }) + '.' + String(d.getMilliseconds()).padStart(3, '0'); };
+    function lgTexto() {
+      const cab = ['Histórico de execução · ' + TITULO + ' ' + VERSAO, 'Página: ' + location.hostname + location.pathname,
+        'Início: ' + new Date(lgInicio).toLocaleString('pt-BR') + ' · Copiado: ' + new Date().toLocaleString('pt-BR'),
+        'Entradas: ' + lgItens.length + (lgDescartados ? ' (' + lgDescartados + ' mais antigas descartadas pelo limite)' : ''), ''];
+      return cab.concat(lgItens.map(x => lgHora(x.t) + ' [' + x.modulo + '] ' + x.acao + (x.resultado ? ' · ' + x.resultado : '') +
+        (x.ms != null ? ' · ' + x.ms + ' ms' : '') + (x.detalhe ? ' · ' + x.detalhe : ''))).join('\n');
+    }
+    lgReg('painel', 'início', 'ok', 'página ' + location.pathname + ' · ' + navigator.userAgent);
+    // cliques nos controles do painel (botões, abas, opções): id e texto do botão; valores digitados não entram
+    painel.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('button, summary, input[type=checkbox], input[type=radio]');
+      if (!b || !painel.contains(b)) return;
+      const txt = String(b.textContent || (b.labels && b.labels[0] && b.labels[0].textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      lgReg('painel', 'clique', '', (b.id || (b.dataset && (b.dataset.aba || b.dataset.vai)) || b.tagName.toLowerCase()) + (txt ? ' "' + txt + '"' : '') + (b.type === 'checkbox' || b.type === 'radio' ? ' = ' + b.checked : ''));
+    }, true);
+    // erros de script (deste contexto) e promessas rejeitadas sem tratamento
+    try {
+      window.addEventListener('error', e => lgReg('script', 'erro', 'erro', (e.message || '') + (e.filename ? ' @ ' + String(e.filename).split('/').pop() + ':' + e.lineno + ':' + e.colno : '') + (e.error && e.error.stack ? ' · ' + e.error.stack : '')));
+      window.addEventListener('unhandledrejection', e => lgReg('script', 'promessa rejeitada', 'erro', e.reason && (e.reason.stack || e.reason.message) || String(e.reason)));
+    } catch (_) {}
+    // requisições da própria página do ER (jQuery dela): método, endereço, dados enviados, status, tamanho e tempo
+    const lgAjaxInicio = new WeakMap();
+    let lgAjaxLigado = null;
+    const lgLigarAjax = () => {
+      try {
+        const jq = PAGINA.jQuery;
+        if (!jq || jq === lgAjaxLigado) return;
+        lgAjaxLigado = jq;
+        jq(PAGINA.document).on('ajaxSend', (_e, xhr) => { try { lgAjaxInicio.set(xhr, Date.now()); } catch (_) {} });
+        jq(PAGINA.document).on('ajaxComplete', (_e, xhr, st) => {
+          const ini = lgAjaxInicio.get(xhr);
+          const url = String((st && st.url) || '').replace(/^https?:\/\/[^/]+/, '');
+          const dados = st && typeof st.data === 'string' ? st.data : '';
+          lgReg('ER', 'requisição da página', xhr ? xhr.status : '?', (st && st.type || 'GET') + ' ' + url + (dados ? ' · dados: ' + dados : '') +
+            (xhr && typeof xhr.responseText === 'string' ? ' · resposta: ' + xhr.responseText.length + ' caracteres' : ''), ini ? Date.now() - ini : null);
+        });
+        lgReg('painel', 'histórico', 'ok', 'acompanhando as requisições da página (jQuery ' + (jq.fn && jq.fn.jquery || '?') + ')');
+      } catch (_) {}
+    };
+    lgLigarAjax();
+    setInterval(lgLigarAjax, 5000);   // o jQuery da página pode aparecer depois do login
     // O ER usa o plugin bootstrap-select: telas que aplicam $('select').selectpicker() na página inteira trocam os <select>
     // do painel por um botão de 220 px (fora da grade, cobre o campo ao lado). O painel desfaz isso só nos seletores dele.
     const desfazerSelectpicker = () => {
@@ -2550,7 +2622,7 @@
     };
     new MutationObserver(desfazerSelectpicker).observe(painel, { childList: true, subtree: true });
     // aviso do painel. Na aba Atendimento (Nova UI) ele fica preso no rodapé e o × o esconde até o próximo aviso
-    const msg = t => { const m = $('#mf-msg'); m.classList.remove('mf-msg-fechada'); return (m.textContent = t); };
+    const msg = t => { lgReg('painel', 'mensagem', '', t); const m = $('#mf-msg'); m.classList.remove('mf-msg-fechada'); return (m.textContent = t); };
     $('#mf-msg').addEventListener('click', e => {
       const m = e.currentTarget, r = m.getBoundingClientRect();
       if (painel.dataset.ui === 'nova' && painel.dataset.abaAtiva === 'neg' && e.clientX >= r.right - 30 && e.clientY <= r.top + 30) m.classList.add('mf-msg-fechada');
@@ -4269,6 +4341,11 @@
           'MostraDetalheProposta', 'DetalheProposta', 'DetalhePropostaCard', 'FiltrosFilaProposta']),
       };
     }
+    $('#mf-lg-copiar').onclick = () => {
+      try { GM_setClipboard(lgTexto(), 'text'); msg('Histórico copiado (' + lgItens.length + ' entradas, com os dados originais). Cole na conversa com quem está corrigindo o erro.'); }
+      catch (e) { msg('Não consegui copiar o histórico: ' + e.message); }
+    };
+    $('#mf-lg-limpar').onclick = () => { lgItens.length = 0; lgDescartados = 0; lgReg('painel', 'histórico', 'ok', 'histórico limpo'); msg('Histórico limpo.'); };
     $('#mf-dbg-tela').onclick = () => {
       try {
         GM_setClipboard(JSON.stringify(erEstruturaTela(), null, 1), 'text');
@@ -6005,13 +6082,18 @@
       const tm = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_REDE * 1000);
       const corpo = new URLSearchParams(params).toString();
       const url = cacBase() + caminho + (metodo === 'POST' ? '' : '?' + corpo);
+      const ini = Date.now();
       try {
         const r = await fetch(url, metodo === 'POST'
           ? { method: 'POST', credentials: 'include', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' }, body: corpo }
           : { credentials: 'include', signal: ctl.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-        return { ok: r.ok, status: r.status, texto: await r.text() };
+        const texto = await r.text();
+        lgReg('ER', 'requisição do painel', r.status + (erSemSessao(texto) ? ' (sessão expirada)' : ''), (metodo || 'GET') + ' ' + caminho + ' · dados: ' + decodeURIComponent(corpo.replace(/\+/g, ' ')) + ' · resposta: ' + texto.length + ' caracteres', Date.now() - ini);
+        return { ok: r.ok, status: r.status, texto };
       } catch (e) {
-        return { ok: false, status: 0, texto: '', erro: ctl.signal.aborted ? 'tempo esgotado' : 'erro de rede' };
+        const erro = ctl.signal.aborted ? 'tempo esgotado' : 'erro de rede';
+        lgReg('ER', 'requisição do painel', 'erro', (metodo || 'GET') + ' ' + caminho + ' · dados: ' + decodeURIComponent(corpo.replace(/\+/g, ' ')) + ' · ' + erro + (e && e.message ? ' (' + e.message + ')' : ''), Date.now() - ini);
+        return { ok: false, status: 0, texto: '', erro };
       } finally { clearTimeout(tm); }
     }
     const cacDoc = t => new DOMParser().parseFromString(t, 'text/html');
