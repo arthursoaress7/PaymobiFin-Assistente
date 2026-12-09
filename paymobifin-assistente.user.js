@@ -4396,10 +4396,23 @@
     }
 
     const ccbStatus = t => ($('#mf-ccb-st').textContent = t);
-    $('#mf-ccb-ler').onclick = () => {
-      if (ccb.rodando) return;
+    let ccbCarregando = false;
+    $('#mf-ccb-ler').onclick = async () => {
+      if (ccb.rodando || ccbCarregando) return;
+      // desde 12/2026 o ER abre a Fila de Propostas sem a lista (só os filtros e a pesquisa): carrega a lista como o botão
+      // "Filtrar" do sistema (objFilaPropostas.FilaPropostas('X'), com os filtros da tela) e espera a resposta
+      if (!document.querySelector('#tabPropostasLista') && filaPronta()) {
+        ccbCarregando = true; $('#mf-ccb-ler').disabled = true;
+        msg('A Fila abriu sem a lista: carregando a lista pelo filtro do sistema…');
+        try {
+          await aguardarResposta('/FilaPropostas/FilaPropostasLista', () => PAGINA.objFilaPropostas.FilaPropostas('X'));
+          await sleep(300);
+        } catch (e) {
+          return msg('Não consegui carregar a lista da Fila: ' + e.message + ' Pesquise na Fila e clique de novo.');
+        } finally { ccbCarregando = false; $('#mf-ccb-ler').disabled = false; }
+      }
       const ls = linhasFila();
-      if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia: pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');
+      if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia (nenhuma proposta nos filtros da Fila): ajuste o filtro ou pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');
       const ign = cfg('ignorarCanceladasTestes');
       const eleg = ls.filter(l => elegivelCCB(l) && !(ign && motivoIgnorar(l.cels)));
       $('#mf-ccb-lista').value = [...new Set(eleg.map(l => l.numero || l.id))].join('\n');

@@ -2,7 +2,7 @@
 
 ## CCBs (Cédulas de Crédito Bancário)
 
-**Linhas:** 4168 – 4370  
+**Linhas:** 4247 – 4462  
 **Origem dos dados:** Fila de Propostas (`MostraConsulta('FilaPropostas')`)
 
 ---
@@ -13,7 +13,7 @@ Faz o download em lote das CCBs das propostas listadas na Fila de Propostas do E
 
 ### Fluxo
 
-1. "Ler propostas elegíveis" — lê os IDs da Fila de Propostas
+1. "Ler propostas elegíveis" — lê os IDs da Fila de Propostas. Desde 12/2026 o ER abre a Fila **sem a lista** (só os filtros e a pesquisa); nesse caso o botão carrega a lista como o "Filtrar" do sistema (`objFilaPropostas.FilaPropostas('X')`, com os filtros da tela), espera `/FilaPropostas/FilaPropostasLista` e lê. Sem nenhuma proposta nos filtros, avisa para ajustar o filtro ou pesquisar
 2. "Baixar CCBs" — para cada proposta, acessa o endpoint do ER e faz o download do documento
 3. Os arquivos são salvos localmente via link de download gerado pelo script
 
@@ -27,6 +27,10 @@ Quando os documentos da proposta têm mais de uma `CCB ASSINADA_*.PDF`, todas s�
 O resumo final lista essas propostas para a conferência manual, em que a equipe escolhe uma. Antes da v13.36.6 a proposta era recusada com "mais de uma CCB assinada".
 
 A regra de **uma** proposta efetivada e assinada por nome/número continua igual (com mais de uma, a proposta não é baixada).
+
+### Tabela da Fila (conferida no ER real em 09/12/2026)
+
+`#tabPropostasLista` (dentro de `#divFilaPropostasLista`): Ações · Proposta · Sit · Cliente · Produto · Pto Atend · Limites · (sem título) · CPF/CNPJ (oculta) · Status Assinatura Digital (oculta). O painel lê Sit (3ª), Cliente (4ª) e assinatura (10ª) e o id do `onclick` `MostraDetalheProposta`; as colunas ocultas continuam com o texto. O ER também tem uma visão em cartões (`FilaPropostasCards`), que o painel não usa.
 
 ### Configuração de tempo
 
@@ -46,7 +50,7 @@ Cada passo espera a resposta do sistema (`aguardarResposta`). Se a resposta for 
 
 ## Contas (Troca rápida)
 
-**Linhas:** 4371 – 4662
+**Linhas:** 4463 – 4754
 
 ---
 
