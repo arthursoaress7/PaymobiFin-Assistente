@@ -3,7 +3,7 @@
 // @name:pt-BR   PaymobiFin - Assistente
 // @name:pt      PaymobiFin - Assistente
 // @namespace    mobfacil-planilha
-// @version      13.54.0
+// @version      13.54.1
 // @author       Arthur
 // @description  PaymobiFin - Assistente: atendimento (negociação e renegociação), histórico da equipe, lembretes, relatórios, CCBs e troca rápida de contas
 // @include      /^https?:\/\/paymobi(-app)?\.ercard\.com\.br(:\d+)?\/.*/
@@ -31,7 +31,7 @@
   'use strict';
 
   // versão: lida do cabeçalho (@version) pelo Tampermonkey; o número só existe num lugar
-  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.54.0');
+  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.54.1');
   const TITULO = 'PaymobiFin - Assistente';
   const CONFIG = {
     TEMPO_MAX: 120,         // s máximos por proposta (janela principal)
@@ -162,6 +162,7 @@
     LOGIN_AUTO_OUTRA_ABA_LIMITE_S: 30, // s depois dos quais o login de outra aba é dado como abandonado e esta aba assume
     MESA_HOJE_CONFERE_MS: 700,    // ms entre conferências da tela da Mesa de Crédito (filtro de datas do dia)
     MESA_HOJE_ESPERA_MS: 15000,   // ms máximos esperando a lista da Mesa carregar antes/depois de aplicar as datas do dia
+    MESA_HOJE_INTERVALO_MS: 30000, // ms mínimos entre duas aplicações automáticas das datas do dia (evita refiltrar em loop)
     PD_PAUSA_MS: 150,       // ms entre um detalhe e outro no Relatório de Pendências (não sobrecarrega o ER)
     PF_PAUSA_MS: 300,       // ms entre um cliente e outro ao adicionar CPFs colados na lista PEFIN (não sobrecarrega o ER)
     RD_PAUSA_IA: 4000,      // ms entre uma conversa e outra na análise (respeita o limite do plano grátis do Gemini)
@@ -9529,10 +9530,26 @@
        põe as datas do dia nos campos do próprio filtro (#txtDataInicial / #txtDataFinal, na janela de filtros) e refiltra
        como o botão "Filtrar" (waitingDialog.show() + objMesaCredito.MesaCredito()). Se o funcionário mudar as datas, elas
        ficam guardadas para o mesmo dia (GM 'mesaDatas' = { dia, ini, fim }); no dia seguinte volta para hoje.
-       Cada abertura da Mesa recria os campos: o painel aplica uma vez por campo novo. Enquanto refiltra, a tela da Mesa
+       Cada abertura da Mesa recria os campos: o painel aplica uma vez por abertura (ver as proteções abaixo). Enquanto refiltra, a tela da Mesa
        não conta como pronta (as funções que leem a lista esperam a lista nova). Desligável em Configurações. */
     const mesaHojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const mesaVistos = new WeakSet();
+    // hotfix 09/12/2026: depois de uma atualização do ER, a refiltragem entrava em loop (cada filtragem recriava os campos
+    // e o painel aplicava de novo), tirando a Fila da tela no download de CCBs e travando a busca do topo/CAC.
+    // Proteções: uma tentativa por abertura da Mesa (a próxima só depois de sair da tela da Mesa e com MESA_HOJE_INTERVALO_MS), nada
+    // enquanto outra função do painel usa o sistema, só com a Mesa na tela e campos do filtro dela, e data no formato do campo.
+    let mesaTentou = false, mesaUltima = 0;
+    const mesaOcupado = () => executando || ccb.rodando || cacOcupado || bsOcupado || bsNavegando || navOcupado;
+    // campo de data nativo (<input type=date>) usa AAAA-MM-DD; o campo de texto do ER, DD/MM/AAAA
+    const mesaValorCampo = (el, br) => {
+      if (String(el.type).toLowerCase() !== 'date') return br;
+      const m = String(br).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      return m ? m[3] + '-' + m[2] + '-' + m[1] : br;
+    };
+    const mesaLerCampo = el => {
+      const v = el.value.trim(), m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? m[3] + '/' + m[2] + '/' + m[1] : v;
+    };
     function mesaDatasDoDia() {
       const h = mesaHojeBR(), s = GM_getValue('mesaDatas', null);
       return s && s.dia === h && s.ini && s.fim ? { ini: s.ini, fim: s.fim } : { ini: h, fim: h };
@@ -9542,20 +9559,31 @@
       while (Date.now() < ate) { let n = 0; try { n = PAGINA.jQuery ? PAGINA.jQuery.active : 0; } catch (_) {} if (!n) return; await sleep(200); }
     };
     async function mesaAplicarDatas() {
+      // saiu da tela da Mesa: a próxima abertura pode aplicar de novo (não durante a refiltragem, quando a lista some e volta)
+      if (!document.querySelector('#divMesaCredito')) { if (!mesaFiltrando) mesaTentou = false; return; }
+      if (!document.querySelector('#tabMesaCreditoLista')) return;
       const di = document.querySelector('#txtDataInicial'), df = document.querySelector('#txtDataFinal');
-      if (!di || !df || mesaVistos.has(di) || painel.contains(di) || !document.querySelector('#divMesaCredito')) return;
+      if (!di || !df || mesaVistos.has(di) || painel.contains(di)) return;
+      // os campos têm que ser do filtro da Mesa (janela de filtros dela ou a própria tela), não de outra tela
+      const filtro = document.querySelector('#dlgFiltrosMesaCredito'), tela = document.querySelector('#divMesaCredito');
+      if (!((filtro && filtro.contains(di)) || (tela && tela.contains(di)))) return;
       mesaVistos.add(di);
       // mudança feita pelo funcionário (não pelo painel) = escolha do dia
-      const guardar = () => { if (!mesaFiltrando) GM_setValue('mesaDatas', { dia: mesaHojeBR(), ini: di.value.trim(), fim: df.value.trim() }); };
+      const guardar = () => { if (!mesaFiltrando) GM_setValue('mesaDatas', { dia: mesaHojeBR(), ini: mesaLerCampo(di), fim: mesaLerCampo(df) }); };
       [di, df].forEach(x => { x.addEventListener('change', guardar); x.addEventListener('input', guardar); });
-      if (!cfg('mesaHoje')) return;
+      if (!cfg('mesaHoje') || mesaTentou || mesaOcupado() || Date.now() - mesaUltima < CONFIG.MESA_HOJE_INTERVALO_MS) return;
       const alvo = mesaDatasDoDia();
-      if (di.value.trim() === alvo.ini && df.value.trim() === alvo.fim) return;
+      if (mesaLerCampo(di) === alvo.ini && mesaLerCampo(df) === alvo.fim) return;
+      mesaTentou = true; mesaUltima = Date.now();   // uma tentativa por abertura: mesmo que o ER recrie os campos, não refiltra de novo
       mesaFiltrando = true;
+      const limite = setTimeout(() => { mesaFiltrando = false; }, CONFIG.MESA_HOJE_ESPERA_MS * 2 + 1000);   // nunca prende a Mesa como "não pronta"
       try {
         await sleep(300); await mesaAjaxLivre();   // a lista padrão termina de carregar antes (sem duas respostas disputando a tela)
-        if (!di.isConnected) return;
-        di.value = alvo.ini; df.value = alvo.fim;
+        if (!di.isConnected || mesaOcupado()) return;
+        di.value = mesaValorCampo(di, alvo.ini); df.value = mesaValorCampo(df, alvo.fim);
+        if (mesaLerCampo(di) !== alvo.ini || mesaLerCampo(df) !== alvo.fim) {
+          return msg('Não consegui pôr as datas do dia no filtro da Mesa (o campo não aceitou a data). A Mesa ficou com as datas do sistema; filtre pelo botão do sistema se precisar.');
+        }
         const o = PAGINA.objMesaCredito;
         if (!o || typeof o.MesaCredito !== 'function') return;
         try { if (PAGINA.waitingDialog) PAGINA.waitingDialog.show(); } catch (_) {}
@@ -9563,7 +9591,7 @@
         await sleep(300); await mesaAjaxLivre();
         const ok = alvo.ini === alvo.fim && alvo.ini === mesaHojeBR();
         msg('Mesa de Crédito filtrada ' + (ok ? 'no dia de hoje (' + alvo.ini + ').' : 'de ' + alvo.ini + ' a ' + alvo.fim + ' (as datas que você escolheu hoje).'));
-      } catch (_) {} finally { mesaFiltrando = false; }
+      } catch (_) {} finally { clearTimeout(limite); mesaFiltrando = false; }
     }
     setInterval(() => { mesaAplicarDatas(); }, CONFIG.MESA_HOJE_CONFERE_MS);
     const exigirTela = (sel, t) => {
