@@ -537,9 +537,9 @@ O módulo de geração de acordos (`at*`) já possui:
 
 ---
 
-- [ ] **P4.18 — Visualização das CCBs na aba CCBs**
+- [x] **P4.18 — Visualização das CCBs na aba CCBs**
 
-  **Status:** Implementado (09/12/2026, branch `feature/ccb-visualizacao`), aguardando teste no ER real e o hotfix P4.17 na `development`  
+  **Status:** Concluído (09/12/2026). Teste no ER real: lote de 52 propostas da planilha de liberações colado na lista, contador com 52, 52 CCBs baixadas, tabela do download com cada proposta  
   **Pedido do responsável (09/12/2026):** na aba CCBs, trocar a busca do topo (Buscar cliente/CAC, que não serve para essa operação) por uma visualização com nome, CPF e proposta de cada cliente, e um resumo com o total de propostas lidas e quantos clientes têm mais de uma CCB assinada, listando quais, para tratar.  
   **Comportamento:** depois de "Ler propostas elegíveis", a tabela e o resumo aparecem no topo da aba; as CCBs de cada proposta são contadas pela lista de documentos do ER (sem abrir janela); os clientes com mais de uma CCB assinada (uma proposta com 2+ ou 2+ propostas do mesmo CPF) ficam destacados e listados. Nada é gravado. Detalhes em `docs/script/08-ccbs-contas.md`.  
   **Critérios de aceite:** no ER real, nome, CPF e proposta batem com a Fila; a contagem de CCBs bate com os documentos; os casos com mais de uma CCB aparecem na lista; nas outras abas a busca do topo continua igual.  
