@@ -4464,8 +4464,10 @@
       const r = await cacReq('/FilaPropostas/DetalhePropostaDocumentos', { lngProposta: id });
       if (r.erro || !r.ok) return { erro: r.erro || 'HTTP ' + r.status };
       if (ehLogin(r.texto)) return { erro: 'sessão expirada', sessao: true };
-      const docs = [...cacDoc(r.texto).querySelectorAll('[documento][nome]')];
-      return { n: docs.filter(el => /^CCB ASSINADA_.*\.PDF$/i.test(el.getAttribute('nome') || '')).length };
+      // conta documentos diferentes (o mesmo id pode aparecer mais de uma vez), como o download
+      const ids = new Set([...cacDoc(r.texto).querySelectorAll('[documento][nome]')]
+        .filter(el => /^CCB ASSINADA_.*\.PDF$/i.test(el.getAttribute('nome') || '')).map(el => el.getAttribute('documento') || ''));
+      return { n: ids.size };
     }
     async function ccbVisualizar(lidas, eleg, periodo) {
       const vez = ++ccbVisVez;   // uma nova leitura cancela a contagem anterior
