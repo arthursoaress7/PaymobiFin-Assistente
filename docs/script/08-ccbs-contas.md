@@ -2,7 +2,7 @@
 
 ## CCBs (Cédulas de Crédito Bancário)
 
-**Linhas:** 4259 – 4501  
+**Linhas:** 4274 – 4571  
 **Origem dos dados:** Fila de Propostas (`MostraConsulta('FilaPropostas')`)
 
 ---
@@ -16,6 +16,17 @@ Faz o download em lote das CCBs das propostas listadas na Fila de Propostas do E
 1. "Ler propostas elegíveis" — usa a lista que estiver na tela da Fila. Desde 12/2026 o ER abre a Fila **sem a lista**, e os filtros da tela podem não trazer nada (o ER responde "Não foi localizada nenhuma proposta nas condições apresentadas", visto em 09/12/2026). Sem lista na tela, o botão lê a Fila **direto no ER** (`erFilaLista`): todas as situações (`strSituacao: '00'`), os últimos `CCB_LER_DIAS` dias pela **data de inclusão** e o texto da pesquisa da Fila. Período de 14 dias decidido pelo responsável em 09/12/2026 (rotina semanal com folga); com 500 propostas (limite do ER por consulta) a mensagem avisa que a lista pode estar incompleta. As datas do filtro da tela não são usadas: o ER abre a Fila com só o dia de hoje e "Data situação", que não trouxe nenhuma proposta no teste de 09/12/2026. A mensagem mostra o período lido; sem propostas, mostra o aviso do ER
 2. "Baixar CCBs" — para cada nome ou número: se não estiver na lista da tela, pesquisa **direto no ER** (`erFilaLista(item, CCB_BUSCA_DESDE, hoje, 'INCLUSAO')`, todas as situações), sem depender dos filtros da tela. Depois abre o cadastro e os documentos pelas funções do próprio sistema (`MostraDetalheProposta`, `DetalheProposta('D')`) e baixa o documento. Antes de 12/2026 a pesquisa usava o filtro da tela (`objFilaPropostas.FilaPropostas('X')`)
 3. Os arquivos são salvos localmente via link de download gerado pelo script
+
+### Visualização das CCBs (aba CCBs)
+
+Na aba CCBs, o bloco "Buscar cliente" do topo (com a opção do CAC) fica escondido e no lugar dele aparece a **Visualização das CCBs** (`#mf-ccb-vis`; CSS pelo `data-aba-ativa` do painel). Nas outras abas, a busca volta normalmente.
+
+Depois de "Ler propostas elegíveis", `ccbVisualizar` mostra:
+- **Tabela:** Cliente, CPF (coluna CPF/CNPJ da Fila, oculta na tela do ER), Proposta e quantas `CCB ASSINADA_*.PDF` a proposta tem. A contagem lê a lista de documentos direto no ER (`ccbContarCcbs`: `/FilaPropostas/DetalhePropostaDocumentos?lngProposta=id`, sem abrir janela), uma proposta por vez, com `CCB_VIS_PAUSA_MS` entre elas; "erro" na célula quando não deu para ler.
+- **Resumo:** propostas lidas (com o período), efetivadas e assinadas, clientes (por CPF; sem CPF, pelo nome) e quantos têm **mais de uma CCB assinada**.
+- **Tratar:** os clientes com mais de uma CCB assinada (uma proposta com 2+ CCBs ou 2+ propostas efetivadas e assinadas do mesmo CPF), com as propostas e a contagem de cada uma; as linhas deles ficam destacadas. Regra do script: com 2+ CCBs na mesma proposta, o download baixa todas (`_CCB1`, `_CCB2`...); propostas diferentes do mesmo cliente saem com o mesmo nome de arquivo (`CPF_NOME.pdf`), por isso entram na lista para conferência.
+
+Nada é gravado: os dados ficam só na tela até a próxima leitura (uma nova leitura cancela a contagem em andamento).
 
 ### Mais de uma CCB assinada
 
@@ -38,6 +49,7 @@ A regra de **uma** proposta efetivada e assinada por nome/número continua igual
 |---|---|---|
 | `TIMEOUT_CCB` | 20 s | Tempo máximo esperando cada resposta do sistema |
 | `CCB_LER_DIAS` | 14 | Dias para trás (data de inclusão) lidos por "Ler propostas elegíveis" quando a tela não tem a lista |
+| `CCB_VIS_PAUSA_MS` | 150 ms | Pausa entre uma proposta e outra ao contar as CCBs na visualização |
 | `CCB_BUSCA_DESDE` | 01/01/2020 | Início do período na pesquisa de cada proposta (Baixar CCBs) |
 
 ### Navegação automática
@@ -52,7 +64,7 @@ Cada passo espera a resposta do sistema (`aguardarResposta`). Se a resposta for 
 
 ## Contas (Troca rápida)
 
-**Linhas:** 4502 – 4793
+**Linhas:** 4572 – 4863
 
 ---
 

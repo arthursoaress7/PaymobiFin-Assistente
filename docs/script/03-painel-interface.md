@@ -227,6 +227,10 @@ Fora os avisos do ER, nunca entra conteúdo de células, valor de campo, endere�
 
 ---
 
+## Busca do topo e aba CCBs
+
+O bloco "Buscar cliente" (`#mf-bs`) fica no topo em todas as abas, menos na aba CCBs: lá ele é escondido e no lugar aparece a Visualização das CCBs (`#mf-ccb-vis`), pelo CSS `#mf-p[data-aba-ativa=ccb]`. Detalhes em [CCBs e Contas](./08-ccbs-contas.md).
+
 ## Busca de proposta e detalhe
 
 `buscarDetalhe(base, id)` — abre a proposta no motor e aguarda o resultado. Usado pelo relatório para exibir detalhes de uma proposta já coletada.
