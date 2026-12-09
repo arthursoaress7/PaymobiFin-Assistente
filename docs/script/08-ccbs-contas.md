@@ -19,7 +19,7 @@ Faz o download em lote das CCBs das propostas listadas na Fila de Propostas do E
 
 ### Mais de uma CCB assinada
 
-Quando os documentos da proposta têm mais de uma `CCB ASSINADA_*.PDF`, todas são baixadas (uma por vez), em ordem crescente do identificador do documento no sistema (`CCB1` = a mais antiga):
+Quando os documentos da proposta têm mais de uma `CCB ASSINADA_*.PDF` **diferente** (ids de documento diferentes), todas são baixadas. O mesmo documento listado mais de uma vez na janela do ER (mesmo id) conta e baixa uma vez só (desde 09/12/2026: num lote de 52 propostas saíram 87 arquivos, a conferir se eram repetições). Todas as diferentes são baixadas (uma por vez), em ordem crescente do identificador do documento no sistema (`CCB1` = a mais antiga):
 
 - uma CCB: `CPF_NOME.pdf` (sem mudança)
 - várias: `CPF_NOME_CCB1.pdf`, `CPF_NOME_CCB2.pdf`...

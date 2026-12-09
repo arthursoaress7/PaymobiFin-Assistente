@@ -220,6 +220,7 @@ Botão em Configurações > Painel, navegação e diagnóstico (`#mf-dbg-tela`, 
 - esqueleto da Fila de Propostas (`#divFilaPropostas`): tag, id, classes, nomes de atributos `data-*`, função do `onclick` com os argumentos mascarados (`'…'`, dígitos como `#`) e só o **tamanho** do texto; de elementos repetidos (cartões) só os 2 primeiros entram;
 - `avisosDoEr`: texto dos avisos visíveis do próprio ER (`.bg-danger`, `.alert`, `.callout`, `.text-danger`, `.bg-warning`, até 200 caracteres cada): mensagem do sistema, não dado de cliente;
 - `filtrosFila`: configuração do filtro da Fila (`#frmFiltroFilaPropostas`): datas, opção escolhida em cada lista; os outros campos aparecem só como "(preenchido)";
+- `documentosDetalhe`: documentos da proposta aberta na janela de detalhe: nome com os números mascarados (ex.: `CCB ASSINADA_#.PDF`), tag, classe e se o id do documento se repete;
 - código das funções da Fila do próprio ER (`objFilaPropostas.FilaPropostas`, `FilaPropostasCards`, `DetalhePropostaCard`...), até 2.500 caracteres cada: mostra as rotas e parâmetros que a tela usa.
 
 Fora os avisos do ER, nunca entra conteúdo de células, valor de campo, endereço com parâmetros, cookies ou dados de clientes (item 14 do `instructions.md`). Não grava nada. A mensagem "Não achei a lista da Fila de Propostas" (CCBs) indica esse botão.

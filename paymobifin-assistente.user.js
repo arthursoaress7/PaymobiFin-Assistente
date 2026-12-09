@@ -4235,6 +4235,10 @@
           jQuery: (() => { try { return !!PAGINA.jQuery; } catch (_) { return false; } })() },
         menu, blocos, tabelas, campos,
         estruturaFila: raizFila ? esqueleto(raizFila, 0) : null,
+        // documentos da proposta aberta na janela de detalhe: nome com os números mascarados, classe e se o id se repete
+        documentosDetalhe: (() => { const r = document.querySelector('#divDetalhePropostaBody'); if (!r) return null; const ids = {};
+          return [...r.querySelectorAll('[documento]')].slice(0, 40).map(el => { const id = el.getAttribute('documento') || ''; ids[id] = (ids[id] || 0) + 1;
+            return { nome: mascarar(el.getAttribute('nome') || ''), tag: el.tagName.toLowerCase(), classe: String(el.className || '').slice(0, 60), idRepetido: ids[id] > 1 }; }); })(),
         // filtros da Fila (configuração da tela, não dado de cliente): datas e a opção escolhida em cada lista; a pesquisa fica de fora
         filtrosFila: (() => { const fm = document.querySelector('#frmFiltroFilaPropostas'); if (!fm) return null; const o = {};
           fm.querySelectorAll('input[id], select[id]').forEach(el => {
@@ -4393,7 +4397,10 @@
       // 4. documentos: as CCBs assinadas (normalmente uma; com mais de uma, baixa todas para conferência manual)
       await aguardarResposta('/FilaPropostas/DetalhePropostaDocumentos', () => PAGINA.objFilaPropostas.DetalheProposta('D'));
       const docs = [...(document.querySelector('#divDetalhePropostaBody') || document).querySelectorAll('.product-info[documento][nome]')];
-      const ccbs = docs.filter(el => /^CCB ASSINADA_.*\.PDF$/i.test(el.getAttribute('nome') || ''));
+      // o mesmo documento pode aparecer mais de uma vez na janela do ER (mesmo id): conta e baixa uma vez só
+      const vistosDoc = new Set();
+      const ccbs = docs.filter(el => /^CCB ASSINADA_.*\.PDF$/i.test(el.getAttribute('nome') || ''))
+        .filter(el => { const k = el.getAttribute('documento') || ''; if (vistosDoc.has(k)) return false; vistosDoc.add(k); return true; });
       if (!ccbs.length) throw new ErroCCB('CCB assinada não encontrada nos documentos');
       if (ccbs.some(el => !/^\d+$/.test(el.getAttribute('documento') || ''))) throw new ErroCCB('identificador do documento inválido');
       // ordem do documento no sistema (id crescente): CCB1 = a mais antiga
