@@ -142,7 +142,7 @@
     ],
     VAZIAS_APOS_ID: 3,     // colunas entre a Proposta e a Qtd Restritivos (Nome, CPF, IMEI)
     TIMEOUT_CCB: 20,        // s máximos esperando cada resposta do sistema no download de CCB
-    CCB_LER_DIAS: 7,        // dias para trás lidos da Fila por "Ler propostas elegíveis" quando a tela não tem datas válidas
+    CCB_LER_DIAS: 7,        // dias para trás (data de inclusão) lidos da Fila por "Ler propostas elegíveis" quando a tela não tem a lista
     CCB_BUSCA_DESDE: '01/01/2020', // início do período na pesquisa de cada proposta (CCBs), sem depender dos filtros da tela
     // Analisar proposta (aba do menu Mais)
     AN_ESPERA: 35,          // s máximos esperando o MobFacil (iframe escondido) devolver o resultado do motor
@@ -4431,22 +4431,19 @@
       // "Filtrar" do sistema (objFilaPropostas.FilaPropostas('X'), com os filtros da tela) e espera a resposta
       let ls = linhasFila(), periodo = '';
       if (!ls.length) {
-        // lista fora da tela: lê direto no ER com todas as situações, nas datas do filtro da Fila (se válidas) ou nos últimos CCB_LER_DIAS dias
-        const f = sel => { const el = document.querySelector('#frmFiltroFilaPropostas ' + sel) || document.querySelector(sel); return el ? String(el.value || '').trim() : ''; };
-        const dt = /^\d{2}\/\d{2}\/\d{4}$/;
-        let ini = f('input#txtDataInicial'), fim = f('input#txtDataFinal');
-        if (!dt.test(ini) || !dt.test(fim)) {
-          const d = new Date(Date.now() - CONFIG.CCB_LER_DIAS * 864e5);
-          ini = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(d); fim = erHojeBR();
-        }
-        const tipo = f('select#txtTipoData') || 'INCLUSAO';
+        // lista fora da tela: lê direto no ER, todas as situações, nos últimos CCB_LER_DIAS dias pela data de inclusão.
+        // As datas do filtro da tela NÃO são usadas: o ER abre a Fila só com o dia de hoje e "Data situação" (visto em
+        // 09/12/2026), o que quase nunca traz as efetivadas. A pesquisa digitada na Fila, se houver, continua valendo.
+        const f = sel => { const el = document.querySelector(sel); return el ? String(el.value || '').trim() : ''; };
+        const ini = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() - CONFIG.CCB_LER_DIAS * 864e5));
+        const fim = erHojeBR(), tipo = 'INCLUSAO';
         ccbCarregando = true; $('#mf-ccb-ler').disabled = true;
         msg('Lendo a Fila direto no ER (todas as situações, ' + ini + ' a ' + fim + ')…');
         try {
           const r = await erFilaLista(f('#txtPropostasPesquisa'), ini, fim, tipo);
           if (r.erro) return msg('Não consegui ler a Fila: ' + r.erro);
-          if (!r.linhas.length) return msg('A Fila não tem propostas de ' + ini + ' a ' + fim + (r.aviso ? ' (ER: "' + r.aviso + '")' : '') + '. Ajuste as datas no filtro da Fila e clique de novo, ou digite os nomes/números e clique em Baixar CCBs (cada proposta é pesquisada sem depender do filtro).');
-          ls = r.linhas; periodo = ' (' + ini + ' a ' + fim + ', data ' + tipo.toLowerCase() + ')';
+          if (!r.linhas.length) return msg('A Fila não tem propostas incluídas de ' + ini + ' a ' + fim + (r.aviso ? ' (ER: "' + r.aviso + '")' : '') + '. Digite os nomes/números e clique em Baixar CCBs (cada proposta é pesquisada sem depender do período).');
+          ls = r.linhas; periodo = ' (incluídas de ' + ini + ' a ' + fim + ')';
         } finally { ccbCarregando = false; $('#mf-ccb-ler').disabled = false; }
       }
       if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia (nenhuma proposta nos filtros da Fila): ajuste o filtro ou pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');
