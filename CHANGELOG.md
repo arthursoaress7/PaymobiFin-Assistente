@@ -1,5 +1,88 @@
 # Changelog
 
+## [v13.54.1] — 2026-12-09
+
+### 🐛 Correções
+
+- fix: datas do dia da Mesa de Crédito sem refiltrar em loop, que derrubava a busca do topo/CAC e o download de CCBs (hotfix)
+- fix: botão "Diagnóstico da tela" (sem dados de clientes) para enviar a estrutura da tela do ER quando uma função não achar algo
+- fix: CCBs leem e pesquisam a Fila direto no ER (todas as situações, período fixo), sem depender dos filtros da tela, que o ER passou a abrir sem a lista; a busca do topo também procura na Fila direto, achando propostas antigas
+- fix: o mesmo documento repetido na janela do ER não é baixado duas vezes como _CCB1/_CCB2
+
+## [v13.54.0] — 2026-12-05
+
+### ✨ Novas funcionalidades
+
+- feat: condições da renegociação sugeridas com os dados do contrato (#222) (c666ced)
+
+## [v13.53.1] — 2026-12-05
+
+### 🐛 Correções
+
+- fix: mensagem do grupo da renegociação realizada no formato da equipe e colunas da planilha (#220) (e44ca7b)
+
+### 🔧 Outros
+
+- docs: regra da última parcela vencida confirmada para "A partir de qual parcela o cliente pediu acordo?" (#221) (88a6229)
+- docs: linhas do atendimento, módulos que faltavam na visão geral e botão Trazer do acordo (#219) (25fb114)
+- docs: PRIORIDADES com foco em melhorar as ferramentas existentes e manter a documentação atualizada (#218) (6ee6dea)
+- docs: fluxo completo da campanha do fôlego e linhas dos módulos atualizadas (#216) (4250904)
+- docs: fluxo da renegociação documentado e docs alinhadas ao estado atual (#215) (e1c77eb)
+
+## [v13.53.0] — 2026-12-04
+
+### ✨ Novas funcionalidades
+
+- feat: parcela da baixa manual escolhida pelas parcelas do cac com o vencimento dela (#214) (eca6f44)
+- feat: troca a aba bmp pela baixa manual no atendimento (#213) (5a3a577)
+
+### 🐛 Correções
+
+- fix: Resultado com 3 opções e mensagem da Renegociação fechada só com as condições aceitas (#211) (3f15603)
+
+## [v13.52.0] — 2026-12-04
+
+### ✨ Novas funcionalidades
+
+- feat: Acordo Realizado da planilha preenchido automaticamente com o que o sistema liberou (f202838)
+- feat: aba bmp no atendimento com cópia para planilha e mensagem para o grupo (#209) (bb0a287)
+- feat: antecipação de uma ou várias parcelas (switch, parcelas e vencimentos de/até) (2550280)
+- feat: card Acordo preenchido pelo CAC (parcela e vencimento) e aplicação automática com o Atendimento vazio (ce789d2)
+- feat: fluxo de mensagens no Atendimento (grupo > confirmação p/ cliente > pagamento p/ cliente) na mesma camada (b946569)
+
+### 🐛 Correções
+
+- fix: preenchimento automático pelo CAC só em Negociação, Renegociação e Mensagens (b1b55bb)
+
+## [v13.51.0] — 2026-12-01
+
+### ✨ Novas funcionalidades
+
+- feat: encerramento do RD acha o cliente pelo número do RD na aba Negociação do planilhão (colada no painel) (#206) (def87a0)
+- feat: opção de usar o Claude (Anthropic) na análise do RD, com chave própria como a do Gemini (#203) (8c7d118)
+
+### 🔧 Outros
+
+- docs: passo a passo de uso da aba Negociação no próprio painel do RD (#207) (d3cb746)
+- chore: tira da development a opção do Claude na análise do RD (#203); código guardado em feature/rd-ia-claude (#205) (480b595)
+
+## [v13.50.0] — 2026-11-28
+
+### ✨ Novas funcionalidades
+
+- feat: base de aparelhos da equipe na análise de propostas (#201) (e69132b)
+
+## [v13.49.0] — 2026-11-28
+
+### ✨ Novas funcionalidades
+
+- feat: aba Mensagens com um retorno por modalidade, seguindo a Negociação; remove Retorno do setor genérico e Condições gerais (#198) (3b65563)
+- feat: retorno do Fôlego na aba Mensagens no formato do setor e refletindo o acordo da Negociação (#196) (fa49303)
+
+### 🐛 Correções
+
+- fix: release parte da main; main só volta para a development depois de hotfix (1aff60f)
+
 ## [v13.48.0] — 2026-11-26
 
 ### ✨ Novas funcionalidades

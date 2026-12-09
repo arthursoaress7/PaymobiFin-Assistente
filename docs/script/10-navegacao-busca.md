@@ -2,7 +2,7 @@
 
 ## Navegação Automática
 
-**Linhas:** 9449 – 9512 (inclui Mesa de Crédito: datas do dia)  
+**Linhas:** 9645 – 9733 (inclui Mesa de Crédito: datas do dia)  
 **Chave de armazenamento:** `navAuto`
 
 ---
@@ -42,15 +42,26 @@ Em Configurações → Painel e diagnóstico: marque/desmarque "Navegação auto
 Ao abrir, a Mesa vem do sistema com as datas padrão dele (dois dias para trás). O painel faz o seguinte:
 - **Aplica as datas do dia:** põe as datas nos campos do próprio filtro (`#txtDataInicial` e `#txtDataFinal`, dentro da janela `#dlgFiltrosMesaCredito`) e refiltra como o botão "Filtrar" (`waitingDialog.show()` + `objMesaCredito.MesaCredito()`). Antes, espera a lista padrão terminar de carregar (`jQuery.active`).
 - **Quais datas:** hoje. Se o funcionário mudou as datas hoje, usa as que ele escolheu (GM `mesaDatas = { dia, ini, fim }`, gravado no `change` ou `input` dos dois campos). No dia seguinte, `dia` não bate e volta para hoje.
-- **Quando aplica:** cada abertura da Mesa recria os campos, e o painel aplica uma vez por campo novo (`WeakSet`, conferido a cada `MESA_HOJE_CONFERE_MS`).
+- **Quando aplica:** no máximo **uma vez por abertura da Mesa** (conferido a cada `MESA_HOJE_CONFERE_MS`). A próxima aplicação só acontece depois de sair da tela da Mesa (`#divMesaCredito` some) e de passar `MESA_HOJE_INTERVALO_MS` (30 s) desde a anterior. Campos recriados pelo próprio ER depois da filtragem não disparam nova filtragem.
+- **Onde aplica:** só com a Mesa na tela (`#divMesaCredito` e `#tabMesaCreditoLista`) e com os campos de data dentro do filtro da Mesa (`#dlgFiltrosMesaCredito`) ou da tela dela. Campos com o mesmo id em outra tela (ex.: Fila de Propostas) são ignorados.
+- **Quando não aplica:** enquanto outra função do painel usa o sistema (`mesaOcupado`: coleta de relatório, download de CCBs, consulta CAC, busca do topo, navegação automática). A refiltragem chama `objMesaCredito.MesaCredito()`, que troca a tela; no meio dessas funções ela as derrubava.
+- **Formato da data:** campo de texto recebe `DD/MM/AAAA`; campo de data nativo (`type="date"`) recebe `AAAA-MM-DD` (`mesaValorCampo`/`mesaLerCampo`). Se o campo não aceitar a data, nada é refiltrado e aparece um aviso único.
+- **Trava de segurança:** `mesaFiltrando` volta a `false` sozinho depois de `2 × MESA_HOJE_ESPERA_MS + 1 s`, para a Mesa nunca ficar presa como "não pronta".
+- **Hotfix v13.54.1 (09/12/2026):** depois de uma atualização do ER, a refiltragem entrava em loop (cada filtragem recriava os campos e o painel aplicava de novo, repetindo "Mesa de Crédito filtrada no dia de hoje"). Isso tirava a Fila da tela no download de CCBs e deixava a Mesa sempre "não pronta" para a busca do topo/CAC. Reproduzido em simulação (40 refiltragens em 40 conferências na v13.54.0; 1 na v13.54.1). O que exatamente mudou no ER não foi confirmado na tela real.
 - **Leitura da tela:** enquanto refiltra (`mesaFiltrando`), a Mesa não conta como pronta para a navegação automática; as funções que leem a lista esperam a lista nova.
 - **Teste no ER real (08/11/2026):** de 06–08/11, com 135 propostas, para 08–08/11, com 25 propostas, todas com a data de situação de hoje (o filtro do sistema está em "DATA SITUAÇÃO").
+
+| Parâmetro (`CONFIG`) | Valor padrão | Descrição |
+|---|---|---|
+| `MESA_HOJE_CONFERE_MS` | 700 ms | Intervalo entre conferências da tela da Mesa |
+| `MESA_HOJE_ESPERA_MS` | 15 000 ms | Espera máxima pela lista da Mesa antes/depois de aplicar as datas |
+| `MESA_HOJE_INTERVALO_MS` | 30 000 ms | Intervalo mínimo entre duas aplicações automáticas (evita loop) |
 
 ---
 
 ## Busca de Cliente
 
-**Linhas:** 9138 – 9448  
+**Linhas:** 9339 – 9644  
 **Armazenamento:** `sessionStorage` da aba (não persiste entre sessões)
 
 ---
@@ -87,6 +98,10 @@ A busca não altera nenhum dado no sistema. Ela apenas lê e exibe informações
 
 Os resultados ficam no `sessionStorage` da aba. Fechar a aba ou recarregar limpa os resultados. Isso evita que dados de clientes fiquem persistidos no navegador além do necessário.
 
+
+### Fila de Propostas na busca (desde a v13.54.1)
+
+Sem resultado na Mesa, a busca procura na Fila **direto** (`bsFila` → `erFilaReq`): `/FilaPropostas/FilaPropostasLista` com todas as situações (`'00'`), desde `CCB_BUSCA_DESDE` (01/01/2020) até hoje, pela data de inclusão. Até a v13.54.0 usava o modelo aprendido da última pesquisa feita na tela (GM `filaReqModelo`), que guardava as datas e os filtros daquele dia; com o ER abrindo a Fila só com o dia de hoje (12/2026), propostas antigas não apareciam. O modelo continua sendo gravado quando alguém pesquisa na Fila, mas não é mais usado. "Não foi localizada nenhuma proposta" do ER vale como nenhum resultado.
 ---
 
 ## Relação entre os módulos
