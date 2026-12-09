@@ -3,7 +3,7 @@
 // @name:pt-BR   PaymobiFin - Assistente
 // @name:pt      PaymobiFin - Assistente
 // @namespace    mobfacil-planilha
-// @version      13.48.0
+// @version      13.54.1
 // @author       Arthur
 // @description  PaymobiFin - Assistente: atendimento (negociação e renegociação), histórico da equipe, lembretes, relatórios, CCBs e troca rápida de contas
 // @include      /^https?:\/\/paymobi(-app)?\.ercard\.com\.br(:\d+)?\/.*/
@@ -31,7 +31,7 @@
   'use strict';
 
   // versão: lida do cabeçalho (@version) pelo Tampermonkey; o número só existe num lugar
-  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.48.0');
+  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.54.1');
   const TITULO = 'PaymobiFin - Assistente';
   const CONFIG = {
     TEMPO_MAX: 120,         // s máximos por proposta (janela principal)
@@ -142,6 +142,8 @@
     ],
     VAZIAS_APOS_ID: 3,     // colunas entre a Proposta e a Qtd Restritivos (Nome, CPF, IMEI)
     TIMEOUT_CCB: 20,        // s máximos esperando cada resposta do sistema no download de CCB
+    CCB_LER_DIAS: 14,       // dias para trás (data de inclusão) lidos da Fila por "Ler propostas elegíveis" quando a tela não tem a lista
+    CCB_BUSCA_DESDE: '01/01/2020', // início do período na pesquisa direta da Fila (CCBs e busca do topo), sem depender dos filtros da tela
     // Analisar proposta (aba do menu Mais)
     AN_ESPERA: 35,          // s máximos esperando o MobFacil (iframe escondido) devolver o resultado do motor
     AN_KYC_DIAS: 3,         // dias: depois disso, "sem ícone 🚫 da BMP na Fila" não confirma mais (o ícone some com o tempo)
@@ -162,6 +164,7 @@
     LOGIN_AUTO_OUTRA_ABA_LIMITE_S: 30, // s depois dos quais o login de outra aba é dado como abandonado e esta aba assume
     MESA_HOJE_CONFERE_MS: 700,    // ms entre conferências da tela da Mesa de Crédito (filtro de datas do dia)
     MESA_HOJE_ESPERA_MS: 15000,   // ms máximos esperando a lista da Mesa carregar antes/depois de aplicar as datas do dia
+    MESA_HOJE_INTERVALO_MS: 30000, // ms mínimos entre duas aplicações automáticas das datas do dia (evita refiltrar em loop)
     PD_PAUSA_MS: 150,       // ms entre um detalhe e outro no Relatório de Pendências (não sobrecarrega o ER)
     PF_PAUSA_MS: 300,       // ms entre um cliente e outro ao adicionar CPFs colados na lista PEFIN (não sobrecarrega o ER)
     RD_PAUSA_IA: 4000,      // ms entre uma conversa e outra na análise (respeita o limite do plano grátis do Gemini)
@@ -2508,6 +2511,7 @@
               <button id="mf-fal" class="cinza">Faltantes</button>
               <button id="mf-dbg" class="cinza">Diagnóstico</button>
             </div>
+            <button id="mf-dbg-tela" class="cinza" style="width:100%;margin-top:8px" title="Copia só a estrutura da tela do ER (nomes de tabelas, colunas, campos e funções), sem dados de clientes. Use quando uma função disser que não achou algo na tela.">Diagnóstico da tela (sem dados de clientes)</button>
           </details>
         </div>
         <div id="mf-msg"></div>
@@ -4164,6 +4168,97 @@
       }, null, 1), 'text');
       msg('Diagnóstico copiado.');
     };
+    /* Diagnóstico da tela: SÓ a estrutura da página do ER (ids, classes, títulos de colunas, tipos de campo, nomes de
+       funções dos onclick e dos objetos do sistema), para descobrir o que mudou numa atualização do ER. Nada de conteúdo
+       de células, valores de campos, endereço com parâmetros ou dados de clientes. Não grava nada. */
+    function erEstruturaTela() {
+      const fora = el => !painel.contains(el);
+      const qtd = sel => { try { return [...document.querySelectorAll(sel)].filter(fora).length; } catch (_) { return -1; } };
+      const visivel = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+      const funcoes = raiz => [...new Set([...raiz.querySelectorAll('[onclick]')].map(e => (String(e.getAttribute('onclick')).match(/[\w$.]+(?=\s*\()/) || [''])[0]).filter(Boolean))].slice(0, 12);
+      const metodos = nome => { try { const o = PAGINA[nome]; return o ? Object.keys(o).filter(k => typeof o[k] === 'function').slice(0, 30) : null; } catch (_) { return null; } };
+      const tabelas = [...document.querySelectorAll('table')].filter(fora).slice(0, 25).map(t => {
+        const corpo = t.querySelectorAll('tbody tr');
+        return { id: t.id, classe: t.className, visivel: visivel(t), dentroDe: (t.parentElement && t.parentElement.closest('[id]') || {}).id || '',
+          linhas: corpo.length, colunas: [...t.querySelectorAll('thead th')].map(th => limpoTxt(th.textContent)).slice(0, 15),
+          celulasPrimeiraLinha: corpo[0] ? corpo[0].cells.length : 0, funcoes: funcoes(t) };
+      });
+      const campos = [...document.querySelectorAll('input[id], select[id], textarea[id]')].filter(fora).slice(0, 60)
+        .map(el => ({ id: el.id, tag: el.tagName.toLowerCase(), tipo: el.type || '', visivel: visivel(el), preenchido: !!el.value }));
+      const blocos = [...document.querySelectorAll('[id]')].filter(el => fora(el) && /fila|mesa|proposta|central|dlg/i.test(el.id)).slice(0, 60)
+        .map(el => ({ id: el.id, tag: el.tagName.toLowerCase(), visivel: visivel(el) }));
+      const menu = [...new Set([...document.querySelectorAll('a[onclick*="MostraConsulta"]')].filter(fora)
+        .map(a => (String(a.getAttribute('onclick')).match(/MostraConsulta\(\s*['"]([^'"]+)/) || [])[1]).filter(Boolean))];
+      // esqueleto de um bloco (ex.: a Fila em cartões): tag, id, classes, nomes de atributos data-*, função do onclick com os
+      // argumentos mascarados e só o TAMANHO do texto; dos irmãos iguais (cartões repetidos) só os 2 primeiros entram inteiros
+      const mascarar = v => String(v || '').replace(/'[^']*'|"[^"]*"/g, "'…'").replace(/\d+/g, '#').slice(0, 120);
+      let nos = 0;
+      const esqueleto = (el, prof) => {
+        if (!el || nos++ > 250 || prof > 9) return null;
+        const o = { tag: el.tagName.toLowerCase() };
+        if (el.id) o.id = el.id;
+        if (el.className && typeof el.className === 'string') o.classe = el.className.slice(0, 80);
+        const dados = [...el.attributes].map(a => a.name).filter(n => /^data-|^documento$|^nome$|^proposta/i.test(n));
+        if (dados.length) o.atributos = dados;
+        if (el.getAttribute('onclick')) o.onclick = mascarar(el.getAttribute('onclick'));
+        if (el.getAttribute('href') && /javascript/i.test(el.getAttribute('href'))) o.href = mascarar(el.getAttribute('href'));
+        const texto = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
+        if (texto) o.texto = texto.length + ' caracteres';
+        const filhos = [...el.children];
+        if (filhos.length) {
+          const vistos = {};
+          o.filhos = [];
+          filhos.forEach(f => {
+            const ch = f.tagName + '.' + f.className;
+            vistos[ch] = (vistos[ch] || 0) + 1;
+            if (vistos[ch] <= 2) { const e = esqueleto(f, prof + 1); if (e) o.filhos.push(e); }
+          });
+          const rep = Object.entries(vistos).filter(([, n]) => n > 2).map(([k, n]) => k.slice(0, 60) + ' ×' + n);
+          if (rep.length) o.repetidos = rep;
+        }
+        return o;
+      };
+      const raizFila = document.querySelector('#divFilaPropostas');
+      // código das funções do próprio ER (não é dado de cliente): mostra as rotas e os parâmetros que a tela usa agora
+      const fonte = (obj, nomes) => { const r = {}; try { const o = PAGINA[obj]; if (o) nomes.forEach(n => { if (typeof o[n] === 'function') r[n] = String(o[n]).slice(0, 2500); }); } catch (_) {} return r; };
+      let telasProntas = {};
+      try { telasProntas = Object.fromEntries(Object.keys(TELAS).map(k => [k, TELAS[k].pronta()])); } catch (_) {}
+      return {
+        versao: VERSAO, geradoEm: new Date().toISOString(), pagina: location.hostname + location.pathname,
+        telasProntas, mesaFiltrando, navAuto: cfg('navAuto'), mesaHoje: cfg('mesaHoje'),
+        ocupado: { coleta: executando, ccb: ccb.rodando, cac: cacOcupado, busca: bsOcupado },
+        seletoresDoPainel: Object.fromEntries(['#tabPropostasLista', '#txtPropostasPesquisa', '#divDetalhePropostaBody', '#dlgDetalheProposta',
+          '#divMesaCredito', '#tabMesaCreditoLista', '#dlgFiltrosMesaCredito', '#txtDataInicial', '#txtDataFinal', '#divPrincipal',
+          '#txtCaminhoSistema', '#tabCentralClientes'].map(s => [s, qtd(s)])),
+        objetosDoSistema: { objFilaPropostas: metodos('objFilaPropostas'), objMesaCredito: metodos('objMesaCredito'),
+          MostraConsulta: (() => { try { return typeof PAGINA.MostraConsulta; } catch (_) { return '?'; } })(),
+          jQuery: (() => { try { return !!PAGINA.jQuery; } catch (_) { return false; } })() },
+        menu, blocos, tabelas, campos,
+        estruturaFila: raizFila ? esqueleto(raizFila, 0) : null,
+        // documentos da proposta aberta na janela de detalhe: nome com os números mascarados, classe e se o id se repete
+        documentosDetalhe: (() => { const r = document.querySelector('#divDetalhePropostaBody'); if (!r) return null; const ids = {};
+          return [...r.querySelectorAll('[documento]')].slice(0, 40).map(el => { const id = el.getAttribute('documento') || ''; ids[id] = (ids[id] || 0) + 1;
+            return { nome: mascarar(el.getAttribute('nome') || ''), tag: el.tagName.toLowerCase(), classe: String(el.className || '').slice(0, 60), idRepetido: ids[id] > 1 }; }); })(),
+        // filtros da Fila (configuração da tela, não dado de cliente): datas e a opção escolhida em cada lista; a pesquisa fica de fora
+        filtrosFila: (() => { const fm = document.querySelector('#frmFiltroFilaPropostas'); if (!fm) return null; const o = {};
+          fm.querySelectorAll('input[id], select[id]').forEach(el => {
+            if (el.tagName === 'SELECT') o[el.id] = [...el.selectedOptions].map(op => op.value + ' = ' + limpoTxt(op.textContent)).slice(0, 5);
+            else if (/data/i.test(el.id)) o[el.id] = el.value;
+            else o[el.id] = el.value ? '(preenchido)' : '';
+          }); return o; })(),
+        // texto dos avisos do próprio ER (alertas/parágrafos vermelhos fora do painel): mensagem do sistema, não dado de cliente
+        avisosDoEr: [...document.querySelectorAll('.bg-danger, .alert, .callout, .text-danger, .bg-warning')].filter(el => fora(el) && visivel(el))
+          .map(el => limpoTxt(el.textContent).slice(0, 200)).filter(Boolean).slice(0, 10),
+        funcoesFila: fonte('objFilaPropostas', ['FilaPropostas', 'FilaPropostasCards', 'FilaPropostasDetalhe', 'AgrupaPropostas',
+          'MostraDetalheProposta', 'DetalheProposta', 'DetalhePropostaCard', 'FiltrosFilaProposta']),
+      };
+    }
+    $('#mf-dbg-tela').onclick = () => {
+      try {
+        GM_setClipboard(JSON.stringify(erEstruturaTela(), null, 1), 'text');
+        msg('Diagnóstico da tela copiado (só a estrutura da página, sem dados de clientes). Cole na conversa com quem está corrigindo o erro.');
+      } catch (e) { msg('Não consegui montar o diagnóstico da tela: ' + e.message); }
+    };
 
     /* ================= CCBs (Fila de Propostas) =================
        Mesma lógica do script antigo do Console, usando as funções do próprio sistema:
@@ -4190,8 +4285,8 @@
       const sit = ths.findIndex(x => /^sit\b|situa/.test(x)), cli = ths.findIndex(x => /client|nome/.test(x)), ass = ths.findIndex(x => /assina/.test(x));
       return sit >= 0 && cli >= 0 && ass >= 0 ? { sit, cli, ass } : COLS_FILA;
     }
-    function linhasFila() {
-      const tab = document.querySelector('#tabPropostasLista');
+    function linhasFila(raiz) {
+      const tab = (raiz || document).querySelector('#tabPropostasLista');
       if (!tab) return [];
       const ci = colunasFila(tab);
       return [...tab.querySelectorAll('tbody tr')].map(tr => {
@@ -4236,20 +4331,41 @@
       return null;
     };
 
+    /* Fila consultada DIRETO no ER (a mesma rota da tela, /FilaPropostas/FilaPropostasLista), com filtros fixos: todas as
+       situações ('00'), período e tipo de data informados. Desde 12/2026 o ER abre a Fila sem a lista e os filtros da tela
+       podem não trazer nada ("Não foi localizada nenhuma proposta nas condições apresentadas"); assim as CCBs não dependem
+       deles. Mesmo padrão de ibLista/anFila. Retorna { linhas } (formato de linhasFila), { linhas: [], aviso } ou { erro }. */
+    const erHojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    async function erFilaReq(termo, ini, fim, tipoData) {
+      const r = await cacReq('/FilaPropostas/FilaPropostasLista', { strDados: JSON.stringify({ strDataInicial: ini, strDataFinal: fim, strLojista: '', strLoja: '', strProduto: '',
+        strSituacao: '00', strPontoAtendimento: '', strPromotora: '', strPromotoraFilial: '', strVisualizacao: 'N', strNomePesquisa: termo || '', strSituacaoDocumentos: '',
+        strPagamento: '', strConveniada: '', strStatusAssinatura: '', strParceiro: '', lstPlanos: [], strCodigoEmprestimo: '', strDataVencimentoLiberacaoInicial: '',
+        strDataVencimentoLiberacaoFinal: '', strTipoData: tipoData || 'INCLUSAO', strAnalista: '' }) });
+      if (r.erro) return { erro: 'o ER não respondeu (' + r.erro + ')' };
+      if (ehLogin(r.texto)) return { erro: 'A sessão do ER expirou. Entre no ER de novo e tente outra vez.', sessao: true };
+      if (!r.ok) return { erro: 'o ER respondeu com erro (HTTP ' + r.status + ')' };
+      return { doc: cacDoc(r.texto) };
+    }
+    async function erFilaLista(termo, ini, fim, tipoData) {
+      const q = await erFilaReq(termo, ini, fim, tipoData);
+      if (q.erro) return q;
+      const doc = q.doc;
+      if (!doc.querySelector('#tabPropostasLista')) {
+        const aviso = limpoTxt((doc.querySelector('.bg-danger, .alert, .callout, .text-danger') || doc.body || {}).textContent).slice(0, 200);
+        return /n[ãa]o foi localizada/i.test(aviso) ? { linhas: [], aviso } : { erro: 'a resposta não trouxe a Fila de Propostas' + (aviso ? ' (ER: "' + aviso + '")' : '') };
+      }
+      return { linhas: linhasFila(doc) };
+    }
+
     async function baixarUmaCCB(item, ign, jaBaixadas) {
       const porNumero = /^\d+$/.test(item);
       const casa = l => (porNumero ? l.numero === item || l.id === item : normalizarNome(l.nome) === normalizarNome(item));
       let linhas = linhasFila();
       if (!linhas.some(casa)) {
-        // 1. pesquisa no sistema
-        const campo = PAGINA.document.querySelector('#txtPropostasPesquisa');
-        if (!campo) throw new ErroCCB('Campo de pesquisa da fila não encontrado.', true);
-        await aguardarResposta('/FilaPropostas/FilaPropostasLista', () => {
-          campo.value = item;
-          PAGINA.jQuery(campo).trigger('input');
-          PAGINA.objFilaPropostas.FilaPropostas('X');
-        });
-        linhas = linhasFila();
+        // 1. pesquisa direto no ER (todas as situações, desde CCB_BUSCA_DESDE): não depende dos filtros da tela da Fila
+        const r = await erFilaLista(item, CONFIG.CCB_BUSCA_DESDE, erHojeBR(), 'INCLUSAO');
+        if (r.erro) throw new ErroCCB(r.erro, true);
+        linhas = r.linhas;
       }
       // 2. exatamente uma proposta efetivada e assinada
       const corresp = linhas.filter(casa);
@@ -4281,7 +4397,10 @@
       // 4. documentos: as CCBs assinadas (normalmente uma; com mais de uma, baixa todas para conferência manual)
       await aguardarResposta('/FilaPropostas/DetalhePropostaDocumentos', () => PAGINA.objFilaPropostas.DetalheProposta('D'));
       const docs = [...(document.querySelector('#divDetalhePropostaBody') || document).querySelectorAll('.product-info[documento][nome]')];
-      const ccbs = docs.filter(el => /^CCB ASSINADA_.*\.PDF$/i.test(el.getAttribute('nome') || ''));
+      // o mesmo documento pode aparecer mais de uma vez na janela do ER (mesmo id): conta e baixa uma vez só
+      const vistosDoc = new Set();
+      const ccbs = docs.filter(el => /^CCB ASSINADA_.*\.PDF$/i.test(el.getAttribute('nome') || ''))
+        .filter(el => { const k = el.getAttribute('documento') || ''; if (vistosDoc.has(k)) return false; vistosDoc.add(k); return true; });
       if (!ccbs.length) throw new ErroCCB('CCB assinada não encontrada nos documentos');
       if (ccbs.some(el => !/^\d+$/.test(el.getAttribute('documento') || ''))) throw new ErroCCB('identificador do documento inválido');
       // ordem do documento no sistema (id crescente): CCB1 = a mais antiga
@@ -4317,14 +4436,34 @@
     }
 
     const ccbStatus = t => ($('#mf-ccb-st').textContent = t);
-    $('#mf-ccb-ler').onclick = () => {
-      if (ccb.rodando) return;
-      const ls = linhasFila();
-      if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia: pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas.');
+    let ccbCarregando = false;
+    $('#mf-ccb-ler').onclick = async () => {
+      if (ccb.rodando || ccbCarregando) return;
+      // desde 12/2026 o ER abre a Fila de Propostas sem a lista (só os filtros e a pesquisa): carrega a lista como o botão
+      // "Filtrar" do sistema (objFilaPropostas.FilaPropostas('X'), com os filtros da tela) e espera a resposta
+      let ls = linhasFila(), periodo = '';
+      if (!ls.length) {
+        // lista fora da tela: lê direto no ER, todas as situações, nos últimos CCB_LER_DIAS dias pela data de inclusão.
+        // As datas do filtro da tela NÃO são usadas: o ER abre a Fila só com o dia de hoje e "Data situação" (visto em
+        // 09/12/2026), o que quase nunca traz as efetivadas. A pesquisa digitada na Fila, se houver, continua valendo.
+        const f = sel => { const el = document.querySelector(sel); return el ? String(el.value || '').trim() : ''; };
+        const ini = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() - CONFIG.CCB_LER_DIAS * 864e5));
+        const fim = erHojeBR(), tipo = 'INCLUSAO';
+        ccbCarregando = true; $('#mf-ccb-ler').disabled = true;
+        msg('Lendo a Fila direto no ER (todas as situações, ' + ini + ' a ' + fim + ')…');
+        try {
+          const r = await erFilaLista(f('#txtPropostasPesquisa'), ini, fim, tipo);
+          if (r.erro) return msg('Não consegui ler a Fila: ' + r.erro);
+          if (!r.linhas.length) return msg('A Fila não tem propostas incluídas de ' + ini + ' a ' + fim + (r.aviso ? ' (ER: "' + r.aviso + '")' : '') + '. Digite os nomes/números e clique em Baixar CCBs (cada proposta é pesquisada sem depender do período).');
+          // o ER devolve no máximo 500 propostas por consulta: com 500, a lista pode ter vindo cortada
+          ls = r.linhas; periodo = ' (incluídas de ' + ini + ' a ' + fim + (ls.length >= 500 ? '; ATENÇÃO: o ER limita a 500 por consulta e a lista pode estar incompleta' : '') + ')';
+        } finally { ccbCarregando = false; $('#mf-ccb-ler').disabled = false; }
+      }
+      if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia (nenhuma proposta nos filtros da Fila): ajuste o filtro ou pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');
       const ign = cfg('ignorarCanceladasTestes');
       const eleg = ls.filter(l => elegivelCCB(l) && !(ign && motivoIgnorar(l.cels)));
       $('#mf-ccb-lista').value = [...new Set(eleg.map(l => l.numero || l.id))].join('\n');
-      msg(eleg.length + ' de ' + ls.length + ' propostas da fila estão efetivadas e assinadas. Revise a lista e clique em Baixar CCBs.');
+      msg(eleg.length + ' de ' + ls.length + ' propostas da fila' + periodo + ' estão efetivadas e assinadas. Revise a lista e clique em Baixar CCBs.');
     };
     $('#mf-ccb-parar').onclick = () => { if (ccb.rodando) { ccb.parar = true; ccbStatus('Parando depois do download atual...'); } };
     $('#mf-ccb-baixar').onclick = async () => {
@@ -9208,8 +9347,8 @@
     /* ================= BUSCA DE CLIENTE (central, somente leitura) =================
        Aceita CPF (11 dígitos), nº da proposta (3 a 9 dígitos) ou nome (parte). Fontes, todas do próprio sistema:
          · Mesa de Crédito: GET /MesaCredito/MesaCreditoLista?strDados={...strNomePesquisa} (busca no servidor por nº, CPF ou nome)
-         · Fila de Propostas: a MESMA requisição que a tela da Fila faz ao pesquisar (qualquer data). O formato é aprendido
-           quando você pesquisa na Fila (ou baixa CCBs) — nada é inventado; sem esse modelo, a Fila não é usada.
+         · Fila de Propostas: /FilaPropostas/FilaPropostasLista direto (erFilaReq: todas as situações, desde CCB_BUSCA_DESDE,
+           data de inclusão), sem depender dos filtros da tela. O modelo aprendido (GM 'filaReqModelo') ainda é gravado, mas não é mais usado.
          · Proposta escolhida: aba Cliente (/MesaCredito/MesaAnaliseCliente) e detalhe (/MesaCredito/MesaAnaliseProposta)
          · Cobrança: Consulta CAC pelo CPF (conta master quando precisar; troca e volta como no módulo CAC)
        Identidade: nada é preenchido antes de existir UM cliente escolhido; os dados do CAC só entram se o CPF bate.
@@ -9262,20 +9401,15 @@
       return linhas ? { linhas } : { erro: ehLogin(r.texto) ? 'sessão expirada' : 'resposta da Mesa sem a lista de propostas' };
     }
     // Fila: só com o modelo aprendido da própria tela da Fila
+    // Fila consultada direto (erFilaReq): todas as situações, desde CCB_BUSCA_DESDE, pela data de inclusão. Até a v13.54.0
+    // usava o modelo aprendido da pesquisa feita na tela (GM 'filaReqModelo'), que congelava as datas e filtros daquele dia:
+    // com o ER abrindo a Fila só com hoje (12/2026), propostas antigas não apareciam.
     async function bsFila(termo) {
-      const mod = GM_getValue('filaReqModelo', null);
-      if (!mod || !mod.url || !/\{\{termo\}\}/.test(mod.dados || '')) return { semModelo: true };
-      const dados = mod.dados.replace('{{termo}}', encodeURIComponent(termo)).replace(/(^|&)_=\d+/, '$1_=' + Date.now());   // anti-cache do jQuery renovado
-      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_REDE * 1000);
-      try {
-        const url = cacBase() + mod.url;
-        const r = await fetch(mod.metodo === 'POST' ? url : url + (url.includes('?') ? '&' : '?') + dados,
-          mod.metodo === 'POST' ? { method: 'POST', credentials: 'include', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' }, body: dados }
-            : { credentials: 'include', signal: ctl.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-        const t = await r.text();
-        const linhas = r.ok ? bsLinhasFila(cacDoc(t)) : null;
-        return linhas ? { linhas } : { erro: 'Fila respondeu HTTP ' + r.status };
-      } catch (_) { return { erro: 'Fila: erro de rede' }; } finally { clearTimeout(tm); }
+      const q = await erFilaReq(termo, CONFIG.CCB_BUSCA_DESDE, erHojeBR(), 'INCLUSAO');
+      if (q.erro) return { erro: 'Fila: ' + q.erro };
+      const linhas = bsLinhasFila(q.doc);
+      if (linhas) return { linhas };
+      return /n[ãa]o foi localizada/i.test(limpoTxt(q.doc.body && q.doc.body.textContent)) ? { linhas: [] } : { erro: 'Fila: a resposta não trouxe a lista' };
     }
     // aprende o formato da pesquisa da Fila quando VOCÊ pesquisa nela (o termo vira {{termo}}; nada pessoal é guardado)
     (() => {
@@ -9391,7 +9525,7 @@
         // sem proposta encontrada: pelo CPF/nome, só o CAC (cadastro e cobrança)
         if (!cands.length) {
           if (tipo === 'proposta') { bsSet(null); bsStatus(''); return msg('Proposta ' + busca + ' não encontrada' + (res.erro ? ' (' + res.erro + ')' : '') + '.'); }
-          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg('Nenhum cliente encontrado na Mesa' + (GM_getValue('filaReqModelo', null) ? ' nem na Fila' : '') + ' para "' + termoBruto + '".'); }
+          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg('Nenhum cliente encontrado na Mesa nem na Fila para "' + termoBruto + '".'); }
           bsSet({ termo: busca, tipo, quando: Date.now(), etapa: 'cac', soCac: true, cacDesde: Date.now() });
           bsStatus('Nada na Mesa: consultando o CAC...');
           $('#mf-cac-termo').value = busca;
@@ -9529,10 +9663,26 @@
        põe as datas do dia nos campos do próprio filtro (#txtDataInicial / #txtDataFinal, na janela de filtros) e refiltra
        como o botão "Filtrar" (waitingDialog.show() + objMesaCredito.MesaCredito()). Se o funcionário mudar as datas, elas
        ficam guardadas para o mesmo dia (GM 'mesaDatas' = { dia, ini, fim }); no dia seguinte volta para hoje.
-       Cada abertura da Mesa recria os campos: o painel aplica uma vez por campo novo. Enquanto refiltra, a tela da Mesa
+       Cada abertura da Mesa recria os campos: o painel aplica uma vez por abertura (ver as proteções abaixo). Enquanto refiltra, a tela da Mesa
        não conta como pronta (as funções que leem a lista esperam a lista nova). Desligável em Configurações. */
     const mesaHojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const mesaVistos = new WeakSet();
+    // hotfix 09/12/2026: depois de uma atualização do ER, a refiltragem entrava em loop (cada filtragem recriava os campos
+    // e o painel aplicava de novo), tirando a Fila da tela no download de CCBs e travando a busca do topo/CAC.
+    // Proteções: uma tentativa por abertura da Mesa (a próxima só depois de sair da tela da Mesa e com MESA_HOJE_INTERVALO_MS), nada
+    // enquanto outra função do painel usa o sistema, só com a Mesa na tela e campos do filtro dela, e data no formato do campo.
+    let mesaTentou = false, mesaUltima = 0;
+    const mesaOcupado = () => executando || ccb.rodando || cacOcupado || bsOcupado || bsNavegando || navOcupado;
+    // campo de data nativo (<input type=date>) usa AAAA-MM-DD; o campo de texto do ER, DD/MM/AAAA
+    const mesaValorCampo = (el, br) => {
+      if (String(el.type).toLowerCase() !== 'date') return br;
+      const m = String(br).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      return m ? m[3] + '-' + m[2] + '-' + m[1] : br;
+    };
+    const mesaLerCampo = el => {
+      const v = el.value.trim(), m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? m[3] + '/' + m[2] + '/' + m[1] : v;
+    };
     function mesaDatasDoDia() {
       const h = mesaHojeBR(), s = GM_getValue('mesaDatas', null);
       return s && s.dia === h && s.ini && s.fim ? { ini: s.ini, fim: s.fim } : { ini: h, fim: h };
@@ -9542,20 +9692,31 @@
       while (Date.now() < ate) { let n = 0; try { n = PAGINA.jQuery ? PAGINA.jQuery.active : 0; } catch (_) {} if (!n) return; await sleep(200); }
     };
     async function mesaAplicarDatas() {
+      // saiu da tela da Mesa: a próxima abertura pode aplicar de novo (não durante a refiltragem, quando a lista some e volta)
+      if (!document.querySelector('#divMesaCredito')) { if (!mesaFiltrando) mesaTentou = false; return; }
+      if (!document.querySelector('#tabMesaCreditoLista')) return;
       const di = document.querySelector('#txtDataInicial'), df = document.querySelector('#txtDataFinal');
-      if (!di || !df || mesaVistos.has(di) || painel.contains(di) || !document.querySelector('#divMesaCredito')) return;
+      if (!di || !df || mesaVistos.has(di) || painel.contains(di)) return;
+      // os campos têm que ser do filtro da Mesa (janela de filtros dela ou a própria tela), não de outra tela
+      const filtro = document.querySelector('#dlgFiltrosMesaCredito'), tela = document.querySelector('#divMesaCredito');
+      if (!((filtro && filtro.contains(di)) || (tela && tela.contains(di)))) return;
       mesaVistos.add(di);
       // mudança feita pelo funcionário (não pelo painel) = escolha do dia
-      const guardar = () => { if (!mesaFiltrando) GM_setValue('mesaDatas', { dia: mesaHojeBR(), ini: di.value.trim(), fim: df.value.trim() }); };
+      const guardar = () => { if (!mesaFiltrando) GM_setValue('mesaDatas', { dia: mesaHojeBR(), ini: mesaLerCampo(di), fim: mesaLerCampo(df) }); };
       [di, df].forEach(x => { x.addEventListener('change', guardar); x.addEventListener('input', guardar); });
-      if (!cfg('mesaHoje')) return;
+      if (!cfg('mesaHoje') || mesaTentou || mesaOcupado() || Date.now() - mesaUltima < CONFIG.MESA_HOJE_INTERVALO_MS) return;
       const alvo = mesaDatasDoDia();
-      if (di.value.trim() === alvo.ini && df.value.trim() === alvo.fim) return;
+      if (mesaLerCampo(di) === alvo.ini && mesaLerCampo(df) === alvo.fim) return;
+      mesaTentou = true; mesaUltima = Date.now();   // uma tentativa por abertura: mesmo que o ER recrie os campos, não refiltra de novo
       mesaFiltrando = true;
+      const limite = setTimeout(() => { mesaFiltrando = false; }, CONFIG.MESA_HOJE_ESPERA_MS * 2 + 1000);   // nunca prende a Mesa como "não pronta"
       try {
         await sleep(300); await mesaAjaxLivre();   // a lista padrão termina de carregar antes (sem duas respostas disputando a tela)
-        if (!di.isConnected) return;
-        di.value = alvo.ini; df.value = alvo.fim;
+        if (!di.isConnected || mesaOcupado()) return;
+        di.value = mesaValorCampo(di, alvo.ini); df.value = mesaValorCampo(df, alvo.fim);
+        if (mesaLerCampo(di) !== alvo.ini || mesaLerCampo(df) !== alvo.fim) {
+          return msg('Não consegui pôr as datas do dia no filtro da Mesa (o campo não aceitou a data). A Mesa ficou com as datas do sistema; filtre pelo botão do sistema se precisar.');
+        }
         const o = PAGINA.objMesaCredito;
         if (!o || typeof o.MesaCredito !== 'function') return;
         try { if (PAGINA.waitingDialog) PAGINA.waitingDialog.show(); } catch (_) {}
@@ -9563,7 +9724,7 @@
         await sleep(300); await mesaAjaxLivre();
         const ok = alvo.ini === alvo.fim && alvo.ini === mesaHojeBR();
         msg('Mesa de Crédito filtrada ' + (ok ? 'no dia de hoje (' + alvo.ini + ').' : 'de ' + alvo.ini + ' a ' + alvo.fim + ' (as datas que você escolheu hoje).'));
-      } catch (_) {} finally { mesaFiltrando = false; }
+      } catch (_) {} finally { clearTimeout(limite); mesaFiltrando = false; }
     }
     setInterval(() => { mesaAplicarDatas(); }, CONFIG.MESA_HOJE_CONFERE_MS);
     const exigirTela = (sel, t) => {

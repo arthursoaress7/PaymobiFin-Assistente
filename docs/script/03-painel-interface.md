@@ -48,7 +48,7 @@ No fim do `<style>` do painel há um bloco só de CSS, todo escopado em `#mf-p[d
 
 ```
 ┌─────────────────────────────────────┐
-│ ■ PaymobiFin - Assistente  v13.48.0 │  ← barra de título (arrastar, minimizar)
+│ ■ PaymobiFin - Assistente  v13.54.1 │  ← barra de título (arrastar, minimizar)
 ├─────────────────────────────────────┤
 │ Atendimento | Histórico | Agenda | Relatórios | Mais ▾ │  ← abas
 ├─────────────────────────────────────┤
@@ -207,6 +207,23 @@ A aba de Configurações é montada por `atualizarConfigUI()` e expõe todas as 
 | `cacPosicaoGeral` | `true` | Abre Posição Geral na CAC |
 | `navAuto` | `true` | Navegação automática de tela |
 | `equipeAtiva` | `false` | Compartilhamento com a equipe (Pusher) |
+
+### Diagnóstico da tela (sem dados de clientes)
+
+Botão em Configurações > Painel, navegação e diagnóstico (`#mf-dbg-tela`, função `erEstruturaTela`, desde a v13.54.1). Copia para a área de transferência **só a estrutura** da página do ER, para descobrir o que mudou depois de uma atualização do ER sem precisar abrir o console (funciona em qualquer navegador com Tampermonkey, como o Opera):
+
+- versão do painel, servidor e caminho da página (sem parâmetros), telas prontas (`TELAS`), `mesaFiltrando`, opções `navAuto`/`mesaHoje` e funções do painel em andamento;
+- quantos elementos existem para cada seletor que o painel usa (`#tabPropostasLista`, `#txtPropostasPesquisa`, `#divMesaCredito`, `#txtDataInicial`...);
+- nomes das funções de `objFilaPropostas`/`objMesaCredito`, itens `MostraConsulta` do menu;
+- tabelas: id, classe, visível, bloco onde estão, quantidade de linhas, **títulos** das colunas, células da 1ª linha e nomes das funções dos `onclick`;
+- campos e blocos com id: id, tipo, visível e se está preenchido (sem o valor).
+- esqueleto da Fila de Propostas (`#divFilaPropostas`): tag, id, classes, nomes de atributos `data-*`, função do `onclick` com os argumentos mascarados (`'…'`, dígitos como `#`) e só o **tamanho** do texto; de elementos repetidos (cartões) só os 2 primeiros entram;
+- `avisosDoEr`: texto dos avisos visíveis do próprio ER (`.bg-danger`, `.alert`, `.callout`, `.text-danger`, `.bg-warning`, até 200 caracteres cada): mensagem do sistema, não dado de cliente;
+- `filtrosFila`: configuração do filtro da Fila (`#frmFiltroFilaPropostas`): datas, opção escolhida em cada lista; os outros campos aparecem só como "(preenchido)";
+- `documentosDetalhe`: documentos da proposta aberta na janela de detalhe: nome com os números mascarados (ex.: `CCB ASSINADA_#.PDF`), tag, classe e se o id do documento se repete;
+- código das funções da Fila do próprio ER (`objFilaPropostas.FilaPropostas`, `FilaPropostasCards`, `DetalhePropostaCard`...), até 2.500 caracteres cada: mostra as rotas e parâmetros que a tela usa.
+
+Fora os avisos do ER, nunca entra conteúdo de células, valor de campo, endereço com parâmetros, cookies ou dados de clientes (item 14 do `instructions.md`). Não grava nada. A mensagem "Não achei a lista da Fila de Propostas" (CCBs) indica esse botão.
 
 ---
 

@@ -18,7 +18,7 @@ O **PaymobiFin - Assistente** é um userscript Tampermonkey que roda em dois sit
 
 **Nome antigo:** até a v13.27.1 o script se chamava `automacaomobfacil.user.js`. Esse arquivo ficou como ponte (congelado na 13.27.2) para migrar as instalações antigas e foi removido em 19/11/2026 (P4.8). Instalações que ainda apontem para o nome antigo não recebem mais atualizações: reinstalar pelo endereço de `paymobifin-assistente.user.js`.
 
-**Versão atual:** 13.48.0 (fonte de verdade: campo `@version` no cabeçalho do script — ver item 12)
+**Versão atual:** 13.54.1 (fonte de verdade: campo `@version` no cabeçalho do script — ver item 12)
 
 **Repositório:** `git@github.com:arthursoaress7/PaymobiFin-Assistente.git`  
 **Proprietário do repositório:** arthursoaress7 (pode ter permissões administrativas que o usuário atual não tem)
@@ -392,7 +392,7 @@ Ver `.github/SETUP.md`.
 - **`equipeSecret` e `equipeChave`** — idem. Nunca exibir valores.
 - **`@updateURL` aponta para `main`** — qualquer merge na `main` distribui para todos os usuários.
 - **`PAGINA.eval()`** — usado no módulo CCBs. Frágil se o site adicionar CSP restritivo.
-- **Diagnósticos (`debug`)** — nunca incluem valores pessoais.
+- **Diagnósticos (`debug`)** — nunca incluem valores pessoais. O "Diagnóstico da tela" (`erEstruturaTela`) copia só a estrutura da página do ER (ids, títulos de colunas, nomes de funções), nunca conteúdo de células nem valores de campos.
 - **Acesso ao ER** — a autenticação é o cookie de sessão do ER. Nenhum cookie, cabeçalho de sessão ou resposta do ER é gravado em `GM_setValue`, exibido no painel, enviado pelo Pusher ou registrado em log/diagnóstico. Ao mapear rotas (DevTools, HAR), remover `Cookie` e dados pessoais de clientes antes de registrar ou compartilhar.
 
 ---
