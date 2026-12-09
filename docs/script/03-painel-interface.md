@@ -48,7 +48,7 @@ No fim do `<style>` do painel há um bloco só de CSS, todo escopado em `#mf-p[d
 
 ```
 ┌─────────────────────────────────────┐
-│ ■ PaymobiFin - Assistente  v13.54.1 │  ← barra de título (arrastar, minimizar)
+│ ■ PaymobiFin - Assistente  v13.55.0 │  ← barra de título (arrastar, minimizar)
 ├─────────────────────────────────────┤
 │ Atendimento | Histórico | Agenda | Relatórios | Mais ▾ │  ← abas
 ├─────────────────────────────────────┤
@@ -226,6 +226,10 @@ Botão em Configurações > Painel, navegação e diagnóstico (`#mf-dbg-tela`, 
 Fora os avisos do ER, nunca entra conteúdo de células, valor de campo, endereço com parâmetros, cookies ou dados de clientes (item 14 do `instructions.md`). Não grava nada. A mensagem "Não achei a lista da Fila de Propostas" (CCBs) indica esse botão.
 
 ---
+
+## Busca do topo e aba CCBs
+
+O bloco "Buscar cliente" (`#mf-bs`) fica no topo em todas as abas, menos na aba CCBs: lá ele é escondido e no lugar aparece a Visualização das CCBs (`#mf-ccb-vis`), pelo CSS `#mf-p[data-aba-ativa=ccb]`. Detalhes em [CCBs e Contas](./08-ccbs-contas.md).
 
 ## Busca de proposta e detalhe
 
