@@ -392,7 +392,7 @@ Ver `.github/SETUP.md`.
 - **`equipeSecret` e `equipeChave`** — idem. Nunca exibir valores.
 - **`@updateURL` aponta para `main`** — qualquer merge na `main` distribui para todos os usuários.
 - **`PAGINA.eval()`** — usado no módulo CCBs. Frágil se o site adicionar CSP restritivo.
-- **Diagnósticos (`debug`)** — nunca incluem valores pessoais.
+- **Diagnósticos (`debug`)** — nunca incluem valores pessoais. O "Diagnóstico da tela" (`erEstruturaTela`) copia só a estrutura da página do ER (ids, títulos de colunas, nomes de funções), nunca conteúdo de células nem valores de campos.
 - **Acesso ao ER** — a autenticação é o cookie de sessão do ER. Nenhum cookie, cabeçalho de sessão ou resposta do ER é gravado em `GM_setValue`, exibido no painel, enviado pelo Pusher ou registrado em log/diagnóstico. Ao mapear rotas (DevTools, HAR), remover `Cookie` e dados pessoais de clientes antes de registrar ou compartilhar.
 
 ---

@@ -2509,6 +2509,7 @@
               <button id="mf-fal" class="cinza">Faltantes</button>
               <button id="mf-dbg" class="cinza">Diagnóstico</button>
             </div>
+            <button id="mf-dbg-tela" class="cinza" style="width:100%;margin-top:8px" title="Copia só a estrutura da tela do ER (nomes de tabelas, colunas, campos e funções), sem dados de clientes. Use quando uma função disser que não achou algo na tela.">Diagnóstico da tela (sem dados de clientes)</button>
           </details>
         </div>
         <div id="mf-msg"></div>
@@ -4165,6 +4166,48 @@
       }, null, 1), 'text');
       msg('Diagnóstico copiado.');
     };
+    /* Diagnóstico da tela: SÓ a estrutura da página do ER (ids, classes, títulos de colunas, tipos de campo, nomes de
+       funções dos onclick e dos objetos do sistema), para descobrir o que mudou numa atualização do ER. Nada de conteúdo
+       de células, valores de campos, endereço com parâmetros ou dados de clientes. Não grava nada. */
+    function erEstruturaTela() {
+      const fora = el => !painel.contains(el);
+      const qtd = sel => { try { return [...document.querySelectorAll(sel)].filter(fora).length; } catch (_) { return -1; } };
+      const visivel = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+      const funcoes = raiz => [...new Set([...raiz.querySelectorAll('[onclick]')].map(e => (String(e.getAttribute('onclick')).match(/[\w$.]+(?=\s*\()/) || [''])[0]).filter(Boolean))].slice(0, 12);
+      const metodos = nome => { try { const o = PAGINA[nome]; return o ? Object.keys(o).filter(k => typeof o[k] === 'function').slice(0, 30) : null; } catch (_) { return null; } };
+      const tabelas = [...document.querySelectorAll('table')].filter(fora).slice(0, 25).map(t => {
+        const corpo = t.querySelectorAll('tbody tr');
+        return { id: t.id, classe: t.className, visivel: visivel(t), dentroDe: (t.parentElement && t.parentElement.closest('[id]') || {}).id || '',
+          linhas: corpo.length, colunas: [...t.querySelectorAll('thead th')].map(th => limpoTxt(th.textContent)).slice(0, 15),
+          celulasPrimeiraLinha: corpo[0] ? corpo[0].cells.length : 0, funcoes: funcoes(t) };
+      });
+      const campos = [...document.querySelectorAll('input[id], select[id], textarea[id]')].filter(fora).slice(0, 60)
+        .map(el => ({ id: el.id, tag: el.tagName.toLowerCase(), tipo: el.type || '', visivel: visivel(el), preenchido: !!el.value }));
+      const blocos = [...document.querySelectorAll('[id]')].filter(el => fora(el) && /fila|mesa|proposta|central|dlg/i.test(el.id)).slice(0, 60)
+        .map(el => ({ id: el.id, tag: el.tagName.toLowerCase(), visivel: visivel(el) }));
+      const menu = [...new Set([...document.querySelectorAll('a[onclick*="MostraConsulta"]')].filter(fora)
+        .map(a => (String(a.getAttribute('onclick')).match(/MostraConsulta\(\s*['"]([^'"]+)/) || [])[1]).filter(Boolean))];
+      let telasProntas = {};
+      try { telasProntas = Object.fromEntries(Object.keys(TELAS).map(k => [k, TELAS[k].pronta()])); } catch (_) {}
+      return {
+        versao: VERSAO, geradoEm: new Date().toISOString(), pagina: location.hostname + location.pathname,
+        telasProntas, mesaFiltrando, navAuto: cfg('navAuto'), mesaHoje: cfg('mesaHoje'),
+        ocupado: { coleta: executando, ccb: ccb.rodando, cac: cacOcupado, busca: bsOcupado },
+        seletoresDoPainel: Object.fromEntries(['#tabPropostasLista', '#txtPropostasPesquisa', '#divDetalhePropostaBody', '#dlgDetalheProposta',
+          '#divMesaCredito', '#tabMesaCreditoLista', '#dlgFiltrosMesaCredito', '#txtDataInicial', '#txtDataFinal', '#divPrincipal',
+          '#txtCaminhoSistema', '#tabCentralClientes'].map(s => [s, qtd(s)])),
+        objetosDoSistema: { objFilaPropostas: metodos('objFilaPropostas'), objMesaCredito: metodos('objMesaCredito'),
+          MostraConsulta: (() => { try { return typeof PAGINA.MostraConsulta; } catch (_) { return '?'; } })(),
+          jQuery: (() => { try { return !!PAGINA.jQuery; } catch (_) { return false; } })() },
+        menu, blocos, tabelas, campos,
+      };
+    }
+    $('#mf-dbg-tela').onclick = () => {
+      try {
+        GM_setClipboard(JSON.stringify(erEstruturaTela(), null, 1), 'text');
+        msg('Diagnóstico da tela copiado (só a estrutura da página, sem dados de clientes). Cole na conversa com quem está corrigindo o erro.');
+      } catch (e) { msg('Não consegui montar o diagnóstico da tela: ' + e.message); }
+    };
 
     /* ================= CCBs (Fila de Propostas) =================
        Mesma lógica do script antigo do Console, usando as funções do próprio sistema:
@@ -4321,7 +4364,7 @@
     $('#mf-ccb-ler').onclick = () => {
       if (ccb.rodando) return;
       const ls = linhasFila();
-      if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia: pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas.');
+      if (!ls.length) return msg(document.querySelector('#tabPropostasLista') ? 'A Fila de Propostas está aberta, mas a lista está vazia: pesquise na Fila e clique de novo.' : 'Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista). Abra a Fila de Propostas. Se ela já estiver aberta, o ER pode ter mudado: use Configurações > Painel, navegação e diagnóstico > Diagnóstico da tela e envie o resultado.');
       const ign = cfg('ignorarCanceladasTestes');
       const eleg = ls.filter(l => elegivelCCB(l) && !(ign && motivoIgnorar(l.cels)));
       $('#mf-ccb-lista').value = [...new Set(eleg.map(l => l.numero || l.id))].join('\n');

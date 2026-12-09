@@ -5,6 +5,7 @@
 ### 🐛 Correções
 
 - fix: datas do dia da Mesa de Crédito sem refiltrar em loop, que derrubava a busca do topo/CAC e o download de CCBs (hotfix)
+- fix: botão "Diagnóstico da tela" (sem dados de clientes) para enviar a estrutura da tela do ER quando uma função não achar algo
 
 ## [v13.54.0] — 2026-12-05
 

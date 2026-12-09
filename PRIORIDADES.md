@@ -532,7 +532,8 @@ O módulo de geração de acordos (`at*`) já possui:
   **Problema:** depois de uma atualização do ER, a busca do topo (CAC) e o download de CCBs falhavam e o painel repetia "Mesa de Crédito filtrada no dia de hoje (DD/MM/AAAA)". A aplicação automática das datas do dia refiltrava a Mesa em loop e trocava a tela no meio das outras funções.  
   **Correção:** uma aplicação por abertura da Mesa, com intervalo mínimo (`MESA_HOJE_INTERVALO_MS`); nada enquanto outra função do painel usa o sistema; só com a Mesa na tela e campos do filtro dela; data no formato do campo (texto ou `type="date"`); `mesaFiltrando` com limite de tempo. Detalhes em `docs/script/10-navegacao-busca.md`.  
   **Critérios de aceite:** no ER real, abrir a Mesa filtra uma vez para o dia; a busca do topo e o CAC respondem; o download de CCBs termina sem a mensagem da Mesa; trocar as datas à mão continua valendo até o fim do dia.  
-  **Pendência:** confirmar na tela real o que mudou no ER (campos recriados ou formato da data). Contorno enquanto isso: desligar "Mesa de Crédito com a data de hoje" em Configurações.
+  **Diagnóstico da tela (pedido do responsável, 09/12/2026):** botão em Configurações > Painel, navegação e diagnóstico que copia só a estrutura da página do ER, sem dados de clientes, para enviar quando uma função não achar algo na tela (o responsável usa o Opera; o console/F12 não é prático). Detalhes em `docs/script/03-painel-interface.md`.  
+  **Pendência:** depois do teste, "Ler propostas elegíveis da fila" deu "Não achei a lista da Fila de Propostas nesta tela (#tabPropostasLista)": possível mudança na tela da Fila no ER, a confirmar com o Diagnóstico da tela. Contorno da Mesa enquanto isso: desligar "Mesa de Crédito com a data de hoje" em Configurações.
 
 ---
 

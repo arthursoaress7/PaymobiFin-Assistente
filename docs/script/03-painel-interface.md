@@ -208,6 +208,18 @@ A aba de Configurações é montada por `atualizarConfigUI()` e expõe todas as 
 | `navAuto` | `true` | Navegação automática de tela |
 | `equipeAtiva` | `false` | Compartilhamento com a equipe (Pusher) |
 
+### Diagnóstico da tela (sem dados de clientes)
+
+Botão em Configurações > Painel, navegação e diagnóstico (`#mf-dbg-tela`, função `erEstruturaTela`, desde a v13.54.1). Copia para a área de transferência **só a estrutura** da página do ER, para descobrir o que mudou depois de uma atualização do ER sem precisar abrir o console (funciona em qualquer navegador com Tampermonkey, como o Opera):
+
+- versão do painel, servidor e caminho da página (sem parâmetros), telas prontas (`TELAS`), `mesaFiltrando`, opções `navAuto`/`mesaHoje` e funções do painel em andamento;
+- quantos elementos existem para cada seletor que o painel usa (`#tabPropostasLista`, `#txtPropostasPesquisa`, `#divMesaCredito`, `#txtDataInicial`...);
+- nomes das funções de `objFilaPropostas`/`objMesaCredito`, itens `MostraConsulta` do menu;
+- tabelas: id, classe, visível, bloco onde estão, quantidade de linhas, **títulos** das colunas, células da 1ª linha e nomes das funções dos `onclick`;
+- campos e blocos com id: id, tipo, visível e se está preenchido (sem o valor).
+
+Nunca entra conteúdo de células, valor de campo, endereço com parâmetros, cookies ou dados de clientes (item 14 do `instructions.md`). Não grava nada. A mensagem "Não achei a lista da Fila de Propostas" (CCBs) indica esse botão.
+
 ---
 
 ## Busca de proposta e detalhe
