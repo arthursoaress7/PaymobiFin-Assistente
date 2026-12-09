@@ -2050,6 +2050,7 @@
               Só baixa propostas <b>EFETIVADAS</b> e <b>assinadas digitalmente</b>. Arquivo: CPF_NOME.pdf; com mais de uma "CCB ASSINADA", baixa todas como CPF_NOME_CCB1.pdf, _CCB2.pdf... para conferência. Depois de ler, o topo da aba mostra a visualização (cliente, CPF, proposta e quem tem mais de uma CCB).</div>
             <button id="mf-ccb-ler" class="cinza" style="width:100%;margin-bottom:8px">Ler propostas elegíveis da fila</button>
             <textarea id="mf-ccb-lista" placeholder="Nomes completos ou números das propostas (um por linha)"></textarea>
+            <div id="mf-ccb-qtd" class="mf-info" style="margin-top:2px"></div>
             <div class="mf-grade" style="margin-top:8px">
               <button id="mf-ccb-baixar" class="verde">⬇ Baixar CCBs</button>
               <button id="mf-ccb-parar" class="laranja" disabled>⏹ Parar</button>
@@ -4448,7 +4449,7 @@
       jaBaixadas.add(l.id);
       fecharDetalhe();
       await sleep(700);
-      return { proposta: l.numero || l.id, arquivo: arquivos[0], arquivos };
+      return { proposta: l.numero || l.id, arquivo: arquivos[0], arquivos, nome: nomeCad, cpf };
     }
 
     const ccbStatus = t => ($('#mf-ccb-st').textContent = t);
@@ -4471,6 +4472,7 @@
     }
     async function ccbVisualizar(lidas, eleg, periodo) {
       const vez = ++ccbVisVez;   // uma nova leitura cancela a contagem anterior
+      ccbVisCabecalho(['Cliente', 'CPF', 'Proposta', 'CCBs']);
       const res = $('#mf-ccb-vis-res'), mais = $('#mf-ccb-vis-mais'), tab = $('#mf-ccb-vis-tab'), corpo = tab.querySelector('tbody');
       corpo.innerHTML = ''; mais.style.display = 'none'; mais.textContent = '';
       const props = [...new Map(eleg.map(l => [l.id, l])).values()];
@@ -4509,6 +4511,60 @@
       }
       resumo(true);
     }
+    const ccbVisCabecalho = cols => {
+      const tr = document.createElement('tr');
+      cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; tr.appendChild(th); });
+      const th = $('#mf-ccb-vis-tab thead'); th.innerHTML = ''; th.appendChild(tr);
+    };
+    // quantas propostas (linhas sem repetição) estão na caixa: confere antes de baixar (ex.: lista do Excel colada junto com a lida da Fila)
+    const ccbItensDaLista = () => {
+      const brutos = $('#mf-ccb-lista').value.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const vistos = new Set(), itens = [];
+      brutos.forEach(x => { const k = /^\d+$/.test(x) ? x : normalizarNome(x); if (!vistos.has(k)) { vistos.add(k); itens.push(x); } });
+      return { itens, repetidas: brutos.length - itens.length };
+    };
+    const ccbAtualizarQtd = () => {
+      const { itens, repetidas } = ccbItensDaLista();
+      $('#mf-ccb-qtd').textContent = itens.length ? itens.length + ' proposta(s) na lista' + (repetidas ? ' (' + repetidas + ' linha(s) repetida(s) serão ignoradas)' : '') : '';
+    };
+    $('#mf-ccb-lista').addEventListener('input', ccbAtualizarQtd);
+    /* visualização do download: uma linha por item da lista, com proposta, cliente, CPF e o arquivo baixado ou o motivo */
+    const ccbVisDl = { linhas: [] };
+    function ccbVisDownloadIniciar(itens, repetidas) {
+      ccbVisVez++;   // cancela a contagem da leitura, se ainda estiver rodando
+      ccbVisCabecalho(['Item', 'Proposta', 'Cliente', 'CPF', 'Resultado']);
+      const corpo = $('#mf-ccb-vis-tab tbody'); corpo.innerHTML = '';
+      $('#mf-ccb-vis-mais').style.display = 'none';
+      $('#mf-ccb-vis-tab').style.display = itens.length ? '' : 'none';
+      ccbVisDl.repetidas = repetidas;
+      ccbVisDl.linhas = itens.map((it, i) => {
+        const tr = document.createElement('tr');
+        [String(i + 1), it, '', '', 'aguardando'].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+        corpo.appendChild(tr);
+        return { it, tr, st: '' };
+      });
+      ccbVisDownloadResumo(false);
+    }
+    function ccbVisDownloadItem(i, r, erro) {
+      const x = ccbVisDl.linhas[i]; if (!x) return;
+      const c = x.tr.cells;
+      if (r) {
+        c[1].textContent = r.proposta; c[2].textContent = r.nome || ''; c[3].textContent = ccbCpfFmt(r.cpf);
+        c[4].textContent = r.arquivos.join(', '); x.st = r.arquivos.length > 1 ? 'varias' : 'ok'; x.n = r.arquivos.length;
+        x.tr.classList.toggle('mf-ccb-mais', r.arquivos.length > 1);
+      } else { c[4].textContent = 'não baixada: ' + erro; x.st = 'erro'; x.tr.style.opacity = '.75'; }
+      ccbVisDownloadResumo(false);
+    }
+    function ccbVisDownloadResumo(fim, interrompido) {
+      const ls = ccbVisDl.linhas, ok = ls.filter(x => x.st === 'ok' || x.st === 'varias');
+      const arquivos = ok.reduce((t, x) => t + (x.n || 0), 0), varias = ls.filter(x => x.st === 'varias');
+      $('#mf-ccb-vis-res').textContent = 'Download: ' + ls.length + ' proposta(s) na lista' + (ccbVisDl.repetidas ? ' (' + ccbVisDl.repetidas + ' repetida(s) ignorada(s))' : '') +
+        ' · ' + ok.length + ' baixada(s) em ' + arquivos + ' arquivo(s) · ' + ls.filter(x => x.st === 'erro').length + ' com problema' +
+        (varias.length ? ' · ' + varias.length + ' com mais de uma CCB' : '') + (fim ? (interrompido ? ' · ' + interrompido : ' · concluído') : ' · em andamento…');
+      const mais = $('#mf-ccb-vis-mais');
+      if (varias.length) { mais.style.display = ''; mais.textContent = 'Mais de uma CCB assinada (conferir e escolher uma): ' + varias.map(x => x.tr.cells[1].textContent + ' – ' + x.tr.cells[2].textContent + ' (' + x.n + ' arquivos)').join(' · '); }
+      else mais.style.display = 'none';
+    }
     $('#mf-ccb-ler').onclick = async () => {
       if (ccb.rodando || ccbCarregando) return;
       let ls = linhasFila(), periodo = '';
@@ -4534,6 +4590,7 @@
       const eleg = ls.filter(l => elegivelCCB(l) && !(ign && motivoIgnorar(l.cels)));
       $('#mf-ccb-lista').value = [...new Set(eleg.map(l => l.numero || l.id))].join('\n');
       msg(eleg.length + ' de ' + ls.length + ' propostas da fila' + periodo + ' estão efetivadas e assinadas. Revise a lista e clique em Baixar CCBs.');
+      ccbAtualizarQtd();
       ccbVisualizar(ls.length, eleg, periodo);
     };
     $('#mf-ccb-parar').onclick = () => { if (ccb.rodando) { ccb.parar = true; ccbStatus('Parando depois do download atual...'); } };
@@ -4542,10 +4599,9 @@
       if (executando) return msg('Há uma coleta de relatório rodando. Pause antes de baixar CCBs.');
       if (!contaConfirmada()) return msg('Download não iniciado: confirme a conta ativa na aba Contas.');
       if (!filaPronta()) return msg('A Fila de Propostas não está pronta nesta tela. Abra a Fila de Propostas (com a lista carregada) e tente de novo.');
-      const brutos = $('#mf-ccb-lista').value.split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
-      if (!brutos.length) return msg('Informe os nomes ou números das propostas (um por linha), ou clique em "Ler propostas elegíveis da fila".');
-      const vistos = new Set(), itens = [];
-      brutos.forEach(x => { const k = /^\d+$/.test(x) ? x : normalizarNome(x); if (!vistos.has(k)) { vistos.add(k); itens.push(x); } });
+      const { itens, repetidas } = ccbItensDaLista();
+      if (!itens.length) return msg('Informe os nomes ou números das propostas (um por linha), ou clique em "Ler propostas elegíveis da fila".');
+      ccbVisDownloadIniciar(itens, repetidas);
       const ign = cfg('ignorarCanceladasTestes');
       ccb.rodando = true; ccb.parar = false;
       $('#mf-ccb-baixar').disabled = true; $('#mf-ccb-parar').disabled = false; $('#mf-ccb-ler').disabled = true;
@@ -4560,9 +4616,11 @@
             const r = await baixarUmaCCB(itens[i], ign, jaBaixadas);
             ok.push(r.proposta);
             if (r.arquivos.length > 1) variasCCB.push(r.proposta + ' (' + r.arquivos.length + ' CCBs)');
+            ccbVisDownloadItem(i, r);
           } catch (e) {
             fecharDetalhe();
             erros.push((i + 1) + '. ' + itens[i] + ': ' + e.message);
+            ccbVisDownloadItem(i, null, e.message);
             // erro de comunicação com o sistema: o estado da tela é incerto, então para o lote
             if (e.parar) { interrompido = 'interrompido no item ' + (i + 1); break; }
           }
@@ -4571,6 +4629,7 @@
         ccb.rodando = false;
         $('#mf-ccb-baixar').disabled = false; $('#mf-ccb-parar').disabled = true; $('#mf-ccb-ler').disabled = false;
       }
+      ccbVisDownloadResumo(true, interrompido);
       ccbStatus(ok.length + ' baixada(s), ' + erros.length + ' com problema' + (interrompido ? ' · ' + interrompido : '') + '.');
       msg('CCBs: ' + ok.length + ' de ' + itens.length + ' download(s) solicitado(s)' + (ok.length ? ' (propostas ' + ok.join(', ') + ')' : '') + '.' +
         (variasCCB.length ? '\nCom mais de uma CCB assinada (baixadas como _CCB1, _CCB2...; confira e escolha uma):\n' + variasCCB.join('\n') : '') +

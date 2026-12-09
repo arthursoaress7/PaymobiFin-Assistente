@@ -543,6 +543,7 @@ O módulo de geração de acordos (`at*`) já possui:
   **Pedido do responsável (09/12/2026):** na aba CCBs, trocar a busca do topo (Buscar cliente/CAC, que não serve para essa operação) por uma visualização com nome, CPF e proposta de cada cliente, e um resumo com o total de propostas lidas e quantos clientes têm mais de uma CCB assinada, listando quais, para tratar.  
   **Comportamento:** depois de "Ler propostas elegíveis", a tabela e o resumo aparecem no topo da aba; as CCBs de cada proposta são contadas pela lista de documentos do ER (sem abrir janela); os clientes com mais de uma CCB assinada (uma proposta com 2+ ou 2+ propostas do mesmo CPF) ficam destacados e listados. Nada é gravado. Detalhes em `docs/script/08-ccbs-contas.md`.  
   **Critérios de aceite:** no ER real, nome, CPF e proposta batem com a Fila; a contagem de CCBs bate com os documentos; os casos com mais de uma CCB aparecem na lista; nas outras abas a busca do topo continua igual.  
+  **Download na visualização (pedido de 09/12/2026):** ao baixar, a visualização lista cada item com proposta, cliente, CPF e o arquivo ou o motivo, com o resumo (itens na lista, baixadas, arquivos, problemas); a caixa da lista mostra quantas propostas tem antes de baixar. Motivo: 52 propostas da planilha viraram 87 downloads sem nenhum nome repetido (provável lista lida da Fila + lista colada juntas).  
   **Pendência possível:** propostas diferentes do mesmo cliente baixam com o mesmo nome de arquivo (`CPF_NOME.pdf`); hoje a visualização só avisa.
 
 ---

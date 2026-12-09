@@ -2,7 +2,7 @@
 
 ## CCBs (Cédulas de Crédito Bancário)
 
-**Linhas:** 4274 – 4571  
+**Linhas:** 4279 – 4639  
 **Origem dos dados:** Fila de Propostas (`MostraConsulta('FilaPropostas')`)
 
 ---
@@ -26,7 +26,9 @@ Depois de "Ler propostas elegíveis", `ccbVisualizar` mostra:
 - **Resumo:** propostas lidas (com o período), efetivadas e assinadas, clientes (por CPF; sem CPF, pelo nome) e quantos têm **mais de uma CCB assinada**.
 - **Tratar:** os clientes com mais de uma CCB assinada (uma proposta com 2+ CCBs ou 2+ propostas efetivadas e assinadas do mesmo CPF), com as propostas e a contagem de cada uma; as linhas deles ficam destacadas. Regra do script: com 2+ CCBs na mesma proposta, o download baixa todas (`_CCB1`, `_CCB2`...); propostas diferentes do mesmo cliente saem com o mesmo nome de arquivo (`CPF_NOME.pdf`), por isso entram na lista para conferência.
 
-Nada é gravado: os dados ficam só na tela até a próxima leitura (uma nova leitura cancela a contagem em andamento).
+Ao clicar em **Baixar CCBs**, a mesma área mostra o **download**: uma linha por item da lista (Item, Proposta, Cliente, CPF e o arquivo baixado ou o motivo de não baixar), destacando as propostas com mais de uma CCB, e o resumo "N proposta(s) na lista (repetidas ignoradas) · X baixada(s) em Y arquivo(s) · Z com problema". Embaixo da caixa da lista, `#mf-ccb-qtd` mostra quantas propostas há nela (sem repetição) enquanto você digita ou cola, para conferir com a planilha antes de baixar: "Ler propostas elegíveis" **substitui** o conteúdo da caixa, e colar a lista do Excel depois dela junta as duas (no teste de 09/12/2026, 52 propostas da planilha viraram 87 downloads, nenhum repetido).
+
+Nada é gravado: os dados ficam só na tela até a próxima leitura ou download (um novo começo cancela a contagem em andamento).
 
 ### Mais de uma CCB assinada
 
@@ -64,7 +66,7 @@ Cada passo espera a resposta do sistema (`aguardarResposta`). Se a resposta for 
 
 ## Contas (Troca rápida)
 
-**Linhas:** 4572 – 4863
+**Linhas:** 4640 – 4931
 
 ---
 
