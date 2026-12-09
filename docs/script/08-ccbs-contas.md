@@ -2,7 +2,7 @@
 
 ## CCBs (Cédulas de Crédito Bancário)
 
-**Linhas:** 4168 – 4370  
+**Linhas:** 4259 – 4501  
 **Origem dos dados:** Fila de Propostas (`MostraConsulta('FilaPropostas')`)
 
 ---
@@ -13,13 +13,13 @@ Faz o download em lote das CCBs das propostas listadas na Fila de Propostas do E
 
 ### Fluxo
 
-1. "Ler propostas elegíveis" — lê os IDs da Fila de Propostas
-2. "Baixar CCBs" — para cada proposta, acessa o endpoint do ER e faz o download do documento
+1. "Ler propostas elegíveis" — usa a lista que estiver na tela da Fila. Desde 12/2026 o ER abre a Fila **sem a lista**, e os filtros da tela podem não trazer nada (o ER responde "Não foi localizada nenhuma proposta nas condições apresentadas", visto em 09/12/2026). Sem lista na tela, o botão lê a Fila **direto no ER** (`erFilaLista`): todas as situações (`strSituacao: '00'`), os últimos `CCB_LER_DIAS` dias pela **data de inclusão** e o texto da pesquisa da Fila. Período de 14 dias decidido pelo responsável em 09/12/2026 (rotina semanal com folga); com 500 propostas (limite do ER por consulta) a mensagem avisa que a lista pode estar incompleta. As datas do filtro da tela não são usadas: o ER abre a Fila com só o dia de hoje e "Data situação", que não trouxe nenhuma proposta no teste de 09/12/2026. A mensagem mostra o período lido; sem propostas, mostra o aviso do ER
+2. "Baixar CCBs" — para cada nome ou número: se não estiver na lista da tela, pesquisa **direto no ER** (`erFilaLista(item, CCB_BUSCA_DESDE, hoje, 'INCLUSAO')`, todas as situações), sem depender dos filtros da tela. Depois abre o cadastro e os documentos pelas funções do próprio sistema (`MostraDetalheProposta`, `DetalheProposta('D')`) e baixa o documento. Antes de 12/2026 a pesquisa usava o filtro da tela (`objFilaPropostas.FilaPropostas('X')`)
 3. Os arquivos são salvos localmente via link de download gerado pelo script
 
 ### Mais de uma CCB assinada
 
-Quando os documentos da proposta têm mais de uma `CCB ASSINADA_*.PDF`, todas são baixadas (uma por vez), em ordem crescente do identificador do documento no sistema (`CCB1` = a mais antiga):
+Quando os documentos da proposta têm mais de uma `CCB ASSINADA_*.PDF` **diferente** (ids de documento diferentes), todas são baixadas. O mesmo documento listado mais de uma vez na janela do ER (mesmo id) conta e baixa uma vez só (desde 09/12/2026: num lote de 52 propostas saíram 87 arquivos, a conferir se eram repetições). Todas as diferentes são baixadas (uma por vez), em ordem crescente do identificador do documento no sistema (`CCB1` = a mais antiga):
 
 - uma CCB: `CPF_NOME.pdf` (sem mudança)
 - várias: `CPF_NOME_CCB1.pdf`, `CPF_NOME_CCB2.pdf`...
@@ -28,11 +28,17 @@ O resumo final lista essas propostas para a conferência manual, em que a equipe
 
 A regra de **uma** proposta efetivada e assinada por nome/número continua igual (com mais de uma, a proposta não é baixada).
 
+### Tabela da Fila (conferida no ER real em 09/12/2026)
+
+`#tabPropostasLista` (dentro de `#divFilaPropostasLista`): Ações · Proposta · Sit · Cliente · Produto · Pto Atend · Limites · (sem título) · CPF/CNPJ (oculta) · Status Assinatura Digital (oculta). O painel lê Sit (3ª), Cliente (4ª) e assinatura (10ª) e o id do `onclick` `MostraDetalheProposta`; as colunas ocultas continuam com o texto. O ER também tem uma visão em cartões (`FilaPropostasCards`), que o painel não usa.
+
 ### Configuração de tempo
 
 | Parâmetro | Valor padrão | Descrição |
 |---|---|---|
 | `TIMEOUT_CCB` | 20 s | Tempo máximo esperando cada resposta do sistema |
+| `CCB_LER_DIAS` | 14 | Dias para trás (data de inclusão) lidos por "Ler propostas elegíveis" quando a tela não tem a lista |
+| `CCB_BUSCA_DESDE` | 01/01/2020 | Início do período na pesquisa de cada proposta (Baixar CCBs) |
 
 ### Navegação automática
 
@@ -46,7 +52,7 @@ Cada passo espera a resposta do sistema (`aguardarResposta`). Se a resposta for 
 
 ## Contas (Troca rápida)
 
-**Linhas:** 4371 – 4662
+**Linhas:** 4502 – 4793
 
 ---
 

@@ -1,7 +1,7 @@
 # Visão Geral do Script — paymobifin-assistente.user.js
 
 **Arquivo:** `paymobifin-assistente.user.js` (até a v13.27.1 se chamava `automacaomobfacil.user.js`; esse nome ficou como ponte para migrar as instalações antigas e foi removido em 19/11/2026)  
-**Versão atual:** 13.54.0  
+**Versão atual:** 13.54.1  
 **Tipo:** Tampermonkey Userscript  
 **Sites alvo:**
 - `https://paymobi-app.ercard.com.br/*` — painel principal (ER). O endereço antigo `https://paymobi.ercard.com.br/*` continua aceito (`@include` com `paymobi(-app)?`)
@@ -60,7 +60,7 @@ O script é dividido em dois pontos de entrada principais:
 | Histórico | Acordos registrados pela equipe; acordos em aberto da Campanha do Fôlego | 8830 |
 | Busca de cliente | Central de busca somente leitura | 9138 |
 | Navegação automática | Troca de tela automática no ER | 9449 |
-| Mesa de crédito | Datas do dia | 9457 |
+| Mesa de crédito | Datas do dia | 9653 |
 | RD Atendimento | Encerramento com IA (app.tallos.com.br) | 9513 |
 | Boleto+ (`iniciarBoletoPlus`) | Acesso ao APP das Efetivadas (paymobi.com.br, só responde ao ER) | fim do arquivo |
 
