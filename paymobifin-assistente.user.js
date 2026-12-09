@@ -4550,7 +4550,7 @@
       const c = x.tr.cells;
       if (r) {
         c[1].textContent = r.proposta; c[2].textContent = r.nome || ''; c[3].textContent = ccbCpfFmt(r.cpf);
-        c[4].textContent = r.arquivos.join(', '); x.st = r.arquivos.length > 1 ? 'varias' : 'ok'; x.n = r.arquivos.length;
+        c[4].textContent = r.arquivos.join(', '); x.st = r.arquivos.length > 1 ? 'varias' : 'ok'; x.n = r.arquivos.length; x.arqs = r.arquivos;
         x.tr.classList.toggle('mf-ccb-mais', r.arquivos.length > 1);
       } else { c[4].textContent = 'não baixada: ' + erro; x.st = 'erro'; x.tr.style.opacity = '.75'; }
       ccbVisDownloadResumo(false);
@@ -4561,8 +4561,16 @@
       $('#mf-ccb-vis-res').textContent = 'Download: ' + ls.length + ' proposta(s) na lista' + (ccbVisDl.repetidas ? ' (' + ccbVisDl.repetidas + ' repetida(s) ignorada(s))' : '') +
         ' · ' + ok.length + ' baixada(s) em ' + arquivos + ' arquivo(s) · ' + ls.filter(x => x.st === 'erro').length + ' com problema' +
         (varias.length ? ' · ' + varias.length + ' com mais de uma CCB' : '') + (fim ? (interrompido ? ' · ' + interrompido : ' · concluído') : ' · em andamento…');
+      // propostas diferentes que geram o mesmo nome de arquivo (mesmo cliente): o navegador renomeia o 2º com "(1)"
+      const porNome = {};
+      ok.forEach(x => (x.arqs || []).forEach(a => { (porNome[a] = porNome[a] || []).push(x.tr.cells[1].textContent); }));
+      const mesmoNome = Object.entries(porNome).filter(([, ps]) => ps.length > 1);
+      ok.forEach(x => x.tr.classList.toggle('mf-ccb-mais', x.st === 'varias' || (x.arqs || []).some(a => porNome[a].length > 1)));
+      const partes = [];
+      if (varias.length) partes.push('Mais de uma CCB assinada (conferir e escolher uma): ' + varias.map(x => x.tr.cells[1].textContent + ' – ' + x.tr.cells[2].textContent + ' (' + x.n + ' arquivos)').join(' · '));
+      if (mesmoNome.length) partes.push('Mesmo nome de arquivo em propostas diferentes (o navegador acrescenta "(1)"): ' + mesmoNome.map(([a, ps]) => a + ' = propostas ' + ps.join(', ')).join(' · '));
       const mais = $('#mf-ccb-vis-mais');
-      if (varias.length) { mais.style.display = ''; mais.textContent = 'Mais de uma CCB assinada (conferir e escolher uma): ' + varias.map(x => x.tr.cells[1].textContent + ' – ' + x.tr.cells[2].textContent + ' (' + x.n + ' arquivos)').join(' · '); }
+      if (partes.length) { mais.style.display = ''; mais.textContent = partes.join(' | '); }
       else mais.style.display = 'none';
     }
     $('#mf-ccb-ler').onclick = async () => {
