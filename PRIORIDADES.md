@@ -526,9 +526,9 @@ O módulo de geração de acordos (`at*`) já possui:
 
 ---
 
-- [ ] **P4.17 — Hotfix: loop das datas do dia na Mesa (CAC pela busca do topo e CCBs)**
+- [x] **P4.17 — Hotfix: loop das datas do dia na Mesa (CAC pela busca do topo e CCBs)**
 
-  **Status:** Implementado (v13.54.1, 09/12/2026, hotfix direto para a `main`), aguardando teste no ER real  
+  **Status:** Concluído (v13.54.1, 09/12/2026, hotfix direto para a `main`). Teste no ER real em 09/12/2026: lote de 52 propostas da planilha de liberações, 52 CCBs baixadas (com a contagem por id de documento)  
   **Problema:** depois de uma atualização do ER, a busca do topo (CAC) e o download de CCBs falhavam e o painel repetia "Mesa de Crédito filtrada no dia de hoje (DD/MM/AAAA)". A aplicação automática das datas do dia refiltrava a Mesa em loop e trocava a tela no meio das outras funções.  
   **Correção:** uma aplicação por abertura da Mesa, com intervalo mínimo (`MESA_HOJE_INTERVALO_MS`); nada enquanto outra função do painel usa o sistema; só com a Mesa na tela e campos do filtro dela; data no formato do campo (texto ou `type="date"`); `mesaFiltrando` com limite de tempo. Detalhes em `docs/script/10-navegacao-busca.md`.  
   **Critérios de aceite:** no ER real, abrir a Mesa filtra uma vez para o dia; a busca do topo e o CAC respondem; o download de CCBs termina sem a mensagem da Mesa; trocar as datas à mão continua valendo até o fim do dia.  
