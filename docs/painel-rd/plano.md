@@ -1,11 +1,11 @@
 # Plano — Painel de negociação no RD (Parcela Já)
 
-**Status:** decisões da entrega 1 aprovadas em 26/12/2026 (D5 adiada). T1 e protótipo do fluxo do acordo aprovados em 26/12/2026. Cada tarefa ainda exige aprovação do plano dela
+**Status:** entregas 1 (consulta) e 2 (acordo) implementadas em 26/12/2026 e testadas só em página simulada. Falta a T10: teste no RD e no ER reais, aprovação e piloto. D5 adiada e D8 pendente
 **Data:** 2026-12-26
-**Base analisada:** `paymobifin-assistente.user.js` 13.55.0 (`development`). Análise por leitura do código, sem execução no RD ou no ER.
+**Base analisada:** `paymobifin-assistente.user.js` da release 13.55.0. O código é o mesmo da `development`, onde o `@version` continua 13.54.1: o número de cada release fica só na `main`. Análise por leitura do código, sem execução no RD ou no ER.
 **Documentos:** `docs/painel-rd/especificacao.md` (PRD, com os códigos B, F, R e P) e `DESIGN.md`.
 
-Este plano detalha a **entrega 1 (consulta)**. As entregas 2 e 3 estão resumidas no fim e serão planejadas depois do piloto.
+Este plano detalha a **entrega 1 (consulta)**. A **entrega 2 (acordo)** foi adiantada a pedido do responsável, já está no script e tem a situação na seção 7. A **entrega 3 (gravação)** está resumida lá e será planejada depois do piloto.
 
 ---
 
@@ -21,7 +21,7 @@ Valem acima da autonomia de Categoria A do `instructions.md`, por decisão do re
 6. **Dados reais nunca** em código, teste, log, commit, PR ou print. O repositório é público. Testes automáticos usam dados fictícios.
 7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini.
 8. Se algo do plano não bater com o código, **parar e perguntar**.
-9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceções:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`. No mesmo dia, ele autorizou executar de uma vez a T4 a T8 e o acordo, na `feature/painel-rd-t4-consulta-e-acordo`, e depois pediu o PR único dessa branch para a `feature/painel-rd`.
+9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceções:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`. No mesmo dia, ele autorizou executar de uma vez a T4 a T8 e o acordo, na `feature/painel-rd-t4-consulta-e-acordo`, e depois pediu o PR único dessa branch para a `feature/painel-rd` (#230). Também a pedido dele, a documentação da T10 e o PR para a `development` foram feitos antes do teste real.
 
 ### Nome Parcela Já
 
@@ -56,7 +56,9 @@ D1, D3, D5, D7 e D8 são Categoria B (armazenamento e estrutura). As aprovaçõe
 
 ## 3. Branches
 
-O PR de release leva para a produção **tudo** que está na `development`. Se as tarefas entrarem uma a uma lá, a equipe pode receber um painel incompleto.
+O PR de release leva para a produção **tudo** que está na `development`. Por isso as tarefas foram reunidas na `feature/painel-rd`, e não uma a uma na `development`.
+
+**Decisão do responsável (26/12/2026):** a `development` recebe o painel completo **como ambiente de teste**, antes do teste no RD e no ER reais. **O PR de release só pode ser integrado depois da T10 e do piloto.** Até lá, ele também segura as outras mudanças da `development`; correção urgente vai por `hotfix/*`.
 
 ```
 development
@@ -64,14 +66,15 @@ development
         ├── feature/painel-rd-t2-...  (uma por tarefa, PR → feature/painel-rd)
         ├── feature/painel-rd-t3-...
         └── ...
-feature/painel-rd → development      (um PR, depois do T10)
+feature/painel-rd → development      (um PR, para o teste real da T10)
+development → main                   (PR de release, só depois da T10 e do piloto)
 ```
 
 - O `validate-pr.yml` já aceita `feature/**` como destino. O `instructions.md` descreve PR direto para `development`, por isso a D6.
 - Usar hífen, não barra, depois de `painel-rd`: o Git não permite `feature/painel-rd` e `feature/painel-rd/t2` juntas.
 - Não mudar `@version` nem as URLs nas branches de tarefa.
 
-**Para testar no navegador:** a versão de teste tem o mesmo `@name` e `@namespace` da oficial, então **substitui** a instalada e usa os mesmos dados. Usar um perfil separado do navegador e desligar a atualização automática do script nele.
+**Para testar no navegador:** a versão de teste tem o mesmo `@name` e `@namespace` da oficial, então **substitui** a instalada e usa os mesmos dados. Usar um perfil separado do navegador e desligar a atualização automática do script nele. Quem já testa pela `development` não recebe o painel sozinho, porque o `@version` de lá não muda: reinstalar pela URL da `development`.
 
 ---
 
@@ -104,7 +107,7 @@ O objeto não diz se o contrato foi renegociado: a entrega 1 não detecta isso (
 
 ### O que reaproveitar
 
-Linhas da 13.55.0, só como referência: localizar sempre pelo nome.
+Linhas da 13.55.0, antes do painel, só como referência: localizar sempre pelo nome.
 
 | Necessidade | Já existe | Linha |
 |---|---|---|
@@ -117,7 +120,7 @@ Linhas da 13.55.0, só como referência: localizar sempre pelo nome.
 | Parcelas e cálculo do atraso | `cacParcelas`, `cacCalcular` | 6036, 6051 |
 | Arrastar o painel | `aplicarPosicao` | 2571 |
 
-As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC estão dentro de `iniciarPainel()` e **não são visíveis no RD**: é o motivo da D3.
+As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC estavam dentro de `iniciarPainel()` e **não eram visíveis no RD**: foi o motivo da D3. Desde a T7, ficam no escopo comum do script.
 
 ### Pontos de atenção encontrados no código
 
@@ -203,7 +206,7 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 **Pronto quando:** funciona no RD, a página não muda de aparência com ou sem o painel e o `#mf-rd` continua igual.
 
-**Situação:** concluída. Testada em página simulada e aprovada pelo responsável em 26/12/2026. O botão "Buscar" fica bloqueado até a T5, e o de configurações só entra com a D8.
+**Situação:** concluída. Testada em página simulada e aprovada pelo responsável em 26/12/2026. Integrada pelo PR #228. O botão "Buscar" funciona desde a T5. O de configurações entrou com o acordo, com o limite de dias só em memória até a D8. Falta conferir no RD real.
 
 ### T4 — Leitura da conversa
 
@@ -255,7 +258,7 @@ Dois PRs:
 
 **Pronto quando:** valor, atraso e vencimento batem com o CAC em três clientes, e um clique abre no máximo um protocolo.
 
-**Situação:** passo 1 (mover) feito em 26/12/2026: 13 funções, texto igual, com a versão antiga e a nova comparadas em 20.000 casos gerados e em 4 consultas do painel do ER em página simulada. Passo 2 (usar no RD) feito no mesmo dia, testado em página simulada. Falta conferir os três clientes e o número de protocolos no ER real.
+**Situação:** passo 1 (mover) feito em 26/12/2026: 13 funções, texto igual, com a versão antiga e a nova comparadas em 20.000 casos gerados e em 4 consultas do painel do ER em página simulada. Passo 2 (usar no RD) feito no mesmo dia, testado em página simulada. Os dois passos foram commits separados e entraram juntos no PR #230. Falta conferir os três clientes e o número de protocolos no ER real.
 
 ### T8 — Avisos e erros
 
@@ -281,6 +284,8 @@ A verificação de renegociados virou funcionalidade futura (seção 7). O núme
 - Piloto com uma ou duas pessoas antes do PR de release.
 
 **Pronto quando:** você testou, aprovou e os testes e a validação passaram, com o resultado mostrado.
+
+**Situação:** em andamento. Documentação atualizada em 26/12/2026. O PR para a `development` vem antes do teste real, por decisão do responsável (seção 3). Faltam o teste no RD e no ER reais, a sua aprovação e o piloto.
 
 ---
 
@@ -322,9 +327,9 @@ escopo. Só aponte os problemas; não corrija.
 
 ## 7. Entregas seguintes
 
-**Entrega 2, acordo no RD.** O ponto difícil é que `atLinhas()` depende de campos e variáveis do painel atual. O planejamento começa por separar as regras (parcelas, textos e colunas) da tela, com testes que comparem as linhas geradas antes e depois.
+**Entrega 2, acordo no RD.** `atLinhas()` depende de campos e variáveis do painel atual e não pôde ser reaproveitada. As regras do protótipo foram levadas ao script, com testes que comparam as linhas dos dois painéis.
 
-**Situação:** acordo levado do protótipo ao script em 26/12/2026, a pedido do responsável. Testado em página simulada; falta conferir no RD e no ER reais. O uso real da entrega 1 ainda não foi avaliado.
+**Situação:** acordo levado do protótipo ao script em 26/12/2026, a pedido do responsável, e integrado pelo PR #230. Testado em página simulada; falta conferir no RD e no ER reais. O uso real da entrega 1 ainda não foi avaliado.
 
 - **Duplicação temporária das regras.** As do acordo ficam em `rnAcordo`, copiadas do protótipo sem mudar uma linha. As do painel atual (`atLinhas()`, `atMontarPlano()`, `NG_MODALIDADES`) não foram alteradas. Enquanto as duas existirem, mudança de regra ou de coluna vale nos dois lugares. `tests/painel-rd-colunas.test.mjs` compara as colunas e as linhas copiadas pelos dois painéis e falha se elas se separarem.
 - **Unificar depois:** separar as regras do painel atual da tela é outra tarefa, com autorização própria.

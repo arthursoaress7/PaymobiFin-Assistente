@@ -24,7 +24,7 @@ A equipe conversa com o cliente no RD, mas precisa trocar de tela para consultar
 | 2. Acordo | Negociação, renegociação e Fôlego, com botão “Copiar linhas” | Não, a pessoa cola |
 | 3. Gravação | Botão “Gravar”, Lista do SharePoint e fluxo do Power Automate | Sim |
 
-Cada entrega só começa depois que a anterior for aprovada em uso real.
+Cada entrega só começa depois que a anterior for aprovada em uso real. **Exceção (26/12/2026):** a entrega 2 foi adiantada a pedido do responsável. As entregas 1 e 2 estão no script, testadas só em página simulada, e aguardam o teste no RD e no ER reais.
 
 **Fora do escopo por enquanto:**
 
@@ -129,7 +129,7 @@ R1 e R3 dependem de detecção e estão em “Futuro: contratos renegociados”.
 - **Conferência:** mostrar todas as linhas antes de copiar.
 - **Troca de conversa ou de cliente:** com acordo não copiado, perguntar se continua ou descarta, sem mostrar botões de cópia até a escolha. É uma exceção ao P3. Conta como copiado depois de copiar as linhas da planilha; qualquer alteração posterior volta a contar.
 - **Acordo alterado depois de montar as parcelas:** avisar que as linhas são as antigas, com “Copiar assim mesmo”.
-- **Regras únicas:** o painel do RD e o painel atual usam o mesmo cálculo, para não gerar valores diferentes.
+- **Regras únicas (meta):** o painel do RD e o painel atual devem usar o mesmo cálculo, para não gerar valores diferentes. **Hoje as regras do acordo estão duplicadas, por enquanto:** o painel do RD usa `rnAcordo`, e o atual, as dele. Um teste compara as colunas e as linhas dos dois. Situação e diferenças decididas: seção 7 do plano.
 
 #### Pedido
 
@@ -313,16 +313,18 @@ Sem conectores premium, o fluxo usa apenas o gatilho da Lista e a ação padrão
 
 ## Dados e regras técnicas
 
-As fontes abaixo já são usadas pelo script 13.55.0. Esta análise foi feita pela leitura do código, sem testes no ER.
+Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas só em página simulada, sem o RD nem o ER reais.
 
 | Dado | Fonte | Situação no RD |
 | --- | --- | --- |
-| Telefone e texto da conversa | Tela do RD | Já é lido |
-| Proposta, nome, situação, filial | Mesa de Crédito (ER) | Já é consultado |
-| CPF e vendedor | Detalhe da proposta (ER) | Já é consultado |
-| IMEI e data da proposta | ER | Lidos no painel atual; levar para o painel do RD |
-| Parcelas, valor e atraso | CAC (ER) | Lidos no painel atual; levar para o painel do RD |
-| Contrato renegociado | Régua ou aba `Renegociação` do planilhão | Sem detecção na entrega 1 |
+| Telefone e texto da conversa | Tela do RD | Implementado |
+| Proposta, situação, data e filial | Lista da Mesa de Crédito (ER) | Implementado |
+| Nome e CPF | Cadastro da proposta (ER). Sem o nome no cadastro, vale o da Mesa | Implementado |
+| Vendedor e IMEI | Detalhe da proposta (ER) | Implementado |
+| Parcelas, valor e atraso | CAC (ER), pelo CPF do cadastro | Implementado |
+| Chave PIX, conta e responsável pela negociação | Configurações do script neste navegador, só leitura | Implementado |
+| Entrada, acordo e parcelas novas | A pessoa, no painel | Implementado |
+| Contrato renegociado | Régua ou aba `Renegociação` do planilhão | Sem detecção |
 
 > ⚠️ **Ver parcelas deixa um registro no ER.** Pela documentação do script, cada consulta ao CAC abre um protocolo de atendimento, que o painel não encerra. Por isso ela depende de um clique próprio (F2).
 
@@ -374,9 +376,10 @@ As fontes abaixo já são usadas pelo script 13.55.0. Esta análise foi feita pe
 
 ### Exigem autorização antes do código
 
-- [ ] Guardar a posição e o tamanho do painel em chaves novas (entrega 1).
-- [ ] Guardar o limite de dias para a entrada em chave nova (entrega 2, D8 do plano).
-- [ ] Reorganizar o código para o painel do RD e o painel atual usarem as mesmas regras (entregas 1 e 2).
+- [x] Guardar a posição, o tamanho e se o painel está minimizado em chaves novas (entrega 1, D1 e D7 do plano). Aprovado em 26/12/2026.
+- [ ] Guardar o limite de dias para a entrada em chave nova (entrega 2, D8 do plano). **Pendente:** até lá, o limite só muda em memória.
+- [x] Mover as funções puras do CAC para o escopo comum, para os dois painéis usarem a mesma leitura das parcelas (entrega 1, D3 do plano). Aprovado em 26/12/2026.
+- [ ] Reorganizar o código para os dois painéis usarem as mesmas regras do acordo (entrega 2).
 - [ ] Autorizar o domínio do SharePoint no script e criar as Listas (entrega 3).
 - [ ] Acrescentar a coluna de código nas abas oficiais (entrega 3).
 - [ ] Mudar o endereço de atualização e fechar o repositório.
@@ -384,7 +387,7 @@ As fontes abaixo já são usadas pelo script 13.55.0. Esta análise foi feita pe
 ### A decidir
 
 1. ~~Como saber se o cliente é renegociado na entrega 1?~~ **Decidido (26/12/2026):** sem detecção por enquanto. Fica para uma funcionalidade futura.
-2. **É aceitável cada “Ver parcelas” abrir um protocolo no ER?**
+2. ~~É aceitável cada “Ver parcelas” abrir um protocolo no ER?~~ **Decidido (26/12/2026):** sim, só por clique (D2 do plano).
 3. ~~A regra de vencimento no último dia do mês está correta?~~ **Decidido (26/12/2026):** sim, voltando ao dia original no mês seguinte (V3).
 4. **Qual arquivo recebe a gravação?** Recomendação: o do site Arquivos, depois de igualado ao `db/`.
 5. **Quem aprova o PRD e participa do piloto?**
