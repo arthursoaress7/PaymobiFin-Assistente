@@ -4,9 +4,9 @@
 
 ## Estado atual
 
-- **Funciona:** script em produção. O painel novo no RD está no script com a moldura (T3) e a leitura da conversa (T4), sem consulta ao ER; o fluxo completo existe só no protótipo (`prototipos/painel-rd/index.html`), com dados fictícios.
+- **Funciona:** script em produção. O painel novo no RD está no script com a moldura (T3), a leitura da conversa (T4) e a busca (T5); o fluxo completo existe só no protótipo (`prototipos/painel-rd/index.html`), com dados fictícios.
 - **Concluído:** T1 e T3 do painel no RD (`docs/painel-rd/plano.md`) e protótipo do fluxo do acordo (entrega 2), aprovados em 26/12/2026.
-- **Próximo passo:** a T5, na branch local `feature/painel-rd-t4-consulta-e-acordo` (parte da T2, ainda sem avaliação do PR). As regras testadas no protótipo são a base do script, sem reescrever.
+- **Próximo passo:** a T6, na branch local `feature/painel-rd-t4-consulta-e-acordo` (parte da T2, ainda sem avaliação do PR). As regras testadas no protótipo são a base do script, sem reescrever.
 - **Push:** a T3, a T2 e a `feature/painel-rd` foram publicadas em 26/12/2026, a pedido do responsável. As demais tarefas seguem locais até a T10, salvo novo pedido.
 
 ## Decisões

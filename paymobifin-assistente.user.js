@@ -11370,12 +11370,12 @@
     };
 
     // painel Parcela Já: separado daqui; se falhar, a análise e o encerramento continuam
-    try { rnTelaIniciar({ lista, nomeDoItem, cabecalho, nomeNoTopo, abertaE, telefonesAbertos, lerMensagens, cpfDe, propostaDe }); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
+    try { rnTelaIniciar({ lista, nomeDoItem, cabecalho, nomeNoTopo, abertaE, telefonesAbertos, lerMensagens, cpfDe, propostaDe, cpfValido, erMesa }); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
   }
 
   /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
      Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
-     Por enquanto lê a conversa e sugere o que buscar; ainda não consulta o ER.
+     Lê a conversa, sugere o que buscar e procura a proposta no ER, só com GET e só no clique.
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
@@ -11504,14 +11504,46 @@
     passo();
   }
 
-  // só os tokens e as classes usados até aqui; os demais entram com a tarefa que precisar deles
+  /* ---- Dados: consulta o ER e devolve objetos simples. Não toca na tela. Só GET. ---- */
+  /* rn:puro:inicio (testadas em tests/painel-rd-dados.test.mjs) */
+  const RN_LISTA_MAX = 50;
+  // O que vai para o ER. Nunca o telefone: CPF tem dígito verificador, proposta tem no máximo 7 números e nome não tem número.
+  function rnDadosTermo(tipo, valor, fones, cpfValido) {
+    const texto = String(valor || '').replace(/\s+/g, ' ').trim(), n = texto.replace(/\D/g, ''), erro = t => ({ termo: '', erro: t });
+    if (tipo === 'Nome') return /\d/.test(texto) ? erro('Digite o nome sem números.') : (texto.match(/\p{L}/gu) || []).length < 3 ? erro('Digite pelo menos 3 letras do nome.') : { termo: texto, erro: '' };
+    if (tipo === 'Proposta') return !n ? erro('Digite o número da proposta.') : n.length > 7 || /[^\d.\s]/.test(texto) ? erro('Este número não parece uma proposta: confira.') : { termo: n, erro: '' };
+    if (n.length !== 11) return erro('Digite os 11 números do CPF.');
+    if (fones.some(f => String(f || '').replace(/\D/g, '').slice(-11) === n)) return erro('Este é o telefone da conversa. Busque por CPF, proposta ou nome.');
+    return cpfValido(n) ? { termo: n, erro: '' } : erro('Este CPF não é válido: confira os números.');
+  }
+  // aviso de erMesa → situação da especificação
+  const rnDadosErro = t => /^abra o ER/.test(t) ? 'nunca' : /^sessão do ER expirada/.test(t) ? 'sessao' : /não é aprovadora/.test(t) ? 'acesso' : /sem a lista/.test(t) ? 'formato' : 'resposta';
+  const rnDadosOrdem = t => { const m = String(t || '').match(/(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}:\d{2}))?/); return m ? m[3] + m[2] + m[1] + (m[4] || '') : ''; };
+  const rnDadosSituacao = t => String(t || '').replace(/^\d+\s*-\s*/, '');
+  const rnDadosEfetivada = t => /efetivad/i.test(t) && !/n[ãa]o\s+efetivad/i.test(t);
+  // Da mais recente para a mais antiga. Só na busca por CPF (uma pessoa só) destaca a efetivada mais recente; quem escolhe é a pessoa.
+  function rnDadosPropostas(linhas, tipo, termo) {
+    const itens = [...new Map(linhas.map(l => [l.proposta, l])).values()].filter(l => tipo !== 'Proposta' || +l.proposta === +termo)
+      .map(l => ({ ...l, situacao: rnDadosSituacao(l.situacao), ordem: rnDadosOrdem(l.data), data: (String(l.data).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0] }))
+      .sort((a, b) => (a.ordem < b.ordem) - (a.ordem > b.ordem));
+    const efetivada = tipo === 'CPF' && itens.length > 1 && itens.find(l => rnDadosEfetivada(l.situacao));
+    return { itens, sugerida: efetivada ? efetivada.proposta : '' };
+  }
+  /* rn:puro:fim */
+  async function rnDadosBuscar(rd, tipo, termo) {
+    const r = await rd.erMesa(termo);
+    return r.erro ? { erro: rnDadosErro(r.erro) } : rnDadosPropostas(r.linhas, tipo, termo);
+  }
+
+  // tokens e classes da consulta, os mesmos do protótipo (prototipos/painel-rd/); os do acordo entram com ele
   const RN_CSS = `
 :host{all:initial!important;
 --verde-marca:#063628;--verde-profundo:#042a1d;--dourado:#eaa41d;--branco-marca:#ffffff;
---superficie:#ffffff;--superficie-alta:#e8efeb;--tinta:#0b241a;--tinta-suave:#4c6158;--borda-controle:#6f857a;
---acao:#063628;--acao-hover:#0f5540;--sobre-acao:#ffffff;--foco:#9a6200;
+--superficie:#ffffff;--superficie-alta:#e8efeb;--tinta:#0b241a;--tinta-suave:#4c6158;--borda:#d3ddd7;--borda-controle:#6f857a;
+--acao:#063628;--acao-hover:#0f5540;--sobre-acao:#ffffff;--link:#0b6b4a;--foco:#9a6200;
+--sucesso:#1f6b24;--sucesso-fundo:#e0f2e1;--alerta:#7a4d00;--alerta-fundo:#fdf0d3;--perigo:#a8321a;--perigo-fundo:#fde6df;--informacao:#1b5a7d;--informacao-fundo:#e0eff7;
 --sombra-2:0 12px 32px rgba(4,42,29,0.22);
---espaco-2:8px;--espaco-3:12px;--espaco-4:16px;
+--espaco-1:4px;--espaco-2:8px;--espaco-3:12px;--espaco-4:16px;
 --raio-p:6px;--raio-m:10px;--raio-g:18px;--raio-pilula:999px;
 --font-sans:"Fira Sans","Segoe UI",system-ui,sans-serif}
 .pj,.pj *{box-sizing:border-box}
@@ -11522,12 +11554,31 @@
 .pj-num{font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
 .pj-botao{display:inline-flex;align-items:center;justify-content:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:1px solid transparent;border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);background:var(--acao);color:var(--sobre-acao);cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s}
 .pj-botao:hover{background:var(--acao-hover)}
+.pj-botao--secundario{background:var(--superficie);color:var(--tinta);border-color:var(--borda-controle)}
+.pj-botao--secundario:hover{background:var(--superficie-alta)}
+.pj-botao--texto{background:transparent;color:var(--link);padding-inline:8px}
+.pj-botao--texto:hover{background:var(--superficie-alta)}
+.pj-botao--p{min-height:32px;padding:4px 12px;font-size:13px;line-height:18px}
+.pj-botao--icone.pj-botao--p{width:32px;padding:0}
 .pj-botao[aria-disabled=true]{background:var(--superficie-alta);color:var(--tinta-suave);border-color:transparent;cursor:not-allowed}
 .pj-campo{display:grid;gap:4px;min-width:0;align-content:start}
 .pj-campo>label{font:600 13px/18px var(--font-sans)}
 .pj-entrada{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--borda-controle);border-radius:var(--raio-m);background:var(--superficie);color:var(--tinta);font:400 15px/22px var(--font-sans)}
 .pj-entrada::placeholder{color:var(--tinta-suave);opacity:1}
+.pj-entrada[aria-invalid=true]{border-color:var(--perigo);box-shadow:inset 0 0 0 1px var(--perigo)}
 .pj-ajuda{font-size:13px;line-height:18px;color:var(--tinta-suave)}
+.pj-ajuda--erro{color:var(--perigo);font-weight:500}
+.pj-selo{display:inline-flex;align-items:center;gap:4px;padding:3px 10px 3px 8px;border-radius:var(--raio-pilula);font:600 13px/18px var(--font-sans);white-space:nowrap;background:var(--superficie-alta);color:var(--tinta)}
+.pj-selo .pj-ic{width:14px;height:14px}
+.pj-selo--sucesso{background:var(--sucesso-fundo);color:var(--sucesso)}
+.pj-selo--perigo{background:var(--perigo-fundo);color:var(--perigo)}
+.pj-aviso{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:var(--raio-m);background:var(--informacao-fundo)}
+.pj-aviso>.pj-ic{margin-top:2px;color:var(--informacao)}
+.pj-aviso>div{flex:1;min-width:0}
+.pj-aviso strong{display:block;font-weight:600}
+.pj-aviso .pj-botao{margin-top:8px}
+.pj-aviso--alerta{background:var(--alerta-fundo)}.pj-aviso--alerta>.pj-ic{color:var(--alerta)}
+.pj-aviso--perigo{background:var(--perigo-fundo)}.pj-aviso--perigo>.pj-ic{color:var(--perigo)}
 /* vw e vh só aqui e no botão de reabrir: limitam à janela. O layout interno responde à largura do painel (@container, no fim). */
 .pj-painel{container-type:inline-size;display:flex;flex-direction:column;width:${RN_TELA.LARGURA}px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:2px solid var(--dourado);border-radius:var(--raio-g);background:var(--superficie);box-shadow:var(--sombra-2);overflow:hidden}
 /* A moldura guarda a posição; as alças ficam por fora do contorno, fora dos botões e da rolagem. */
@@ -11552,14 +11603,58 @@
 .rn-busca .pj-entrada,.rn-busca>.pj-botao{padding-inline:var(--espaco-2)}
 .rn-busca>.pj-botao{align-self:end}
 .rn-busca>.pj-ajuda{grid-column:1/-1}
+.rn-linha{display:flex;align-items:center;gap:var(--espaco-2);justify-content:space-between}
+.rn-linha>span{min-width:0;overflow-wrap:anywhere}
+.rn-bloco{display:grid;gap:var(--espaco-2)}
+.rn-linha>.pj-botao,.rn-linha>.pj-selo{flex:none}
+.rn-bloco h4{margin:0;min-width:0;font:700 17px/24px var(--font-sans);overflow-wrap:anywhere}
+.rn-bloco h4:focus{outline:none}
+.rn-lista{margin:0;padding:0;list-style:none;display:grid;gap:var(--espaco-2)}
+.rn-lista li{display:grid;grid-template-columns:1fr auto;gap:var(--espaco-1) var(--espaco-2);align-items:center;padding:var(--espaco-3);border:1px solid var(--borda);border-radius:var(--raio-m)}
+.rn-lista li.rn-sugerida{background:var(--superficie-alta);border-color:var(--borda-controle)}
+.rn-lista li>div{min-width:0;overflow-wrap:anywhere}
+.rn-lista strong{font-weight:600}
+.rn-dados{margin:0;border-top:1px solid var(--borda)}
+.rn-dados div{display:grid;grid-template-columns:76px 1fr 32px;gap:var(--espaco-2);align-items:center;min-height:36px;padding-block:1px;border-bottom:1px solid var(--borda)}
+.rn-dados dt{font:600 13px/18px var(--font-sans);color:var(--tinta-suave)}
+.rn-dados dd{margin:0;padding-block:var(--espaco-1);min-width:0;overflow-wrap:anywhere}
+.rn-valores{display:grid;grid-template-columns:1fr 1fr;gap:var(--espaco-2);margin:0}
+.rn-valores div{position:relative;padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta)}
+.rn-valores dt{font:600 13px/18px var(--font-sans);color:var(--tinta-suave)}
+.rn-valores dd{margin:0;font:700 17px/24px var(--font-sans);font-variant-numeric:tabular-nums}
+.rn-valores .pj-botao{position:absolute;right:4px;bottom:4px}
+.rn-tabela-caixa{position:relative;overflow-x:auto;border:1px solid var(--borda);border-radius:var(--raio-m)}
+.rn-tabela{width:100%;border-collapse:collapse;text-align:left;font:400 13px/18px var(--font-sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rn-tabela th,.rn-tabela td{padding:var(--espaco-2) var(--espaco-1);border-top:1px solid var(--borda);font-weight:400}
+.rn-tabela thead th{border-top:0;background:var(--superficie-alta);color:var(--tinta-suave);font-weight:600;white-space:normal;vertical-align:bottom}
+.rn-tabela tr>:first-child{padding-left:var(--espaco-2)}.rn-tabela tr>:last-child{padding-right:var(--espaco-2)}
+.rn-tabela .rn-dir{text-align:right}
 .rn-reabrir{position:fixed;z-index:2147483000;width:max-content;max-width:calc(100vw - 16px);white-space:nowrap;display:inline-flex;align-items:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:2px solid var(--dourado);border-radius:var(--raio-pilula);background:var(--verde-marca);color:var(--branco-marca);box-shadow:var(--sombra-2);font:600 15px/22px var(--font-sans);cursor:pointer}
 .rn-reabrir:hover{background:var(--verde-profundo)}
+.rn-so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.pj-botao,.rn-alca{transition:none}}
+/* Painel a partir de 560px: 556px de conteúdo mais 4px de contorno. */
+@container (min-width:556px){
+.rn-dados{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--espaco-4)}
+.rn-valores{grid-template-columns:3fr 2fr 2fr 3fr}
+}
 /* Painel com menos de 340px: 336px de conteúdo mais 4px de contorno. */
 @container (max-width:335.98px){
 .rn-corpo{padding:var(--espaco-3)}
-.rn-busca{grid-template-columns:minmax(0,1fr)}
-.pj-botao{white-space:normal}
+.rn-busca,.rn-lista li,.rn-valores{grid-template-columns:minmax(0,1fr)}
+.pj-botao,.pj-selo{white-space:normal}
+.rn-dados div{grid-template-columns:minmax(0,1fr) 32px;gap:0 var(--espaco-2);padding-block:var(--espaco-1)}
+.rn-dados dt{grid-column:1}.rn-dados dd{grid-column:1;padding-block:0}
+.rn-dados .pj-botao{grid-column:2;grid-row:1/3}
+.rn-tabela,.rn-tabela tbody{display:block}
+.rn-tabela thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rn-tabela tr{display:grid;grid-template-columns:1fr 1fr;gap:var(--espaco-1) var(--espaco-2);padding:var(--espaco-2);border-top:1px solid var(--borda)}
+.rn-tabela tr:first-child{border-top:0}
+.rn-tabela tbody th,.rn-tabela tbody td,.rn-tabela .rn-dir{padding:0;border:0;text-align:left}
+.rn-tabela tr>:first-child,.rn-tabela tr>:last-child{padding:0}
+.rn-tabela tbody th{grid-column:1/-1;font-weight:600}
+.rn-tabela tbody th::before{content:"Parcela "}
+.rn-tabela td::before{content:attr(data-rotulo);display:block;white-space:normal;color:var(--tinta-suave)}
 }
 `;
 
@@ -11574,6 +11669,10 @@
       alca: '<circle cx="12" cy="9" r="1"/><circle cx="19" cy="9" r="1"/><circle cx="5" cy="9" r="1"/><circle cx="12" cy="15" r="1"/><circle cx="19" cy="15" r="1"/><circle cx="5" cy="15" r="1"/>',
       menos: '<path d="M5 12h14"/>',
       abrir: '<path d="m18 15-6-6-6 6"/>',
+      ok: '<path d="M20 6 9 17l-5-5"/>',
+      alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+      fechado: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     };
     const ic = n => `<svg class="pj-ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
     const ALCAS = [['e', 'borda esquerda'], ['d', 'borda direita'], ['b', 'borda inferior'], ['eb', 'canto inferior esquerdo'], ['db', 'canto inferior direito']];
@@ -11585,7 +11684,8 @@
         <div class="rn-corpo"></div>
       </section>${ALCAS.map(htmlAlca).join('')}</div>
       <div class="rn-escudo" hidden></div>
-      <button type="button" class="rn-reabrir" data-acao="reabrir" hidden>${ic('abrir')}Abrir Parcela Já</button></div>`;
+      <button type="button" class="rn-reabrir" data-acao="reabrir" hidden>${ic('abrir')}Abrir Parcela Já</button>
+      <div class="rn-so-leitor" role="status" id="rn-fala"></div></div>`;
     // folha montada por código: não depende de <style> liberado pelo site; sem suporte, usa <style>
     try { const folha = new CSSStyleSheet(); folha.replaceSync(RN_CSS); raiz.adoptedStyleSheets = [folha]; }
     catch (_) { const st = document.createElement('style'); st.textContent = RN_CSS; raiz.prepend(st); }
@@ -11616,22 +11716,52 @@
 
     /* ---- estado da tela: só em memória. "conversa" é a aberta no RD; "e" é o que está no painel ---- */
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-    let conversa = null, e;
+    let conversa = null, e, seq = 0;   // seq: cada busca e cada troca ganha um número; resposta de número antigo é descartada (F8)
+    const falar = t => { $('#rn-fala').textContent = t; };
+    const agora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    // situação → [tipo do aviso, título, texto, botão]
+    const ERROS = {
+      nunca: ['perigo', 'Abra o ER uma vez neste navegador', 'Depois, volte aqui e busque de novo.'],
+      sessao: ['perigo', 'Sessão do ER expirada', 'Entre no ER e busque de novo.'],
+      acesso: ['perigo', 'Esta conta não consulta a Mesa de Crédito', 'Entre no ER com uma conta que tenha acesso.'],
+      resposta: ['perigo', 'O ER não respondeu', 'Aguarde um pouco e tente de novo.', 'Tentar de novo'],
+      formato: ['perigo', 'O ER respondeu sem a lista de propostas', 'Confira no ER se a Mesa de Crédito abre e tente de novo.', 'Tentar de novo'],
+      nada: ['informacao', 'Nenhuma proposta encontrada', 'Confira o dado com o cliente.'],
+    };
+    const aviso = (v, titulo, texto, botao, acao = 'buscar') => `<div class="pj-aviso pj-aviso--${v}" role="${v === 'perigo' ? 'alert' : 'status'}">${ic(v === 'informacao' ? 'info' : 'alerta')}
+      <div><strong>${titulo}</strong>${texto}${botao ? `<br><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="${acao}">${botao}</button>` : ''}</div></div>`;
+    const selo = s => !s ? '' : rnDadosEfetivada(s) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}${esc(s)}</span>` : `<span class="pj-selo">${ic('fechado')}${esc(s)}</span>`;
     const sugerido = tipo => { const s = (conversa && conversa.sugestao) || {}; return (tipo === 'CPF' ? s.cpf : tipo === 'Proposta' ? s.proposta : '') || ''; };
     function limpo() {
       const tipo = !sugerido('CPF') && sugerido('Proposta') ? 'Proposta' : 'CPF', valor = sugerido(tipo);
-      return { fase: 'busca', tipo, valor, sugerido: !!valor, mexeu: false, contato: conversa && conversa.tel ? rnConversaTelefone(conversa.tel).texto : '', contatoMao: false };
+      return { fase: 'busca', tipo, valor, sugerido: !!valor, mexeu: false, erroCampo: '', erro: '', lista: [], sugerida: '', cliente: null, contato: conversa && conversa.tel ? rnConversaTelefone(conversa.tel).texto : '', contatoMao: false };
     }
 
     function htmlBusca() {
       const n = (conversa && conversa.sugestao && conversa.sugestao.cpfs) || 0;
-      const ajuda = !e.sugerido ? 'Busque por CPF, proposta ou nome.' : e.tipo === 'Proposta' ? 'Proposta citada na conversa: confira.'
-        : n > 1 ? `A conversa tem ${n} CPFs. Este é o primeiro: confira.` : 'CPF sugerido pela conversa: confira.';
+      const ocupado = e.fase === 'buscando', ajuda = ocupado ? 'Buscando no ER…' : e.erroCampo || (!e.sugerido ? 'Busque por CPF, proposta ou nome.' : e.tipo === 'Proposta' ? 'Proposta citada na conversa: confira.'
+        : n > 1 ? `A conversa tem ${n} CPFs. Este é o primeiro: confira.` : 'CPF sugerido pela conversa: confira.');
       return `<form class="rn-busca" novalidate>
         <div class="pj-campo"><label for="rn-tipo">Buscar por</label><select class="pj-entrada" id="rn-tipo">${['CPF', 'Proposta', 'Nome'].map(t => `<option${t === e.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="pj-campo"><label for="rn-valor">${e.tipo}</label><input class="pj-entrada pj-num" id="rn-valor" autocomplete="off" ${e.tipo === 'Nome' ? '' : 'inputmode="numeric" '}placeholder="${{ CPF: '000.000.000-00', Proposta: '000000', Nome: 'Nome do cliente' }[e.tipo]}" value="${esc(e.valor)}" aria-describedby="rn-ajuda"></div>
-        <button class="pj-botao" aria-disabled="true" aria-describedby="rn-espera">Buscar</button><span class="pj-ajuda" id="rn-ajuda">${ajuda}</span>
-        <span class="pj-ajuda" id="rn-espera">A busca ainda não está disponível nesta versão.</span></form>`;
+        <div class="pj-campo"><label for="rn-valor">${e.tipo}</label><input class="pj-entrada pj-num" id="rn-valor" autocomplete="off" ${e.tipo === 'Nome' ? '' : 'inputmode="numeric" '}placeholder="${{ CPF: '000.000.000-00', Proposta: '000000', Nome: 'Nome do cliente' }[e.tipo]}" value="${esc(e.valor)}" aria-describedby="rn-ajuda"${e.erroCampo ? ' aria-invalid="true"' : ''}></div>
+        <button class="pj-botao" id="rn-buscar"${ocupado ? ' aria-disabled="true"' : ''}>Buscar</button><span id="rn-ajuda" class="pj-ajuda${e.erroCampo ? ' pj-ajuda--erro' : ''}"${e.erroCampo ? ' role="alert"' : ''}>${ajuda}</span></form>`;
+    }
+    function htmlLista() {
+      const n = e.lista.length, vistos = e.lista.slice(0, RN_LISTA_MAX);
+      return `<div class="rn-bloco"><h4 tabindex="-1">${n === 1 ? '1 proposta encontrada' : n + ' propostas encontradas'}</h4>
+        <span class="pj-ajuda">Escolha a proposta do cliente.${e.tipo === 'Nome' ? ' Pode haver pessoas com o mesmo nome: confira o CPF na ficha.' : ''}</span>
+        <ul class="rn-lista">${vistos.map(c => `<li class="${c.proposta === e.sugerida ? 'rn-sugerida' : ''}"><div><strong>${esc(c.nome) || 'Nome não informado'}</strong><br><span class="pj-ajuda">Proposta ${esc(c.proposta)}${c.data ? ', ' + c.data : ''}${c.filial ? '<br>' + esc(c.filial) : ''}</span></div>
+          <button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-escolher="${esc(c.proposta)}" aria-label="Escolher proposta ${esc(c.proposta)}">Escolher</button>
+          <div>${selo(c.situacao)}</div>${c.proposta === e.sugerida ? '<span class="pj-ajuda" style="grid-column:1/-1">Efetivada mais recente</span>' : ''}</li>`).join('')}</ul>
+        ${n > vistos.length ? `<span class="pj-ajuda">Mostrando as ${vistos.length} mais recentes. Busque pelo nome completo, CPF ou proposta.</span>` : ''}</div>`;
+    }
+    function htmlFicha() {
+      const c = e.cliente;
+      return `<div class="rn-linha"><span class="pj-ajuda">Busca: ${e.tipo} ${esc(e.valor)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="nova">Nova busca</button></div>
+        ${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
+        <div class="rn-bloco"><h4 tabindex="-1">${esc(c.nome)}</h4><div>${selo(c.situacao)}</div>
+        <dl class="rn-dados">${[['Proposta', c.proposta], ['Data', c.data], ['Filial', c.filial]].map(([r, v]) => `<div><dt>${r}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>${htmlContato()}
+        <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>`;
     }
     function ajudaContato() {
       if (e.contatoMao) return 'Digitado por você.';
@@ -11641,11 +11771,14 @@
     }
     const htmlContato = () => `<div class="pj-campo"><label for="rn-contato">Número Contato</label><input class="pj-entrada pj-num" id="rn-contato" autocomplete="off" inputmode="tel" value="${esc(e.contato)}" aria-describedby="rn-ajuda-contato"><span class="pj-ajuda" id="rn-ajuda-contato">${ajudaContato()}</span></div>`;
 
-    // foco: seletor de quem recebe o foco depois de redesenhar; sem ele, volta ao começo
+    // foco: seletor de quem recebe o foco depois de redesenhar; sem ele, volta ao começo.
+    // Só move o foco se ele já estava no painel: a resposta do ER não pode tirar a pessoa do campo de mensagem.
     function desenhar(foco) {
-      corpo.innerHTML = htmlBusca() + htmlContato();
+      const noPainel = document.activeElement === casa;
+      corpo.innerHTML = e.fase === 'ficha' ? htmlFicha()
+        : htmlBusca() + (e.erro ? aviso(...ERROS[e.erro]) : '') + (e.fase === 'lista' ? htmlLista() : '') + htmlContato();
       if (!foco) corpo.scrollTop = 0;
-      else { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); } }
+      else if (noPainel) { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); } }
       posicionar();
     }
     // redesenho que não foi pedido pela pessoa: mantém o foco e o cursor onde estavam
@@ -11658,31 +11791,62 @@
     /* ---- conversa: trocou, limpa tudo (P3); telefone e sugestão entram quando forem desta conversa ---- */
     function aoMudarConversa(ev, c) {
       conversa = c;
-      if (ev.mudou) { e = limpo(); return desenhar(); }
-      if (ev.telefone && !e.contatoMao) e.contato = c.tel ? rnConversaTelefone(c.tel).texto : '';
-      if (ev.mensagens && e.fase === 'busca' && !e.mexeu) { const { tipo, valor, sugerido: s } = limpo(); Object.assign(e, { tipo, valor, sugerido: s }); }
-      redesenhar();
+      if (ev.mudou) { seq++; falar(''); e = limpo(); return desenhar(); }
+      if (ev.telefone && !e.contatoMao) {
+        e.contato = c.tel ? rnConversaTelefone(c.tel).texto : '';
+        const campo = $('#rn-contato'); if (campo) { campo.value = e.contato; $('#rn-ajuda-contato').textContent = ajudaContato(); }
+      }
+      if (ev.mensagens && e.fase === 'busca' && !e.mexeu) { const { tipo, valor, sugerido: s } = limpo(); Object.assign(e, { tipo, valor, sugerido: s }); redesenhar(); }
     }
 
-    raiz.addEventListener('submit', ev => ev.preventDefault());   // sem isto, o Enter recarregaria a página do RD
+    /* ---- busca e escolha: só no clique (ou Enter) ---- */
+    async function buscar() {
+      if (e.fase === 'buscando') return;
+      const t = rnDadosTermo(e.tipo, e.valor, [conversa && conversa.tel, e.contato], rd.cpfValido);
+      Object.assign(e, { fase: 'busca', mexeu: true, erroCampo: t.erro, erro: '', lista: [], sugerida: '' });
+      if (t.erro) return desenhar('#rn-valor');
+      e.fase = 'buscando'; desenhar('#rn-buscar'); falar('Buscando no ER');
+      const minha = ++seq;
+      let r;
+      try { r = await rnDadosBuscar(rd, e.tipo, t.termo); }
+      catch (x) { console.warn('[PaymobiFin] painel Parcela Já: busca', x && x.message); r = { erro: 'resposta' }; }
+      if (minha !== seq) return;
+      falar('');
+      if (r.erro || !r.itens.length) { Object.assign(e, { fase: 'busca', erro: r.erro || 'nada' }); return desenhar('#rn-valor'); }
+      if (r.itens.length === 1 && e.tipo !== 'Nome') return escolher(r.itens[0]);
+      Object.assign(e, { fase: 'lista', lista: r.itens, sugerida: r.sugerida }); desenhar('.rn-bloco h4');
+    }
+    function escolher(p) {
+      seq++;
+      Object.assign(e, { fase: 'ficha', cliente: p, hora: agora() });
+      desenhar('.rn-bloco h4'); corpo.scrollTop = 0;
+    }
+    function novaBusca() {
+      seq++; e = { ...limpo(), valor: '', sugerido: false, mexeu: true, contato: e.contato, contatoMao: e.contatoMao }; desenhar('#rn-valor');
+    }
+
+    raiz.addEventListener('submit', ev => { ev.preventDefault(); buscar(); });   // sem o preventDefault, o Enter recarregaria a página do RD
     raiz.addEventListener('input', ev => {
       const t = ev.target;
       if (t.id === 'rn-contato') { e.contato = t.value; if (!e.contatoMao) { e.contatoMao = true; $('#rn-ajuda-contato').textContent = ajudaContato(); } }
       if (t.id === 'rn-valor') {
         if (e.tipo === 'CPF' && t.selectionStart === t.value.length) t.value = t.value.replace(/\D/g, '').slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, '$1-$2');
-        e.valor = t.value; e.mexeu = true;
-        if (e.sugerido) { e.sugerido = false; redesenhar(); }
+        e.valor = t.value; e.mexeu = true; seq++;   // mudou o dado: a resposta da busca anterior não vale mais
+        if (e.fase !== 'busca' || e.erro || e.erroCampo || e.sugerido) { Object.assign(e, { fase: 'busca', erro: '', erroCampo: '', sugerido: false, lista: [] }); falar(''); redesenhar(); }
       }
     });
     raiz.addEventListener('change', ev => {
       if (ev.target.id !== 'rn-tipo') return;
       const tipo = ev.target.value, valor = sugerido(tipo);
-      Object.assign(e, { tipo, valor, sugerido: !!valor, mexeu: true }); desenhar('#rn-tipo');
+      seq++; falar(''); Object.assign(e, { tipo, valor, sugerido: !!valor, mexeu: true, fase: 'busca', erro: '', erroCampo: '', lista: [] }); desenhar('#rn-tipo');
     });
     raiz.addEventListener('click', ev => {
-      const b = ev.target.closest('[data-acao]');
-      if (b) minimizar(b.dataset.acao === 'minimizar', true);
+      const b = ev.target.closest('button');
+      if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      if (b.dataset.escolher) { const p = e.lista.find(c => c.proposta === b.dataset.escolher); return p && escolher(p); }
+      const acao = ACOES[b.dataset.acao]; if (acao) acao(b);
     });
+    const ACOES = { minimizar: () => minimizar(true, true), reabrir: () => minimizar(false, true), buscar, nova: novaBusca };
     // o que se digita ou cola no painel não chega aos atalhos do RD
     ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'copy', 'cut', 'paste'].forEach(t => casa.addEventListener(t, ev => ev.stopPropagation()));
 

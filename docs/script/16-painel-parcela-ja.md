@@ -13,6 +13,7 @@ Consultar o cliente sem sair da conversa. O painel fica em Shadow DOM: o CSS do 
 | Parte | Faz | Não faz |
 |---|---|---|
 | Conversa (`rnConversa*`) | Lê contato, telefone, CPF e proposta citados | Consultar o ER |
+| Dados (`rnDados*`) | Consulta o ER e devolve objetos simples | Tocar na tela |
 | Tela (`rnTela*`) | Desenha o painel e trata os cliques | Ler HTML do ER ou do RD |
 
 ---
@@ -44,6 +45,34 @@ O telefone só preenche o “Número Contato”. **Nunca é usado para buscar.**
 
 ---
 
+## Busca
+
+Só no clique em “Buscar” (ou Enter). Usa `erMesa`, a mesma consulta da análise com IA, sem alterá-la.
+
+| Tipo | O que é aceito |
+|---|---|
+| CPF | 11 números com dígitos verificadores certos. Se for o telefone da conversa, é recusado |
+| Proposta | Até 7 números. Só vale a proposta de número igual |
+| Nome | Pelo menos 3 letras e nenhum número. **Sempre** mostra a lista, mesmo com um resultado |
+
+- Mais de uma proposta: lista da mais recente para a mais antiga. Na busca por CPF, destaca a efetivada mais recente. **Quem escolhe é a pessoa.**
+- A lista mostra até 50 propostas (`RN_LISTA_MAX`) e avisa quando há mais. A Mesa não devolve o CPF na lista.
+- Resposta que chega depois de nova busca, de mudança no campo ou de troca de conversa é descartada.
+- A resposta não tira o foco do campo de mensagem do RD.
+
+| Situação | Aviso | Tentar de novo |
+|---|---|---|
+| ER nunca aberto | Abra o ER uma vez neste navegador | – |
+| Sessão vencida | Sessão do ER expirada | – |
+| Conta que não é aprovadora | Esta conta não consulta a Mesa de Crédito | – |
+| Nenhum resultado | Nenhuma proposta encontrada | – |
+| Erro, sem rede ou tempo esgotado | O ER não respondeu | Sim |
+| Resposta sem a lista | O ER respondeu sem a lista de propostas | Sim |
+
+**A confirmar no ER real:** como a Mesa responde à busca por nome (parte do nome, acentos, quantidade máxima).
+
+---
+
 ## Testes
 
 `node --test tests/*.test.mjs`, só com dados fictícios.
@@ -53,6 +82,7 @@ O telefone só preenche o “Número Contato”. **Nunca é usado para buscar.**
 | `tests/painel-rd-tela.test.mjs` | Contas de posição e tamanho |
 | `tests/painel-rd-cpf.test.mjs` | Formatação e validação de CPF |
 | `tests/painel-rd-conversa.test.mjs` | Sugestões e troca de conversa |
+| `tests/painel-rd-dados.test.mjs` | O que é enviado ao ER e como as respostas são organizadas |
 | `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, no Chrome ou Edge instalado. Sem navegador, é pulado |
 
 A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD e ER falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada além da moldura foi gravado.

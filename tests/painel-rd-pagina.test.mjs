@@ -74,4 +74,106 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       assert.deepEqual(await p.na(() => [teste.valor('#rn-valor'), teste.valor('#rn-contato')]), ['000', '(11) 900000009']);
     }));
   });
+
+  test('conversa fora da lista do RD: vale o telefone, e a ficha anterior sai', () => com({ clientes: [cliente('10101')] }, async p => {
+    await p.na(cpf => { teste.digitar('#rn-valor', cpf); teste.clicar('#rn-buscar'); }, CPF.a); await p.vejo('Cliente Exemplo A');
+    await p.na(() => { teste.conversas[1].nome = 'Fora da lista'; teste.abrir(1); });
+    await p.ate(() => teste.valor('#rn-contato') === '(11) 900000002');
+    assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A/);
+  }));
+
+  describe('busca e escolha', () => {
+    const varias = [cliente('10101', { data: '10/08/2026' }), cliente('10102', { situacao: '20 - Cancelada', data: '12/09/2026', filial: 'Loja Mais Nova' }), cliente('10103', { data: '02/03/2026' }),
+      cliente('10200', { nome: 'Cliente Exemplo B', cpf: CPF.b }), cliente('10201', { nome: 'Cliente Exemplo A', cpf: CPF.c })];
+    const buscar = (p, tipo, valor) => p.na((t, v) => { teste.digitar('#rn-tipo', t); teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, tipo, valor);
+
+    test('CPF sugerido: só consulta no clique; com uma proposta, abre a ficha', () => com({ clientes: [cliente('10101')] }, async p => {
+      await abrir(p, 0); await p.ate(cpf => teste.valor('#rn-valor') === cpf, CPF.a);
+      assert.deepEqual(await pedidos(p), []);
+      await p.na(() => teste.clicar('#rn-buscar'));
+      await p.vejo('Cliente Exemplo A');
+      await p.vejo('Dados do contrato original (ER). Se o contrato já foi renegociado, estes valores não valem: consulte a régua.');
+      const mesa = await p.na(() => teste.pedidos.filter(x => x.rota === 'MesaCreditoLista').map(x => JSON.parse(x.p.strDados).strNomePesquisa));
+      assert.deepEqual(mesa, [CPF.a.replace(/\D/g, '')]);
+    }));
+
+    test('CPF com várias propostas: lista da mais recente, destaca a efetivada e espera a escolha', () => com({ clientes: varias }, async p => {
+      await buscar(p, 'CPF', CPF.a); await p.vejo('3 propostas encontradas');
+      const r = await p.na(() => ({ ordem: [...teste.um('.rn-lista').querySelectorAll('[data-escolher]')].map(b => b.dataset.escolher), sugerida: teste.texto('.rn-sugerida') }));
+      assert.deepEqual(r.ordem, ['10102', '10101', '10103']);
+      assert.match(r.sugerida, /Proposta 10101,.*Efetivada mais recente/);
+      assert.equal(await p.na(() => !!teste.um('.rn-dados')), false);
+      await p.na(() => teste.clicar('[data-escolher="10103"]'));
+      await p.ate(() => /10103/.test(teste.texto('.rn-dados') || ''));
+    }));
+
+    test('nome: sempre lista, mesmo com um resultado; homônimos aparecem sem destaque', () => com({ clientes: varias }, async p => {
+      await buscar(p, 'Nome', 'exemplo b'); await p.vejo('1 proposta encontrada');
+      await buscar(p, 'Nome', 'Cliente Exemplo A'); await p.vejo('4 propostas encontradas'); await p.vejo('Pode haver pessoas com o mesmo nome');
+      assert.equal(await p.na(() => teste.um('.rn-sugerida')), null);
+    }));
+
+    test('proposta: só a de número igual', () => com({ clientes: varias, cenario: { rotas: { MesaCreditoLista: () => teste.er('MesaCreditoLista', { strDados: '{"strNomePesquisa":"Cliente"}' }) } } }, async p => {
+      await buscar(p, 'Proposta', '10200'); await p.ate(() => /10200/.test(teste.texto('.rn-dados') || ''));
+      await p.na(() => teste.clicar('[data-acao=nova]')); await buscar(p, 'Proposta', '10999'); await p.vejo('Nenhuma proposta encontrada');
+    }));
+
+    test('telefone nunca é buscado, em nenhum dos três tipos', () => com({}, async p => {
+      await abrir(p, 0); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000001');
+      for (const tipo of ['CPF', 'Proposta', 'Nome']) for (const fone of ['11900000001', '(11) 900000001', '900000001', '5511900000001']) {
+        await buscar(p, tipo, fone); await p.ate(() => teste.um('#rn-valor').getAttribute('aria-invalid') === 'true');
+      }
+      assert.deepEqual(await pedidos(p), []);
+    }));
+
+    for (const [nome, cenario, dados, texto, tentar] of [
+      ['ER nunca aberto', {}, { erBase: '' }, 'Abra o ER uma vez neste navegador', false],
+      ['sessão expirada', { rotas: { MesaCreditoLista: 'login' } }, {}, 'Sessão do ER expirada', false],
+      ['conta sem acesso', { rotas: { MesaCreditoLista: '<div>Aprovador EXEMPLO n&#227;o cadastrado.</div>' } }, {}, 'Esta conta não consulta a Mesa de Crédito', false],
+      ['nenhum resultado', {}, {}, 'Nenhuma proposta encontrada Confira o dado com o cliente.', false],
+      ['ER com erro 500', { rotas: { MesaCreditoLista: { status: 500, texto: '' } } }, {}, 'O ER não respondeu', true],
+      ['ER sem rede', { rotas: { MesaCreditoLista: { semRede: true } } }, {}, 'O ER não respondeu', true],
+      ['ER sem resposta no tempo', { rotas: { MesaCreditoLista: { semTempo: true } } }, {}, 'O ER não respondeu', true],
+      ['ER sem a lista', { rotas: { MesaCreditoLista: '<div>Página diferente</div>' } }, {}, 'O ER respondeu sem a lista de propostas', true]
+    ]) test('aviso: ' + nome, () => com({ cenario, dados }, async p => {
+      await buscar(p, 'CPF', CPF.a); await p.vejo(texto);
+      assert.equal(await p.na(() => !!teste.um('.pj-aviso [data-acao=buscar]')), tentar);
+      assert.equal(await p.na(() => teste.valor('#rn-valor')), CPF.a);   // o dado continua para buscar de novo
+      if (!tentar) return;
+      await p.mudarCenario({}); await p.na(() => teste.clicar('.pj-aviso [data-acao=buscar]')); await p.vejo('Nenhuma proposta encontrada');
+    }));
+
+    test('clique repetido durante a busca faz uma consulta só', () => com({ clientes: [cliente('10101')], cenario: { atrasos: { MesaCreditoLista: 500 } } }, async p => {
+      await buscar(p, 'CPF', CPF.a); await p.na(() => { for (let i = 0; i < 5; i++) teste.clicar('#rn-buscar'); });
+      await p.vejo('Cliente Exemplo A');
+      assert.equal((await pedidos(p)).filter(r => r === 'MesaCreditoLista').length, 1);
+    }));
+
+    test('resposta atrasada: a busca antiga não troca o resultado da nova', () => com({ clientes: varias, cenario: { rotas: {
+      MesaCreditoLista: p => ({ texto: teste.er('MesaCreditoLista', p), atraso: /12345678909/.test(p.strDados) ? 900 : 100 }) } } }, async p => {
+      await buscar(p, 'CPF', CPF.a); await p.dormir(60);
+      await buscar(p, 'CPF', CPF.b); await p.vejo('Cliente Exemplo B');
+      await p.dormir(1200);
+      assert.match(await p.na(() => teste.texto()), /Cliente Exemplo B/);
+      assert.equal(await p.na(() => !!teste.um('.rn-lista')), false);
+    }));
+
+    test('troca de conversa durante a busca e com a ficha aberta: nada da anterior aparece', () => com({ clientes: [cliente('10101')], cenario: { atrasos: { MesaCreditoLista: 700 } } }, async p => {
+      await abrir(p, 0); await p.ate(cpf => teste.valor('#rn-valor') === cpf, CPF.a);
+      await p.na(() => teste.clicar('#rn-buscar')); await p.dormir(100);
+      await abrir(p, 1); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000002');
+      await p.dormir(1200);
+      assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101/);
+      await abrir(p, 0); await p.ate(cpf => teste.valor('#rn-valor') === cpf, CPF.a);
+      await p.na(() => teste.clicar('#rn-buscar')); await p.vejo('Cliente Exemplo A');
+      await abrir(p, 1); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000002');
+      assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101/);
+    }));
+
+    test('a resposta não tira a pessoa do campo de mensagem, e o texto do ER não vira HTML', () => com({ clientes: [cliente('10101', { nome: '&lt;img src=x onerror=alert(1)&gt; Exemplo' })], cenario: { atrasos: { MesaCreditoLista: 400 } } }, async p => {
+      await buscar(p, 'CPF', CPF.a); await p.na(() => document.querySelector('#escrever').focus());
+      await p.vejo('<img src=x onerror=alert(1)> Exemplo');
+      assert.deepEqual(await p.na(() => [document.activeElement.id, !!teste.um('img')]), ['escrever', false]);
+    }));
+  });
 });

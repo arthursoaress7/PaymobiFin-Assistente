@@ -79,11 +79,13 @@ function dentroDaPagina() {
   t.abrir = i => document.querySelectorAll('[data-testid=calls-list] > div')[i].click();
   t.montarRD = () => {
     document.body.innerHTML = `<div id="fundo" style="font:15px Arial"><div data-testid="calls-list" style="width:220px;float:left">${t.conversas.map(c => `<div><div><p>${c.nome}</p><span>Ontem</span></div></div>`).join('')}</div>
-      <div style="margin-left:240px"><div data-front-hub="call-header" style="height:60px"><p class="nome"></p><p class="fone"></p><button aria-label="Encerrar">Encerrar</button></div>
+      <div style="margin-left:240px"><div id="topo" style="height:60px"></div>
       <div id="chat-show-messages" style="height:300px"></div><textarea id="escrever" placeholder="Digite uma mensagem" style="width:500px;height:48px"></textarea></div></div>`;
     let timers = [];
     document.querySelectorAll('[data-testid=calls-list] > div').forEach((el, i) => el.addEventListener('click', () => {
       timers.forEach(clearTimeout);
+      const topo = document.querySelector('#topo');   // sem conversa aberta, não há topo
+      if (!topo.firstChild) topo.innerHTML = '<div data-front-hub="call-header"><p class="nome"></p><p class="fone"></p><button aria-label="Encerrar">Encerrar</button></div>';
       const c = t.conversas[i], [tNome, tFone, tMsg] = c.tempos || [50, 400, 300];
       timers = [setTimeout(() => { document.querySelector('.nome').textContent = c.nome; }, tNome),
         setTimeout(() => { document.querySelector('.fone').textContent = c.fone; }, tFone), setTimeout(() => t.mensagens(c.msgs), tMsg)];

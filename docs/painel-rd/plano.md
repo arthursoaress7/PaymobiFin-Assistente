@@ -229,6 +229,8 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 **Pronto quando:** cada caso mostra a tela certa e nenhuma busca por telefone é possível.
 
+**Situação:** implementada em 26/12/2026, só em commit local. Todos os casos passaram em página simulada. A busca por nome no ER real continua a confirmar.
+
 ### T6 — Ficha do cliente
 
 - Montar o objeto do cliente e mostrar os campos de F1, com fonte e hora (F4).
