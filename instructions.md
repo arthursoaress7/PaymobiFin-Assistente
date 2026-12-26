@@ -18,7 +18,7 @@ O **PaymobiFin - Assistente** é um userscript Tampermonkey que roda em dois sit
 
 **Nome antigo:** até a v13.27.1 o script se chamava `automacaomobfacil.user.js`. Esse arquivo ficou como ponte (congelado na 13.27.2) para migrar as instalações antigas e foi removido em 19/11/2026 (P4.8). Instalações que ainda apontem para o nome antigo não recebem mais atualizações: reinstalar pelo endereço de `paymobifin-assistente.user.js`.
 
-**Versão atual:** 13.55.0 (fonte de verdade: campo `@version` no cabeçalho do script — ver item 12)
+**Versão atual:** 13.56.0 (fonte de verdade: campo `@version` no cabeçalho do script — ver item 12)
 
 **Repositório:** `git@github.com:arthursoaress7/PaymobiFin-Assistente.git`  
 **Proprietário do repositório:** arthursoaress7 (pode ter permissões administrativas que o usuário atual não tem)
@@ -50,6 +50,15 @@ Até autorização formal para refatoração:
 - **Não alterar variáveis globais** por conveniência
 - **Não substituir implementações existentes** por alternativas sem justificativa técnica aprovada
 - **Não fazer melhorias** fora do escopo explicitamente solicitado
+
+### Diretórios de apoio
+
+Ficam fora do script, que nunca depende deles:
+
+| Diretório | Para quê |
+|---|---|
+| `prototipos/` | Telas para ver e aprovar antes do código. Uma pasta por protótipo, só com dados fictícios. Regras e situação de cada um em `prototipos/README.md` |
+| `tests/` | Testes automáticos, com o executor nativo do Node. Rodar com `node --test`. Funções do script são testadas entre os marcadores `/* rn:puro:inicio */` e `/* rn:puro:fim */`, lidos por `tests/apoio.mjs` |
 
 ---
 
@@ -432,6 +441,7 @@ else if (window.top === window) iniciarPainel();
 | → Analisar proposta (`an`) | Conferência de uma proposta: política de faixa, Receita, documentos, contato, MobFacil, itens da análise e KYC da BMP (somente leitura; ver docs/script/14) |
 | → Impeditivos BMP (`ib`) | Fila de Propostas (ícone 🚫 do KYC da BMP) + Histórico da Mesa (somente leitura) |
 | → RD Atendimento (`rd`) | Análise com Gemini e encerramento do dia |
+| Painel Parcela Já no RD (`rn`, `rnTelaIniciar`, chamado no fim de `iniciarRD()`) | Painel de negociação sobre o RD, em Shadow DOM. Em desenvolvimento: lê a conversa, sugere o que buscar, mostra a ficha e as parcelas, só com GET, e prepara o acordo para copiar. As regras do acordo (`rnAcordo`) duplicam por enquanto as do Atendimento: mudou uma, mude a outra (ver docs/script/16-painel-parcela-ja.md) |
 | Boleto+ (`bp`, `iniciarBoletoPlus`, em `paymobi.com.br`) | Responde ao ER o primeiro acesso no app do Boleto+ por CPF (Acesso ao APP das Efetivadas; somente leitura) |
 
 ### Variáveis globais compartilhadas
@@ -464,6 +474,7 @@ else if (window.top === window) iniciarPainel();
 | `an` | Analisar proposta |
 | `pf` | Negativação PEFIN |
 | `rd` | RD Atendimento |
+| `rn` | Painel Parcela Já no RD (`rnConversa*`, `rnDados*`, `rnAcordo`, `rnTela*`) |
 | `er` | Acesso ao ER (sessão, base, requisições) |
 
 ### Seletor interno do painel
@@ -499,6 +510,9 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 | `geminiChave/geminiModelo` | Chave e modelo Gemini | RD |
 | `rdNegociacao` | Aba Negociação do planilhão colada no painel (telefone → proposta/CPF/nome) | RD |
 | `rdAnalises/rdLinhas/erBase` | Dados do RD | RD |
+| `rnPos` | Posição do painel Parcela Já: `{ x, y }` em px | Painel no RD |
+| `rnTam` | Tamanho do painel Parcela Já: `{ w, h }` em px, com `null` na medida padrão; sem a chave = tudo no padrão | Painel no RD |
+| `rnMin` | Painel Parcela Já minimizado (`true`/`false`) | Painel no RD |
 | `gruposCfg/buscaAberta/buscaComCac` | Config e busca | Config/Busca |
 | `pdRecolhido` | Seção Pendências recolhida (padrão: sim) | Relatório de Pendências |
 | `ibImpeditivos` | Impeditivos BMP já encontrados: `{ versao: 1, itens: { proposta: { nome, cpf, data, ts, motivo, vistoEm } } }` (90 dias; "Limpar lista" apaga) | Impeditivos BMP |
@@ -542,6 +556,7 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 | `README.md` | Mudança visível ao usuário, nova dependência |
 | `docs/script/<módulo>.md` | Mudança de comportamento, nova função |
 | `docs/script/13-rotas-er.md` | Rota do ER ou do motor passa a ser usada, muda ou deixa de ser usada |
+| `prototipos/README.md` | Protótipo criado, aprovado ou descartado |
 | `PRIORIDADES.md` | Tarefa iniciada, concluída ou com decisão nova |
 | `CHANGELOG.md` | Gerado automaticamente no PR de release (`release-pr.yml`) |
 | `.github/SETUP.md` | Mudança nos workflows ou requisitos de configuração |

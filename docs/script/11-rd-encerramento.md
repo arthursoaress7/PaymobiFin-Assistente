@@ -4,6 +4,8 @@
 **Página:** `https://app.tallos.com.br/*` (RD Atendimento / RD Conversas)
 **Prefixo das chaves:** `rd`, `gemini`
 
+> `iniciarRD()` também abre o painel Parcela Já, um módulo separado: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md).
+
 ---
 
 ## Responsabilidade

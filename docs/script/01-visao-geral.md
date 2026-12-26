@@ -1,7 +1,7 @@
 # Visão Geral do Script — paymobifin-assistente.user.js
 
 **Arquivo:** `paymobifin-assistente.user.js` (até a v13.27.1 se chamava `automacaomobfacil.user.js`; esse nome ficou como ponte para migrar as instalações antigas e foi removido em 19/11/2026)  
-**Versão atual:** 13.55.0  
+**Versão atual:** 13.56.0  
 **Tipo:** Tampermonkey Userscript  
 **Sites alvo:**
 - `https://paymobi-app.ercard.com.br/*` — painel principal (ER). O endereço antigo `https://paymobi.ercard.com.br/*` continua aceito (`@include` com `paymobi(-app)?`)
@@ -115,3 +115,4 @@ Documentação completa das chaves: ver [README principal](../../README.md#9-arm
 - [12 - Desbloqueios](./12-desbloqueios.md)
 - [14 - Analisar proposta](./14-analisar-proposta.md)
 - [15 - Fluxo da renegociação](./15-fluxo-renegociacao.md)
+- [16 - Painel Parcela Já no RD](./16-painel-parcela-ja.md)

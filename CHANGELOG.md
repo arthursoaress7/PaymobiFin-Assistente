@@ -1,5 +1,11 @@
 # Changelog
 
+## [v13.56.0] — 2026-12-26
+
+### ✨ Novas funcionalidades
+
+- feat: painel Parcela Já no RD (#232) (c9b6a6f)
+
 ## [v13.55.0] — 2026-12-09
 
 ### ✨ Novas funcionalidades

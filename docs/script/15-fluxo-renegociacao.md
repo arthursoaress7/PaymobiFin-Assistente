@@ -5,6 +5,7 @@ Documento de referência do **fluxo de trabalho da renegociação**, do pedido d
 - Detalhes de campos, colunas da planilha e plano de parcelas: [`04-atendimento.md`](./04-atendimento.md).
 - Registro, status e "Abrir no Atendimento": [`05-historico.md`](./05-historico.md).
 - Tarefas pendentes do fluxo: `PRIORIDADES.md`, tarefa **P3.7**.
+- Este documento descreve o painel atual, na tela do ER. O painel do RD tem algumas regras diferentes: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md).
 
 > **Mantenha este documento atualizado.** Todo PR que muda uma etapa, uma mensagem, um campo ou uma regra deste fluxo atualiza este arquivo no mesmo PR, junto com o `04-atendimento.md`.
 
