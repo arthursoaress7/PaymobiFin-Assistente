@@ -21,7 +21,7 @@ Valem acima da autonomia de Categoria A do `instructions.md`, por decisão do re
 6. **Dados reais nunca** em código, teste, log, commit, PR ou print. O repositório é público. Testes automáticos usam dados fictícios.
 7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini.
 8. Se algo do plano não bater com o código, **parar e perguntar**.
-9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceções:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`. No mesmo dia, ele autorizou executar de uma vez a T4 a T8 e o acordo, em commits locais na `feature/painel-rd-t4-consulta-e-acordo`, sem push, PR nem merge.
+9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceções:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`. No mesmo dia, ele autorizou executar de uma vez a T4 a T8 e o acordo, na `feature/painel-rd-t4-consulta-e-acordo`, e depois pediu o PR único dessa branch para a `feature/painel-rd`.
 
 ### Nome Parcela Já
 
@@ -186,7 +186,7 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 **Pronto quando:** o teste passa, falha ao quebrar a função de propósito e `node --check` passa.
 
-**Situação:** implementada em 26/12/2026. Testa `fmtCpf` e `cpfValido`, as mesmas funções da análise com IA. Aguarda a avaliação do PR.
+**Situação:** implementada em 26/12/2026. Testa `fmtCpf` e `cpfValido`, as mesmas funções da análise com IA. Integrada à `feature/painel-rd` pelo PR #229.
 
 ### T3 — Painel vazio no RD
 
@@ -216,7 +216,7 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 **Pronto quando:** cinco trocas rápidas de conversa não deixam dado da anterior.
 
-**Situação:** implementada em 26/12/2026, só em commit local. Testada em página simulada, inclusive com cinco trocas rápidas. Falta conferir no RD real.
+**Situação:** implementada em 26/12/2026. Testada em página simulada, inclusive com cinco trocas rápidas. Falta conferir no RD real.
 
 ### T5 — Busca e escolha
 
@@ -229,7 +229,7 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 **Pronto quando:** cada caso mostra a tela certa e nenhuma busca por telefone é possível.
 
-**Situação:** implementada em 26/12/2026, só em commit local. Todos os casos passaram em página simulada. A busca por nome no ER real continua a confirmar.
+**Situação:** implementada em 26/12/2026. Todos os casos passaram em página simulada. A busca por nome no ER real continua a confirmar.
 
 ### T6 — Ficha do cliente
 
@@ -239,7 +239,7 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 **Pronto quando:** os campos batem com o ER em três clientes conferidos por você na tela, sem registrar os dados.
 
-**Situação:** implementada em 26/12/2026, só em commit local, e testada em página simulada. Falta conferir os três clientes no ER real.
+**Situação:** implementada em 26/12/2026 e testada em página simulada. Falta conferir os três clientes no ER real.
 
 ### T7 — Parcelas e atraso
 
@@ -255,7 +255,7 @@ Dois PRs:
 
 **Pronto quando:** valor, atraso e vencimento batem com o CAC em três clientes, e um clique abre no máximo um protocolo.
 
-**Situação:** passo 1 (mover) feito em 26/12/2026, só em commit local: 13 funções, texto igual, com a versão antiga e a nova comparadas em 20.000 casos gerados e em 4 consultas do painel do ER em página simulada. Passo 2 (usar no RD) feito no mesmo dia, também só em commit local e em página simulada. Falta conferir os três clientes e o número de protocolos no ER real.
+**Situação:** passo 1 (mover) feito em 26/12/2026: 13 funções, texto igual, com a versão antiga e a nova comparadas em 20.000 casos gerados e em 4 consultas do painel do ER em página simulada. Passo 2 (usar no RD) feito no mesmo dia, testado em página simulada. Falta conferir os três clientes e o número de protocolos no ER real.
 
 ### T8 — Avisos e erros
 
@@ -265,7 +265,7 @@ Dois PRs:
 
 **Pronto quando:** cada mensagem foi provocada e vista, toda ficha tem o aviso e nenhuma diz se o contrato foi renegociado.
 
-**Situação:** implementada em 26/12/2026, só em commit local. Um teste em página simulada provoca cada mensagem. Falta ver as mensagens no ER real.
+**Situação:** implementada em 26/12/2026. Um teste em página simulada provoca cada mensagem. Falta ver as mensagens no ER real.
 
 ### T9 — Retirada da entrega 1
 
@@ -324,7 +324,7 @@ escopo. Só aponte os problemas; não corrija.
 
 **Entrega 2, acordo no RD.** O ponto difícil é que `atLinhas()` depende de campos e variáveis do painel atual. O planejamento começa por separar as regras (parcelas, textos e colunas) da tela, com testes que comparem as linhas geradas antes e depois.
 
-**Situação:** acordo levado do protótipo ao script em 26/12/2026, a pedido do responsável, só em commit local. Testado em página simulada; falta conferir no RD e no ER reais. O uso real da entrega 1 ainda não foi avaliado.
+**Situação:** acordo levado do protótipo ao script em 26/12/2026, a pedido do responsável. Testado em página simulada; falta conferir no RD e no ER reais. O uso real da entrega 1 ainda não foi avaliado.
 
 - **Duplicação temporária das regras.** As do acordo ficam em `rnAcordo`, copiadas do protótipo sem mudar uma linha. As do painel atual (`atLinhas()`, `atMontarPlano()`, `NG_MODALIDADES`) não foram alteradas. Enquanto as duas existirem, mudança de regra ou de coluna vale nos dois lugares. `tests/painel-rd-colunas.test.mjs` compara as colunas e as linhas copiadas pelos dois painéis e falha se elas se separarem.
 - **Unificar depois:** separar as regras do painel atual da tela é outra tarefa, com autorização própria.

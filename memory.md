@@ -6,8 +6,8 @@
 
 - **Funciona:** script em produção. O painel novo no RD está no script com a moldura (T3), a leitura da conversa (T4), a busca (T5), a ficha (T6), as parcelas (T7) e o acordo (entrega 2). Da T4 em diante, só testado em página simulada, nunca no RD ou no ER reais.
 - **Concluído:** T1 e T3 do painel no RD (`docs/painel-rd/plano.md`) e protótipo do fluxo do acordo (entrega 2), aprovados em 26/12/2026.
-- **Próximo passo:** conferir a consulta e depois o acordo no RD e no ER reais, na branch local `feature/painel-rd-t4-consulta-e-acordo` (parte da T2, ainda sem avaliação do PR).
-- **Push:** a T3, a T2 e a `feature/painel-rd` foram publicadas em 26/12/2026, a pedido do responsável. As demais tarefas seguem locais até a T10, salvo novo pedido.
+- **Próximo passo:** conferir a consulta e depois o acordo no RD e no ER reais, na branch `feature/painel-rd-t4-consulta-e-acordo`, antes de integrar o PR dela à `feature/painel-rd`.
+- **Push:** a T3 e a T2 já estão na `feature/painel-rd`; a branch da T4 a T8 com o acordo foi publicada em 26/12/2026. Tudo a pedido do responsável. As próximas seguem locais até a T10, salvo novo pedido.
 
 ## Decisões
 
