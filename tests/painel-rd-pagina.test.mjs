@@ -283,5 +283,52 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       await daA(); await p.ate(() => teste.pedidos.some(x => x.rota === 'CentralCompras')); await naB();
       assert.equal((await cac(p)).includes('DetalheCompra'), false);
     }));
+
+    const erro500 = { status: 500, texto: '' }, cartao = extra => JSON.stringify([{ strResultado: '', strValidarDadosCliente: 'N', lngProtocoloAtendimento: 1, ...extra }]);
+    for (const [nome, rotas, texto, tentar] of [
+      ['sessão expirada na pesquisa', { CentralPesquisaCliente: 'login' }, 'Sessão do ER expirada Entre no ER e clique em “Ver parcelas” de novo.'],
+      ['sessão expirada ao abrir a conta', { BuscaCartao: 'login' }, 'Sessão do ER expirada'],
+      ['sessão expirada nos contratos', { CentralCompras: 'login' }, 'Sessão do ER expirada'],
+      ['sessão expirada no detalhe', { DetalheCompra: 'login' }, 'Sessão do ER expirada'],
+      ['conta sem acesso ao CAC', { CentralPesquisaCliente: '<div>Usu&#225;rio sem direito</div>' }, 'Esta conta não consulta o CAC'],
+      ['acesso negado', { CentralPesquisaCliente: { status: 403, texto: '' } }, 'Esta conta não consulta o CAC'],
+      ['CPF que o CAC não achou', { CentralPesquisaCliente: '<div>Nenhum registro selecionado</div>' }, 'O CAC não encontrou este CPF'],
+      ['confirmação de identidade', { BuscaCartao: cartao({ strValidarDadosCliente: 'S' }) }, 'O CAC pede para confirmar a identidade'],
+      ['aviso do próprio CAC', { BuscaCartao: cartao({ strResultado: '<b>Conta bloqueada &lt;i&gt;</b>' }) }, 'O CAC não abriu este cliente Conta bloqueada <i>'],
+      ['cliente sem contrato', { CentralCompras: '<div></div>' }, 'Nenhum contrato no CAC'],
+      ['ER fora na pesquisa', { CentralPesquisaCliente: erro500 }, 'O ER não respondeu Tentar de novo pode abrir outro protocolo no ER.', true],
+      ['ER fora ao abrir a conta', { BuscaCartao: { semTempo: true } }, 'O ER não respondeu', true],
+      ['resposta sem os dados da conta', { BuscaCartao: '<div></div>' }, 'O ER não respondeu', true],
+      ['ER fora nos contratos', { CentralCompras: { semRede: true } }, 'O ER não respondeu', true],
+      ['ER fora em todos os detalhes', { DetalheCompra: erro500 }, 'O ER não respondeu', true]
+    ]) test('aviso: ' + nome, () => com({ clientes: com1(contrato('70001'), contrato('70002')), cenario: { rotas } }, async p => {
+      await ficha(p); await ver(p); await p.vejo(texto);
+      assert.equal(await p.na(() => teste.um('.rn-valores')), null);
+      assert.equal((await cac(p)).filter(r => r === 'BuscaCartao').length <= 1, true);
+      assert.equal(await p.na(() => !!teste.um('.pj-aviso [data-acao=parcelas]')), !!tentar);
+      await p.mudarCenario({}); await ver(p); await p.vejo('O cliente tem 2 contratos');   // dá para continuar da própria ficha
+    }));
+
+    test('um contrato sem resposta não derruba os outros; mais de cinco, avisa', () => com({ clientes: com1(...[1, 2, 3, 4, 5, 6].map(n => contrato('7000' + n))),
+      cenario: { rotas: { DetalheCompra: p => (p.strAutorizacao === '70002' ? { status: 500, texto: '' } : null) } } }, async p => {
+      await ficha(p); await ver(p); await p.vejo('O ER não respondeu a um contrato: confira no CAC.');
+      await p.vejo('O cliente tem 6 contratos. Li os 5 primeiros'); assert.equal(await p.na(() => teste.um('#rn-contrato').options.length), 4);
+      assert.equal((await cac(p)).filter(r => r === 'DetalheCompra').length, 5);
+    }));
+
+    test('toda ficha tem o aviso do contrato original e nenhuma diz se foi renegociado', () => com({ clientes: [cliente('10101'), cliente('10102', { cpf: CPF.b, vendedor: '', contas: [{ conta: '9002', contratos: [contrato('70002', { semTabela: true })] }] })] }, async p => {
+      const AVISO = 'Dados do contrato original (ER). Se o contrato já foi renegociado, estes valores não valem: consulte a régua.';
+      for (const cpf of [CPF.a, CPF.b]) {
+        await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, cpf); await p.vejo('Fonte: ER'); await ver(p); await p.vejo('Parcelas consultadas às');
+        const t = await p.na(() => teste.texto());
+        assert.equal(t.split(AVISO).length, 2); assert.doesNotMatch(t.replace(AVISO, ''), /renegocia/i);
+        await p.na(() => teste.clicar('[data-acao=nova]'));
+      }
+    }));
   });
+
+  for (const quebrado of [false, true]) test('a análise e o encerramento com IA continuam na página' + (quebrado ? ', mesmo se o painel falhar ao abrir' : ''), () => com({ dados: quebrado ? { quebrar: 'rnPos' } : {} }, async p => {
+    await abrir(p, 0); await p.ate(() => /Analisar \(IA\)/.test(document.body.innerText) && /Encerrar com IA/.test(document.body.innerText));
+    assert.equal(await p.na(() => document.querySelectorAll('#parcela-ja').length), quebrado ? 0 : 1);
+  }));
 });

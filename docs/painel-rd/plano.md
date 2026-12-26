@@ -265,6 +265,8 @@ Dois PRs:
 
 **Pronto quando:** cada mensagem foi provocada e vista, toda ficha tem o aviso e nenhuma diz se o contrato foi renegociado.
 
+**Situação:** implementada em 26/12/2026, só em commit local. Um teste em página simulada provoca cada mensagem. Falta ver as mensagens no ER real.
+
 ### T9 — Retirada da entrega 1
 
 A verificação de renegociados virou funcionalidade futura (seção 7). O número não será reutilizado.

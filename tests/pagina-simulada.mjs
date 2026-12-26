@@ -20,7 +20,7 @@ function dentroDaPagina() {
   const t = window.teste = { dados: { erBase: 'https://er.invalid/ErCardWeb' }, gravou: [], apagou: [], pedidos: [], copiados: [], erros: [], cenario: {}, conversas: [] };
   addEventListener('error', ev => t.erros.push(ev.message));
   addEventListener('unhandledrejection', ev => t.erros.push(String(ev.reason)));
-  window.GM_getValue = (k, p) => (k in t.dados ? structuredClone(t.dados[k]) : p);
+  window.GM_getValue = (k, p) => { if (k === t.dados.quebrar) throw new Error('falha de propósito'); return k in t.dados ? structuredClone(t.dados[k]) : p; };
   window.GM_setValue = (k, v) => { t.dados[k] = structuredClone(v); t.gravou.push(k); };
   window.GM_deleteValue = k => { delete t.dados[k]; t.apagou.push(k); };
   window.GM_setClipboard = texto => { if (t.cenario.semCopia) throw new Error('sem acesso'); t.copiados.push(texto); };

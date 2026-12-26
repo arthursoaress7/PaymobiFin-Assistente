@@ -112,6 +112,20 @@ CentralPesquisaCliente → BuscaCartao (abre o protocolo) → CentralCompras →
 - Sem a tabela de parcelas: aviso, sem estimar.
 - Sem o CPF do cadastro: botão bloqueado.
 
+| Situação | Aviso | Tentar de novo |
+|---|---|---|
+| Sessão vencida, em qualquer consulta | Sessão do ER expirada | – |
+| Sem direito ao CAC | Esta conta não consulta o CAC | – |
+| CPF não encontrado | O CAC não encontrou este CPF | – |
+| CAC pede confirmação de identidade | O CAC pede para confirmar a identidade | – |
+| CAC devolve um aviso próprio | O CAC não abriu este cliente, com o texto do ER | – |
+| Cliente sem contrato | Nenhum contrato no CAC | – |
+| Todos os contratos de outro CPF | Os contratos do CAC são de outro CPF | – |
+| Erro, sem rede ou tempo esgotado | O ER não respondeu, avisando que tentar de novo pode abrir outro protocolo | Sim |
+| Só parte dos contratos respondeu | Mostra os que vieram e avisa os outros | – |
+
+Cada aviso é provocado em um teste de `tests/painel-rd-pagina.test.mjs`.
+
 **A confirmar no ER real:** se cada clique abre só um protocolo e se `CentralCompras` traz todos os contratos sem a Posição Geral.
 
 ---
