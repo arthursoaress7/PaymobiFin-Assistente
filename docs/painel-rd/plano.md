@@ -21,7 +21,7 @@ Valem acima da autonomia de Categoria A do `instructions.md`, por decisão do re
 6. **Dados reais nunca** em código, teste, log, commit, PR ou print. O repositório é público. Testes automáticos usam dados fictícios.
 7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini.
 8. Se algo do plano não bater com o código, **parar e perguntar**.
-9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10.
+9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceção:** a T3 foi publicada em 26/12/2026, a pedido do responsável, em PR para a `feature/painel-rd`.
 
 ### Nome Parcela Já
 
@@ -50,7 +50,7 @@ O painel novo já nasce como **Parcela Já**. O nome antigo permanece no resto a
 | D7 | Criar a chave `rnTam` (tamanho do painel) | T3 | Autorizar | Aprovado em 26/12/2026 |
 | D8 | Criar uma chave nova para o limite de dias da entrada (1 a 60, padrão 20) | Entrega 2 | Autorizar, por navegador, como as demais do painel | **Pendente** |
 
-D1, D3, D5, D7 e D8 são Categoria B (armazenamento e estrutura). As aprovações acima são do responsável por esta tarefa. Antes do PR da T3 e da T7, confirmar também com o dono do repositório (`arthursoaress7`).
+D1, D3, D5, D7 e D8 são Categoria B (armazenamento e estrutura). As aprovações acima são do responsável por esta tarefa. O responsável informou em 26/12/2026 que o dono do repositório (`arthursoaress7`) lhe deu permissão total: não é preciso confirmar de novo antes dos PRs da T3 e da T7.
 
 ---
 
@@ -200,6 +200,8 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 - Não criar o painel duas vezes.
 
 **Pronto quando:** funciona no RD, a página não muda de aparência com ou sem o painel e o `#mf-rd` continua igual.
+
+**Situação:** concluída. Testada em página simulada e aprovada pelo responsável em 26/12/2026. O botão "Buscar" fica bloqueado até a T5, e o de configurações só entra com a D8.
 
 ### T4 — Leitura da conversa
 

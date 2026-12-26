@@ -441,6 +441,7 @@ else if (window.top === window) iniciarPainel();
 | → Analisar proposta (`an`) | Conferência de uma proposta: política de faixa, Receita, documentos, contato, MobFacil, itens da análise e KYC da BMP (somente leitura; ver docs/script/14) |
 | → Impeditivos BMP (`ib`) | Fila de Propostas (ícone 🚫 do KYC da BMP) + Histórico da Mesa (somente leitura) |
 | → RD Atendimento (`rd`) | Análise com Gemini e encerramento do dia |
+| Painel Parcela Já no RD (`rn`, `rnTelaIniciar`, chamado no fim de `iniciarRD()`) | Painel de negociação sobre o RD, em Shadow DOM. Em desenvolvimento: por enquanto só a moldura, sem leitura da conversa nem consulta ao ER (ver docs/painel-rd/plano.md) |
 | Boleto+ (`bp`, `iniciarBoletoPlus`, em `paymobi.com.br`) | Responde ao ER o primeiro acesso no app do Boleto+ por CPF (Acesso ao APP das Efetivadas; somente leitura) |
 
 ### Variáveis globais compartilhadas
@@ -473,6 +474,7 @@ else if (window.top === window) iniciarPainel();
 | `an` | Analisar proposta |
 | `pf` | Negativação PEFIN |
 | `rd` | RD Atendimento |
+| `rn` | Painel Parcela Já no RD (`rnConversa*`, `rnDados*`, `rnTela*`) |
 | `er` | Acesso ao ER (sessão, base, requisições) |
 
 ### Seletor interno do painel
@@ -508,6 +510,9 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 | `geminiChave/geminiModelo` | Chave e modelo Gemini | RD |
 | `rdNegociacao` | Aba Negociação do planilhão colada no painel (telefone → proposta/CPF/nome) | RD |
 | `rdAnalises/rdLinhas/erBase` | Dados do RD | RD |
+| `rnPos` | Posição do painel Parcela Já: `{ x, y }` em px | Painel no RD |
+| `rnTam` | Tamanho do painel Parcela Já: `{ w, h }` em px, com `null` na medida padrão; sem a chave = tudo no padrão | Painel no RD |
+| `rnMin` | Painel Parcela Já minimizado (`true`/`false`) | Painel no RD |
 | `gruposCfg/buscaAberta/buscaComCac` | Config e busca | Config/Busca |
 | `pdRecolhido` | Seção Pendências recolhida (padrão: sim) | Relatório de Pendências |
 | `ibImpeditivos` | Impeditivos BMP já encontrados: `{ versao: 1, itens: { proposta: { nome, cpf, data, ts, motivo, vistoEm } } }` (90 dias; "Limpar lista" apaga) | Impeditivos BMP |
