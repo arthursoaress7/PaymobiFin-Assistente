@@ -1,12 +1,10 @@
 // Regras da Renegociação do painel no RD: simulador, datas, bloqueios e textos. Rodar com: node --test
-// Lê as funções puras do protótipo, entre os marcadores rn:puro. Só dados fictícios.
+// Lê as regras do script (rnAcordo), entre os marcadores rn:puro. Só dados fictícios.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { funcoesDoScript } from './apoio.mjs';
 
-const html = fs.readFileSync(new URL('../prototipos/painel-rd/index.html', import.meta.url), 'utf8');
-const puro = html.match(/\/\* rn:puro:inicio[\s\S]*?\/\* rn:puro:fim \*\//)[0];
-const R = new Function(puro + '\nreturn { simularContrato, sugerirQuantidade, conferirExcel, datasAcordo, vencimentos, diaVencimento, problemasDatas, datasVazias, validoAte, venceu, avisosPedido, MODELOS, calcularFpd, faltando, faltaLiberado, mensagem, frases, montarParcelas, linhasPlanilha };')();
+const R = funcoesDoScript('rnAcordo').rnAcordo;
 
 const contrato = { tipo: 'inteiro', prestacaoAtual: 28105, totalParcelas: 12, parcelasPagas: 0, quantidade: 24 };
 const de10 = { ...contrato, totalParcelas: 10, quantidade: 12 };

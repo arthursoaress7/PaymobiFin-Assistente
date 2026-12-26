@@ -31,6 +31,8 @@ A consulta retorna:
 
 ## Funções
 
+> **Onde ficam (26/12/2026):** as funções que só leem texto ou documento (`cacDoc`, `cacDl`, `cacContratos`, `cacNum`, `cacIsoDe`, `cacCpfFmt`, `cacParcelas`, `cacCalcular`, `ngCentavos`, `ngReais`, `ngData`, `lbHoje` e `limpoTxt`) saíram de `iniciarPainel()` para o começo do script, para o painel Parcela Já no RD usar as mesmas. Nada mudou no cálculo. Testes em `tests/cac.test.mjs`. Mudar uma delas muda os dois painéis.
+
 | Função | Descrição |
 |---|---|
 | `cacReq(caminho, params, metodo)` | Requisição autenticada à API do ER |

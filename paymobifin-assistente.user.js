@@ -214,6 +214,92 @@
   const erSemSessao = t => /id=["']?frmLogin|id=["']?txtSenha|function\s+ReiniciaSistema|refa\S{1,8}a seu login/i.test(t || '');
   const SESSAO_EXPIRADA = 'sessão do ER expirada';
 
+  /* ---- Leitura do CAC e contas de parcela: usadas pelo painel do ER e pelo painel Parcela Já no RD ----
+     Só recebem texto ou documento e devolvem dados: não fazem requisição nem tocam na tela. */
+  /* rn:puro:inicio (testadas em tests/cac.test.mjs) */
+  const ngCentavos = t => {
+    let s = String(t == null ? '' : t).replace(/R\$|\s/g, '');
+    if (!s) return null;
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    return Math.round(parseFloat(s) * 100);
+  };
+  const ngReais = c => 'R$ ' + (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const ngData = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  const lbHoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const limpoTxt = t => String(t || '').replace(/[\s ]+/g, ' ').trim();
+  const cacDoc = t => new DOMParser().parseFromString(t, 'text/html');
+  // pares <dt>rótulo</dt><dd>valor</dd> de um fragmento
+  const cacDl = doc => {
+    const o = {};
+    doc.querySelectorAll('dt').forEach(dt => {
+      const dd = dt.nextElementSibling;
+      const k = limpoTxt(dt.textContent).toLowerCase();
+      if (dd && dd.tagName === 'DD' && !(k in o)) o[k] = limpoTxt(dd.textContent);
+    });
+    return o;
+  };
+  const cacContratos = doc => [...new Set([...doc.querySelectorAll('[onclick*="CentralDetalheCompra"]')]
+    .map(el => (el.getAttribute('onclick').match(/CentralDetalheCompra\(\s*['"]?(\d+)/) || [])[1]).filter(Boolean))];
+  const cacNum = t => { const c = ngCentavos(limpoTxt(t)); return c == null ? null : c; };
+  const cacIsoDe = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+  const cacCpfFmt = d => (d && d.length >= 11 ? d.slice(0, 11).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '');
+  // tabela de parcelas do "Detalhes da Transação" (colunas achadas pelo cabeçalho)
+  function cacParcelas(doc) {
+    const tab = [...doc.querySelectorAll('table')].find(t => { const h = limpoTxt(t.querySelector('thead') && t.querySelector('thead').textContent).toLowerCase(); return /parcela/.test(h) && /dias atraso/.test(h) && /saldo/.test(h); });
+    if (!tab) return null;
+    const ths = [...tab.querySelectorAll('thead th')].map(th => limpoTxt(th.textContent).toLowerCase());
+    const ix = n => ths.findIndex(h => h === n || h.startsWith(n));
+    const c = { parc: ix('parcela'), venc: ix('vencimento'), valor: ix('valor'), saldo: ix('saldo'), dias: ix('dias atraso'), dpg: ix('data pagto'), vpg: ix('vlr pg'), sit: ix('situação') };
+    return [...tab.querySelectorAll('tbody tr')].map(tr => {
+      const td = [...tr.children].map(x => limpoTxt(x.textContent));
+      const num = parseInt((td[c.parc] || '').match(/\d+/) || ['0'], 10);
+      return { num, venc: cacIsoDe(td[c.venc]), valor: cacNum(td[c.valor]), saldo: cacNum(td[c.saldo]), dias: parseInt(td[c.dias], 10) || 0,
+        dataPg: cacIsoDe(td[c.dpg]), valorPg: cacNum(td[c.vpg]), situacao: td[c.sit] || '' };
+    }).filter(p => p.num > 0);
+  }
+  // campos da aba Negociação a partir do que veio do CAC (cada um com a origem)
+  function cacCalcular(row, posicao, det, parcelas) {
+    const f = {}, src = {};
+    const put = (k, v, s) => { if (v != null && v !== '' && f[k] == null) { f[k] = v; src[k] = s; } };
+    put('nome', det && det['nome do cliente'], 'Detalhe do contrato');
+    put('nome', posicao && (posicao['cliente'] || '').replace(/\s*\([\d.\-/]+\)\s*$/, ''), 'Posição Geral');
+    put('nome', row.nome, 'Pesquisa');
+    put('cpf', det && det['cpf'], 'Detalhe do contrato');
+    put('cpf', cacCpfFmt(row.cpf), 'Pesquisa');
+    put('dataProposta', det && (det['data contrato'] || '').match(/\d{2}\/\d{2}\/\d{4}/) && det['data contrato'].match(/\d{2}\/\d{2}\/\d{4}/)[0], 'Detalhe do contrato (Data Contrato)');
+    put('dataProposta', posicao && posicao['data de adesão'], 'Posição Geral (Data de Adesão)');
+    put('filial', posicao && (posicao['origem'] || '').replace(/\s*\(\d+\)\s*$/, ''), 'Posição Geral (Origem)');
+    put('totalParcelas', det && ((det['prazo'] || '').match(/\d+/) || [])[0], 'Detalhe do contrato (Prazo)');
+    if (parcelas && parcelas.length) put('totalParcelas', String(Math.max(...parcelas.map(p => p.num))), 'Parcelas (quantidade na tabela)');
+    if (parcelas && parcelas.length) {
+      const hoje = lbHoje();
+      const p1 = parcelas.find(p => p.num === 1) || parcelas[0];
+      if (p1.valor != null) put('valorParcela', ngReais(p1.valor), 'Parcelas (valor da parcela ' + p1.num + ')');
+      const atraso = parcelas.filter(p => p.dias > 0 && (p.saldo == null || p.saldo > 0));
+      put('parcelasAtraso', String(atraso.length), 'Parcelas (dias de atraso > 0 e saldo em aberto)');
+      put('diasAtraso', String(atraso.length ? Math.max(...atraso.map(p => p.dias)) : 0), 'Parcelas (maior "Dias Atraso")');
+      const antigo = atraso.map(p => p.venc).filter(Boolean).sort()[0];
+      if (antigo) put('vencMaisAntigo', ngData(antigo), 'Parcelas (vencimento mais antigo em atraso)');
+      // parcela atual = a de menor número ainda em aberto (saldo > 0); total = Prazo do contrato
+      const aberta = parcelas.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0).sort((a, b) => a.num - b.num)[0];
+      if (aberta) put('parcelaAtual', String(aberta.num), 'Parcelas (1ª parcela com saldo em aberto)');
+      if (aberta && aberta.venc) put('vencParcelaAtual', ngData(aberta.venc), 'Parcelas (vencimento da parcela ' + aberta.num + ')');
+      // última parcela vencida = a de MAIOR número já vencida e não paga (dias de atraso > 0 e saldo em aberto); vai para "A partir da parcela"
+      const vencs = parcelas.map(p => p.venc).filter(Boolean).sort();
+      if (vencs.length) put('periodoVenc', ngData(vencs[0]) + ' a ' + ngData(vencs[vencs.length - 1]), 'Parcelas (vencimento da 1ª à última)');
+      if (atraso.length) put('ultimaVencida', String(Math.max(...atraso.map(p => p.num))), 'Parcelas (maior número com dias de atraso > 0 e saldo em aberto)');
+      // FPD: a 1ª parcela venceu e não foi paga integralmente
+      if (p1.num === 1 && p1.venc) {
+        const naoPaga = p1.saldo == null ? !/liquid/i.test(p1.situacao) : p1.saldo > 0;
+        put('fpd', p1.venc < hoje && naoPaga ? 'SIM' : 'NÃO', 'Parcela 1 (' + (p1.situacao || 'sem situação') + ', saldo ' + (p1.saldo != null ? ngReais(p1.saldo) : '?') + ')');
+      }
+    }
+    return { campos: f, origem: src };
+  }
+  /* rn:puro:fim */
+
   // sleep via Web Worker: abas em segundo plano deixam setTimeout lento (até 1 minuto por tick); o worker não.
   // Se o site bloquear o worker (CSP), cai no setTimeout normal. O setTimeout reserva (ms + 1,5 s) evita travar se o worker falhar.
   const sleep = (() => {
@@ -5191,16 +5277,6 @@
     const ngModelosSalvos = () => GM_getValue('negModelos', {}) || {};
     const ngTextoModelo = k => (typeof ngModelosSalvos()[k] === 'string' ? ngModelosSalvos()[k] : NG_ALL[k].texto);
     const ngPagamento = () => GM_getValue('negPagamento', {}) || {};
-    const ngCentavos = t => {
-      let s = String(t == null ? '' : t).replace(/R\$|\s/g, '');
-      if (!s) return null;
-      if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-      else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
-      if (!/^\d+(\.\d+)?$/.test(s)) return null;
-      return Math.round(parseFloat(s) * 100);
-    };
-    const ngReais = c => 'R$ ' + (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const ngData = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
     // valor de cada variável já formatado ('' = vazio)
     function ngValor(k) {
       if (k in NG_VARS_PAGAMENTO) {
@@ -5580,7 +5656,6 @@
          (equipe). Telefones achados nas observações são COPIADOS para o campo (1 telefone) ou sugeridos (vários);
          as observações não são alteradas. Lembretes que já existiam continuam só neste navegador até alguém compartilhar. */
     const LB_VERSAO = 2, LB_CHAVE = 'mfLembretes';
-    const lbHoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const lbDataOk = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
     const lbNovoId = () => 'lb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const lbItemValido = x => x && typeof x === 'object' && typeof x.id === 'string' && Number.isFinite(x.total) && Array.isArray(x.pagamentos);
@@ -5999,7 +6074,6 @@
     setTimeout(erGuardarBase, CONFIG.ER_BASE_RECONFERIR * 1000);
     let cacOcupado = false;
     const cacStatus = t => { $('#mf-cac-st').textContent = t; };
-    const limpoTxt = t => String(t || '').replace(/[\s ]+/g, ' ').trim();
     async function cacReq(caminho, params, metodo) {
       const ctl = new AbortController();
       const tm = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_REDE * 1000);
@@ -6014,78 +6088,9 @@
         return { ok: false, status: 0, texto: '', erro: ctl.signal.aborted ? 'tempo esgotado' : 'erro de rede' };
       } finally { clearTimeout(tm); }
     }
-    const cacDoc = t => new DOMParser().parseFromString(t, 'text/html');
     const ehLogin = erSemSessao;   // tela de login ou aviso de sessão expirada (ver erSemSessao)
-    // pares <dt>rótulo</dt><dd>valor</dd> de um fragmento
-    const cacDl = doc => {
-      const o = {};
-      doc.querySelectorAll('dt').forEach(dt => {
-        const dd = dt.nextElementSibling;
-        const k = limpoTxt(dt.textContent).toLowerCase();
-        if (dd && dd.tagName === 'DD' && !(k in o)) o[k] = limpoTxt(dd.textContent);
-      });
-      return o;
-    };
-    const cacContratos = doc => [...new Set([...doc.querySelectorAll('[onclick*="CentralDetalheCompra"]')]
-      .map(el => (el.getAttribute('onclick').match(/CentralDetalheCompra\(\s*['"]?(\d+)/) || [])[1]).filter(Boolean))];
-    const cacNum = t => { const c = ngCentavos(limpoTxt(t)); return c == null ? null : c; };
-    const cacIsoDe = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
-    const cacCpfFmt = d => (d && d.length >= 11 ? d.slice(0, 11).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '');
 
-    // tabela de parcelas do "Detalhes da Transação" (colunas achadas pelo cabeçalho)
-    function cacParcelas(doc) {
-      const tab = [...doc.querySelectorAll('table')].find(t => { const h = limpoTxt(t.querySelector('thead') && t.querySelector('thead').textContent).toLowerCase(); return /parcela/.test(h) && /dias atraso/.test(h) && /saldo/.test(h); });
-      if (!tab) return null;
-      const ths = [...tab.querySelectorAll('thead th')].map(th => limpoTxt(th.textContent).toLowerCase());
-      const ix = n => ths.findIndex(h => h === n || h.startsWith(n));
-      const c = { parc: ix('parcela'), venc: ix('vencimento'), valor: ix('valor'), saldo: ix('saldo'), dias: ix('dias atraso'), dpg: ix('data pagto'), vpg: ix('vlr pg'), sit: ix('situação') };
-      return [...tab.querySelectorAll('tbody tr')].map(tr => {
-        const td = [...tr.children].map(x => limpoTxt(x.textContent));
-        const num = parseInt((td[c.parc] || '').match(/\d+/) || ['0'], 10);
-        return { num, venc: cacIsoDe(td[c.venc]), valor: cacNum(td[c.valor]), saldo: cacNum(td[c.saldo]), dias: parseInt(td[c.dias], 10) || 0,
-          dataPg: cacIsoDe(td[c.dpg]), valorPg: cacNum(td[c.vpg]), situacao: td[c.sit] || '' };
-      }).filter(p => p.num > 0);
-    }
 
-    // campos da aba Negociação a partir do que veio do CAC (cada um com a origem)
-    function cacCalcular(row, posicao, det, parcelas) {
-      const f = {}, src = {};
-      const put = (k, v, s) => { if (v != null && v !== '' && f[k] == null) { f[k] = v; src[k] = s; } };
-      put('nome', det && det['nome do cliente'], 'Detalhe do contrato');
-      put('nome', posicao && (posicao['cliente'] || '').replace(/\s*\([\d.\-/]+\)\s*$/, ''), 'Posição Geral');
-      put('nome', row.nome, 'Pesquisa');
-      put('cpf', det && det['cpf'], 'Detalhe do contrato');
-      put('cpf', cacCpfFmt(row.cpf), 'Pesquisa');
-      put('dataProposta', det && (det['data contrato'] || '').match(/\d{2}\/\d{2}\/\d{4}/) && det['data contrato'].match(/\d{2}\/\d{2}\/\d{4}/)[0], 'Detalhe do contrato (Data Contrato)');
-      put('dataProposta', posicao && posicao['data de adesão'], 'Posição Geral (Data de Adesão)');
-      put('filial', posicao && (posicao['origem'] || '').replace(/\s*\(\d+\)\s*$/, ''), 'Posição Geral (Origem)');
-      put('totalParcelas', det && ((det['prazo'] || '').match(/\d+/) || [])[0], 'Detalhe do contrato (Prazo)');
-      if (parcelas && parcelas.length) put('totalParcelas', String(Math.max(...parcelas.map(p => p.num))), 'Parcelas (quantidade na tabela)');
-      if (parcelas && parcelas.length) {
-        const hoje = lbHoje();
-        const p1 = parcelas.find(p => p.num === 1) || parcelas[0];
-        if (p1.valor != null) put('valorParcela', ngReais(p1.valor), 'Parcelas (valor da parcela ' + p1.num + ')');
-        const atraso = parcelas.filter(p => p.dias > 0 && (p.saldo == null || p.saldo > 0));
-        put('parcelasAtraso', String(atraso.length), 'Parcelas (dias de atraso > 0 e saldo em aberto)');
-        put('diasAtraso', String(atraso.length ? Math.max(...atraso.map(p => p.dias)) : 0), 'Parcelas (maior "Dias Atraso")');
-        const antigo = atraso.map(p => p.venc).filter(Boolean).sort()[0];
-        if (antigo) put('vencMaisAntigo', ngData(antigo), 'Parcelas (vencimento mais antigo em atraso)');
-        // parcela atual = a de menor número ainda em aberto (saldo > 0); total = Prazo do contrato
-        const aberta = parcelas.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0).sort((a, b) => a.num - b.num)[0];
-        if (aberta) put('parcelaAtual', String(aberta.num), 'Parcelas (1ª parcela com saldo em aberto)');
-        if (aberta && aberta.venc) put('vencParcelaAtual', ngData(aberta.venc), 'Parcelas (vencimento da parcela ' + aberta.num + ')');
-        // última parcela vencida = a de MAIOR número já vencida e não paga (dias de atraso > 0 e saldo em aberto); vai para "A partir da parcela"
-        const vencs = parcelas.map(p => p.venc).filter(Boolean).sort();
-        if (vencs.length) put('periodoVenc', ngData(vencs[0]) + ' a ' + ngData(vencs[vencs.length - 1]), 'Parcelas (vencimento da 1ª à última)');
-        if (atraso.length) put('ultimaVencida', String(Math.max(...atraso.map(p => p.num))), 'Parcelas (maior número com dias de atraso > 0 e saldo em aberto)');
-        // FPD: a 1ª parcela venceu e não foi paga integralmente
-        if (p1.num === 1 && p1.venc) {
-          const naoPaga = p1.saldo == null ? !/liquid/i.test(p1.situacao) : p1.saldo > 0;
-          put('fpd', p1.venc < hoje && naoPaga ? 'SIM' : 'NÃO', 'Parcela 1 (' + (p1.situacao || 'sem situação') + ', saldo ' + (p1.saldo != null ? ngReais(p1.saldo) : '?') + ')');
-        }
-      }
-      return { campos: f, origem: src };
-    }
 
     async function cacConsultar(termo, extra) {
       extra = extra || {};
@@ -10561,7 +10566,7 @@
       const campo = cy => { const i = p.querySelector('[data-cy=cy-simple-form-' + cy + ']'); return i ? String(i.value || '').trim() : ''; };
       return { nome: campo('name'), cpf: campo('cpf'), email: campo('email') };
     }
-    /* rn:puro:inicio (testadas em tests/painel-rd-cpf.test.mjs) */
+    /* rn:puro:inicio (testadas em tests/painel-rd-cpf.test.mjs e tests/painel-rd-conversa.test.mjs) */
     const fmtCpf = t => { const d = String(t || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : ''; };
     // CPF válido (dígitos verificadores): evita pegar um telefone de 11 dígitos ("11987654321") como CPF
     const cpfValido = d => {
@@ -10570,7 +10575,6 @@
       const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
       return dv(9) === +d[9] && dv(10) === +d[10];
     };
-    /* rn:puro:fim */
     // CPF escrito na conversa: aceita 123.456.789-09, 12345678909, "123 456 789 09", "123.456.789.09", "cpf12345678909"
     // (separadores ponto, traço, barra, espaço ou sublinhado entre os grupos). Só vale se os dígitos verificadores
     // baterem; o primeiro CPF válido das mensagens passadas (na ordem da conversa).
@@ -10600,6 +10604,7 @@
       return r;
     };
     const propostaDe = msgs => { for (const m of msgs) { const x = m.texto.match(/proposta\D{0,20}(\d{4,6})\b/i); if (x) return x[1]; } return ''; };
+    /* rn:puro:fim */
     const dataDe = msgs => {
       for (let i = msgs.length - 1; i >= 0; i--) {
         const x = rdNorm(msgs[i].meta).match(/(\d{1,2})\s+([a-zç]+),?\s+(\d{4})/);
@@ -11370,12 +11375,13 @@
     };
 
     // painel Parcela Já: separado daqui; se falhar, a análise e o encerramento continuam
-    try { rnTelaIniciar(); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
+    try { rnTelaIniciar({ lista, nomeDoItem, cabecalho, nomeNoTopo, abertaE, telefonesAbertos, lerMensagens, cpfDe, propostaDe, cpfValido, fmtCpf, erMesa, erCadastro, erReq, erDoc, erTxt, erRotulo, erLogin }); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
   }
 
   /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
      Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
-     Por enquanto só existe a Tela, vazia: não lê a conversa e não consulta o ER.
+     Lê a conversa, sugere o que buscar, mostra a ficha e as parcelas do ER (só com GET e só no clique) e monta o acordo
+     para copiar. O acordo fica só em memória: copiar não registra no histórico nem envia à equipe.
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
@@ -11402,14 +11408,616 @@
   }
   /* rn:puro:fim */
 
-  // só os tokens e as classes usados até aqui; os demais entram com a tarefa que precisar deles
+  /* ---- Conversa: lê contato, telefone, CPF e proposta citados na tela do RD. Não consulta o ER. ----
+     O RD troca o nome antes do telefone e das mensagens. Por isso cada telefone e cada mensagem que já esteve na tela tem
+     dono (a conversa em que apareceu): o que for de outra conversa nunca é usado nesta. Na dúvida, fica em branco. */
+  /* rn:puro:inicio (testadas em tests/painel-rd-conversa.test.mjs) */
+  const rnConversaFim8 = t => String(t || '').replace(/\D/g, '').slice(-8);
+  const rnConversaNova = () => ({ atual: null, clicado: null, vistos: { cards: [], tels: [] }, estavelDesde: 0, donoCard: new WeakMap(), donoTel: new Map() });
+  // mesma conversa: nome E telefone (dois contatos podem ter o mesmo nome); telefone ainda não lido não desempata
+  const rnConversaMesma = (a, b) => !!a && !!b && a.nome === b.nome && (!a.fone || !b.fone || a.fone === b.fone);
+  const rnConversaIguais = (a, b) => a.length === b.length && a.every((k, i) => k.ref === b[i].ref && k.texto === b[i].texto);
+  function rnConversaMarcar(s, cards, tels, dono) {
+    cards.forEach(k => { const d = s.donoCard.get(k.ref); if (!d || d.texto !== k.texto) s.donoCard.set(k.ref, { texto: k.texto, de: dono }); });
+    tels.forEach(t => { const f = rnConversaFim8(t); if (!s.donoTel.has(f)) s.donoTel.set(f, dono); });
+  }
+  // clique em outra conversa da lista: o que está na tela agora é da que estava aberta
+  function rnConversaClique(s, nome, l) {
+    const dono = s.clicado || s.atual || { nome: l.nome || '', fone: '' };
+    if (dono.nome === nome) return;
+    rnConversaMarcar(s, l.cards, l.tels, s.atual && s.atual.nome === dono.nome ? s.atual : dono);
+    s.clicado = { nome, fone: '' };
+  }
+  // l = o que está na tela: { nome, tels, cards: [{ ref, texto }], agora, estavel, espera }. Devolve o que mudou.
+  function rnConversaPasso(s, l) {
+    const ev = { mudou: false, telefone: false, mensagens: false };
+    if (!l.nome) return ev;
+    const fones = l.tels.map(rnConversaFim8);
+    let c = s.atual;
+    const homonimo = !!c && c.nome === l.nome && !!c.fone && fones.length > 0 && !fones.includes(c.fone);
+    if (!c || c.nome !== l.nome || homonimo) {
+      if (c) rnConversaMarcar(s, c.lidas ? [] : s.vistos.cards, c.fone ? [] : s.vistos.tels, c);   // o que ela mostrava e não deu tempo de ler
+      c = s.atual = { nome: l.nome, fone: '', tel: '', duvida: false, lidas: null, desde: l.agora };
+      ev.mudou = true;
+    }
+    if (!c.fone) {
+      const i = fones.findIndex(f => !s.donoTel.has(f) || rnConversaMesma(s.donoTel.get(f), c));
+      if (i >= 0) { c.fone = fones[i]; c.tel = l.tels[i]; c.duvida = false; s.donoTel.set(c.fone, c); ev.telefone = true; }
+      else if (!c.duvida && l.agora - c.desde >= l.espera) { c.duvida = true; ev.telefone = true; }
+    }
+    if (ev.mudou || !rnConversaIguais(l.cards, s.vistos.cards)) s.estavelDesde = l.agora;
+    s.vistos = { cards: l.cards, tels: l.tels };
+    const dono = k => { const d = s.donoCard.get(k.ref); return d && d.texto === k.texto ? d.de : null; };
+    const deOutra = l.cards.filter(k => dono(k) && !rnConversaMesma(dono(k), c)).length, desta = l.cards.some(k => rnConversaMesma(dono(k), c));
+    // todas trocadas de uma vez, com o nome ainda igual: pode ser a próxima conversa chegando. Espera mais para aceitar.
+    const espera = c.lidas && !desta ? l.espera : l.estavel;
+    if (l.cards.length && deOutra * 2 < l.cards.length && l.agora - s.estavelDesde >= espera && !(c.lidas && rnConversaIguais(l.cards, c.lidas))) {
+      rnConversaMarcar(s, l.cards, [], c);
+      c.lidas = l.cards; ev.mensagens = true;
+    }
+    return ev;
+  }
+  // CPFs e proposta citados. O telefone da própria conversa nunca é sugerido como CPF.
+  function rnConversaSugestao(msgs, fone, cpfDe, propostaDe) {
+    const cpfs = [];
+    let resto = msgs;
+    for (let c; cpfs.length < 5 && (c = cpfDe(resto));) {
+      const d = c.replace(/\D/g, ''), rx = new RegExp(d.split('').join('[\\s.\\-_/]{0,3}'), 'g');
+      if (rnConversaFim8(d) !== fone) cpfs.push(c);
+      resto = resto.map(m => ({ ...m, texto: String(m.texto || '').replace(rx, ' ') }));
+    }
+    return { cpf: cpfs[0] || '', cpfs: cpfs.length, proposta: propostaDe(msgs) };
+  }
+  // "(11) 912345678", o formato da planilha; fora do padrão, devolve só os números, para a pessoa corrigir
+  function rnConversaTelefone(t) {
+    let d = String(t || '').replace(/\D/g, '');
+    if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+    return { texto: d.length === 10 || d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : d, ok: /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(d) };
+  }
+  /* rn:puro:fim */
+
+  // Acompanha a conversa aberta e avisa o que mudou. "rd" traz as leituras que já existem em iniciarRD().
+  function rnConversaVigiar(rd, avisar) {
+    const s = rnConversaNova();
+    let semNome = 0, rapido = null;
+    const cartoes = () => [...document.querySelectorAll('#chat-show-messages .card')].map(ref => ({ ref, texto: ref.textContent }));
+    function ler() {
+      let nome = rd.nomeNoTopo();
+      if (!nome && s.atual && rd.abertaE(s.atual.nome)) nome = s.atual.nome;   // a lista foi filtrada; a conversa é a mesma
+      semNome = nome || !rd.cabecalho() ? 0 : semNome + 1;
+      if (semNome > 2) nome = '?';                                             // conversa fora da lista: vale o telefone
+      return { nome, tels: rd.telefonesAbertos(), cards: cartoes(), agora: Date.now(), estavel: CONFIG.RD_BOTAO_MS, espera: CONFIG.RD_ESPERA_TELEFONE * 1000 };
+    }
+    function passo() {
+      try {
+        const ev = rnConversaPasso(s, ler());
+        if (ev.mensagens || (ev.telefone && s.atual.lidas)) s.atual.sugestao = rnConversaSugestao(rd.lerMensagens(true), s.atual.fone, rd.cpfDe, rd.propostaDe);
+        if (ev.mudou || ev.telefone || ev.mensagens) avisar(ev, s.atual);
+      } catch (e) { console.warn('[PaymobiFin] painel Parcela Já: leitura da conversa', e && e.message); }
+    }
+    document.addEventListener('click', ev => {
+      try {
+        const l = rd.lista(), it = l && [...l.children].find(x => x.contains(ev.target));
+        if (!it) return;
+        rnConversaClique(s, rd.nomeDoItem(it), ler());
+      } catch (_) { return; }
+      // logo depois do clique, confere mais vezes: a ficha da conversa anterior sai assim que o nome muda
+      clearInterval(rapido);
+      const fim = Date.now() + CONFIG.RD_ESPERA_TELEFONE * 1000;
+      rapido = setInterval(() => { passo(); if (Date.now() > fim) clearInterval(rapido); }, CONFIG.POLL_PRINCIPAL);
+    }, true);
+    setInterval(passo, CONFIG.RD_BOTAO_MS);
+    passo();
+  }
+
+  /* ---- Dados: consulta o ER e devolve objetos simples. Não toca na tela. Só GET. ---- */
+  /* rn:puro:inicio (testadas em tests/painel-rd-dados.test.mjs) */
+  const RN_LISTA_MAX = 50;
+  // O que vai para o ER. Nunca o telefone: CPF tem dígito verificador, proposta tem no máximo 7 números e nome não tem número.
+  function rnDadosTermo(tipo, valor, fones, cpfValido) {
+    const texto = String(valor || '').replace(/\s+/g, ' ').trim(), n = texto.replace(/\D/g, ''), erro = t => ({ termo: '', erro: t });
+    if (tipo === 'Nome') return /\d/.test(texto) ? erro('Digite o nome sem números.') : (texto.match(/\p{L}/gu) || []).length < 3 ? erro('Digite pelo menos 3 letras do nome.') : { termo: texto, erro: '' };
+    if (tipo === 'Proposta') return !n ? erro('Digite o número da proposta.') : n.length > 7 || /[^\d.\s]/.test(texto) ? erro('Este número não parece uma proposta: confira.') : { termo: n, erro: '' };
+    if (n.length !== 11) return erro('Digite os 11 números do CPF.');
+    if (fones.some(f => String(f || '').replace(/\D/g, '').slice(-11) === n)) return erro('Este é o telefone da conversa. Busque por CPF, proposta ou nome.');
+    return cpfValido(n) ? { termo: n, erro: '' } : erro('Este CPF não é válido: confira os números.');
+  }
+  // aviso de erMesa → situação da especificação
+  const rnDadosErro = t => /^abra o ER/.test(t) ? 'nunca' : /^sessão do ER expirada/.test(t) ? 'sessao' : /não é aprovadora/.test(t) ? 'acesso' : /sem a lista/.test(t) ? 'formato' : 'resposta';
+  const rnDadosOrdem = t => { const m = String(t || '').match(/(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}:\d{2}))?/); return m ? m[3] + m[2] + m[1] + (m[4] || '') : ''; };
+  const rnDadosSituacao = t => String(t || '').replace(/^\d+\s*-\s*/, '');
+  const rnDadosEfetivada = t => /efetivad/i.test(t) && !/n[ãa]o\s+efetivad/i.test(t);
+  // Da mais recente para a mais antiga. Só na busca por CPF (uma pessoa só) destaca a efetivada mais recente; quem escolhe é a pessoa.
+  function rnDadosPropostas(linhas, tipo, termo) {
+    const itens = [...new Map(linhas.map(l => [l.proposta, l])).values()].filter(l => tipo !== 'Proposta' || +l.proposta === +termo)
+      .map(l => ({ ...l, situacao: rnDadosSituacao(l.situacao), ordem: rnDadosOrdem(l.data), data: (String(l.data).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0] }))
+      .sort((a, b) => (a.ordem < b.ordem) - (a.ordem > b.ordem));
+    const efetivada = tipo === 'CPF' && itens.length > 1 && itens.find(l => rnDadosEfetivada(l.situacao));
+    return { itens, sugerida: efetivada ? efetivada.proposta : '' };
+  }
+  const rnDadosVendedor = t => t.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "000 NOME - LOJA" → "NOME", como em erVendedor
+  const rnDadosImei = t => { const n = t.replace(/\D/g, ''); return /^\d{14,16}$/.test(n) ? n : ''; };
+  // Junta a linha da Mesa (p), o cadastro (cad, ou null) e o detalhe. O que não veio fica em branco, com aviso (F5).
+  // CPF do cadastro diferente do buscado: não há ficha.
+  function rnDadosMontar(p, cad, det, cpfBuscado, fmtCpf) {
+    const cpf = cad ? fmtCpf(cad.cpf) : '', chave = t => String(t || '').normalize('NFD').replace(/[^A-Za-z ]/g, '').replace(/ +/g, ' ').trim().toLowerCase();
+    if (cpfBuscado && cpf && cpf.replace(/\D/g, '') !== cpfBuscado) return { erro: 'outroCpf' };
+    const nome = (cad && cad.nome) || p.nome, avisos = [], a = chave(nome), b = chave(p.nome);
+    if (a && b && !a.startsWith(b) && !b.startsWith(a)) avisos.push('O nome na Mesa de Crédito é outro: ' + p.nome + '. Confira antes de continuar.');
+    if (!cad) avisos.push('Não consegui ler o cadastro do cliente no ER.');
+    if (det.falhou && (!det.vendedor || !det.imei)) avisos.push('O ER não respondeu ao detalhe da proposta: IMEI e vendedor podem existir.');
+    return { cliente: { fonte: 'ER', contrato: 'original', consultadoEm: Date.now(), proposta: p.proposta, situacao: p.situacao, data: p.data, nome, cpf, imei: det.imei, filial: p.filial, vendedor: det.vendedor, parcelas: null, avisos } };
+  }
+  /* rn:puro:fim */
+  // valor do rótulo. Rótulo presente e vazio (<dt>Digitador</dt><dd> </dd>) = sem dado: nunca lê o campo vizinho
+  function rnDadosRotulo(rd, doc, rotulo) {
+    const dts = [...doc.querySelectorAll('dt')].filter(x => rd.erTxt(x.textContent).replace(/\s*:$/, '').toLowerCase() === rotulo);
+    if (!dts.length) return rd.erRotulo(doc, rotulo);
+    return dts.map(x => x.nextElementSibling).map(d => (d && d.tagName === 'DD' ? rd.erTxt(d.textContent) : '')).find(Boolean) || '';
+  }
+  async function rnDadosDetalhe(rd, proposta) {
+    const d = { vendedor: '', imei: '', falhou: false };
+    for (const rota of ['/MesaCredito/DetalheProposta', '/MesaCredito/MesaAnaliseProposta']) {
+      const r = await rd.erReq(rota, { lngProposta: proposta });
+      if (!r.ok || !r.texto) { d.falhou = true; continue; }
+      if (rd.erLogin(r.texto)) return { erro: 'sessao' };
+      const doc = rd.erDoc(r.texto);
+      d.vendedor = d.vendedor || rnDadosVendedor(rnDadosRotulo(rd, doc, 'digitador'));
+      d.imei = d.imei || rnDadosImei(rnDadosRotulo(rd, doc, 'imei'));
+      if (d.vendedor && d.imei) break;
+    }
+    return d;
+  }
+  async function rnDadosFicha(rd, p, cpfBuscado) {
+    const [cad, det] = await Promise.all([rd.erCadastro(p.proposta), rnDadosDetalhe(rd, p.proposta)]);
+    if (det.erro) return det;
+    if (!cad && det.falhou && !det.vendedor && !det.imei) return { erro: 'resposta' };
+    return rnDadosMontar(p, cad, det, cpfBuscado, rd.fmtCpf);
+  }
+  /* Parcelas pelo CAC, sempre pelo CPF do cadastro. Mesmas rotas do painel do ER, sem a Posição Geral (que é POST):
+     CentralPesquisaCliente → BuscaCartao (abre um protocolo no ER, que o painel não encerra) → CentralCompras → DetalheCompra.
+     "vale" diz se a consulta ainda interessa: trocou de conversa, para antes de pedir a próxima. */
+  const RN_CONTRATOS_MAX = 5;
+  const rnDadosFalha = (rd, r) => rd.erLogin(r.texto) ? 'sessao' : r.ok ? '' : r.status === 401 || r.status === 403 ? 'acesso' : 'resposta';
+  async function rnDadosContas(rd, cpf) {
+    const r = await rd.erReq('/CentralAtendimento/CentralPesquisaCliente', { strCliente: cpf }), falha = rnDadosFalha(rd, r);
+    if (falha) return { erro: falha };
+    const doc = cacDoc(r.texto), tab = doc.querySelector('#tabCentralClientes'), texto = limpoTxt(doc.body && doc.body.textContent);
+    if (!tab) return /nenhum registro/i.test(texto) ? { erro: 'semCac' } : /informe corretamente/i.test(texto) ? { erro: 'avisoEr', texto } : { erro: 'acesso' };
+    const contas = [...tab.querySelectorAll('tbody tr[onclick*="Atendimento("]')].map(tr => {
+      const m = tr.getAttribute('onclick').match(/Atendimento\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]/) || [], td = [...tr.children].map(x => limpoTxt(x.textContent));
+      return { produto: m[1] || '', conta: m[2] || '', cpf: (td[0] || '').replace(/\D/g, ''), texto: [td[2], td[4], td[5]].filter(Boolean).join(', ') };
+    }).filter(x => x.produto && x.conta && x.cpf.startsWith(cpf));
+    return contas.length ? { contas } : { erro: 'semCac' };
+  }
+  async function rnDadosParcelas(rd, conta, cpf, vale) {
+    const q = { strProduto: conta.produto, strCartao: conta.conta };
+    const b = await rd.erReq('/CentralAtendimento/BuscaCartao', q), falha = rnDadosFalha(rd, b);
+    if (falha) return { erro: falha };
+    let js = null; try { js = JSON.parse(b.texto); } catch (_) {}
+    const c = Array.isArray(js) ? js[0] : js;
+    if (!c) return { erro: 'resposta' };
+    if (c.strResultado) return { erro: 'avisoEr', texto: limpoTxt(cacDoc(String(c.strResultado)).body.textContent) };
+    if (c.strValidarDadosCliente === 'S') return { erro: 'identidade' };
+    if (!vale()) return null;
+    const l = await rd.erReq('/CentralAtendimento/CentralCompras', q), falhaL = rnDadosFalha(rd, l);
+    if (falhaL) return { erro: falhaL };
+    const ids = cacContratos(cacDoc(l.texto)), contratos = [], avisos = [];
+    if (!ids.length) return { erro: 'semContrato' };
+    let semLer = 0, outroCpf = 0;
+    for (const id of ids.slice(0, RN_CONTRATOS_MAX)) {
+      if (!vale()) return null;
+      const d = await rd.erReq('/CentralAtendimento/DetalheCompra', { strAutorizacao: id });
+      if (rd.erLogin(d.texto)) return { erro: 'sessao' };
+      if (!d.ok || !d.texto) { semLer++; continue; }
+      const doc = cacDoc(d.texto), dl = cacDl(doc), cpfDet = (dl.cpf || '').replace(/\D/g, '');
+      if (cpfDet && cpfDet !== cpf) { outroCpf++; continue; }   // o contrato tem que ser do mesmo CPF
+      const ps = (cacParcelas(doc) || []).sort((x, y) => x.num - y.num);
+      contratos.push({ id, data: (String(dl['data contrato']).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0], parcelas: ps.length ? ps : null, resumo: cacCalcular({ nome: '', cpf }, null, dl, ps).campos });
+    }
+    if (!contratos.length) return { erro: outroCpf ? 'outroCpf' : 'resposta' };
+    if (semLer) avisos.push('O ER não respondeu a ' + (semLer === 1 ? 'um contrato' : semLer + ' contratos') + ': confira no CAC.');
+    if (outroCpf) avisos.push('Deixei de fora ' + (outroCpf === 1 ? 'um contrato' : outroCpf + ' contratos') + ' de outro CPF.');
+    if (ids.length > RN_CONTRATOS_MAX) avisos.push('O cliente tem ' + ids.length + ' contratos. Li os ' + RN_CONTRATOS_MAX + ' primeiros: confira os outros no CAC.');
+    return { conta: conta.conta, contratos, avisos };
+  }
+  async function rnDadosBuscar(rd, tipo, termo) {
+    const r = await rd.erMesa(termo);
+    return r.erro ? { erro: rnDadosErro(r.erro) } : rnDadosPropostas(r.linhas, tipo, termo);
+  }
+
+  /* ---- Regras do acordo: trazidas do protótipo aprovado (prototipos/painel-rd/), sem reescrever as contas ---- */
+  /* rn:puro:inicio (testadas em tests/painel-rd-simulador.test.mjs)
+     Regras do acordo, sem tela: recebem os dados e devolvem o resultado. Dinheiro em centavos e datas em aaaa-mm-dd.
+     Reproduzem o Atendimento do painel atual, o do script na tela do ER (NG_*, ngValor, ngMontar, ngFrases, atSugestao, atMontarPlano, atLinhas), sem o PIX semanal/automático. 
+     DUPLICAÇÃO TEMPORÁRIA (seção 7 do plano): o painel do ER continua com as regras dele. Mudou uma regra lá, confira aqui. */
+  const rnAcordo = (() => {
+    const TAXA = 0.032; // ao mês, fixa
+    const centavos = t => {
+      let s = String(t == null ? '' : t).replace(/R\$|\s/g, '');
+      if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+      else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+      return /^\d+(\.\d+)?$/.test(s) ? Math.round(parseFloat(s) * 100) : null;
+    };
+    const semCifrao = c => (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const emReais = c => 'R$ ' + semCifrao(c);
+    const dataBr = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+    const ehData = x => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ''));
+    const dois = n => String(n).padStart(2, '0');
+    function somarMeses(iso, n) { // dia que não existe no mês: último dia do mês
+      const [a, m, d] = iso.split('-').map(Number), alvo = new Date(a, m - 1 + n, 1), fim = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+      return alvo.getFullYear() + '-' + dois(alvo.getMonth() + 1) + '-' + dois(Math.min(d, fim));
+    }
+
+    /* Datas da Renegociação. Prazo em dias corridos, com o dia do acordo como dia 1.
+       Até o limite, a data escolhida é a da entrada; depois dele, a entrada fica no acordo e a escolhida é a da 2ª parcela. */
+    const LIMITE_PADRAO = 20, MAX_PARCELAS = 240;
+    const emDias = iso => { const [a, m, d] = iso.split('-').map(Number); return Date.UTC(a, m - 1, d) / 864e5; };
+    const emMeses = iso => { const [a, m] = iso.split('-').map(Number); return a * 12 + m; };
+    const diaDe = iso => +iso.slice(8);
+    const mesNoDia = (iso, n, dia) => { const m = somarMeses(iso.slice(0, 8) + '01', n), fim = diaDe(somarMeses(iso.slice(0, 8) + '31', n)); return m.slice(0, 8) + dois(Math.min(dia, fim)); };
+    function datasAcordo({ acordo, escolhida, limite = LIMITE_PADRAO }) {
+      if (!ehData(acordo) || !ehData(escolhida)) return { faltam: true };
+      const dias = emDias(escolhida) - emDias(acordo) + 1;
+      if (dias < 1) return { erro: 'A data escolhida é anterior à data do acordo: escolha outra', caso: 'antes', dias, entrada: escolhida, segunda: somarMeses(escolhida, 1) };
+      return dias <= limite ? { caso: 'dentro', dias, entrada: escolhida, segunda: somarMeses(escolhida, 1) } : { caso: 'depois', dias, entrada: acordo, segunda: escolhida };
+    }
+    // Dia de vencimento: o da data escolhida, mesmo que a 2ª tenha caído no último dia de um mês curto. Data trocada à mão vale o dia dela.
+    function diaVencimento(segunda, escolhida) {
+      if (!ehData(segunda)) return 0;
+      return ehData(escolhida) && mesNoDia(segunda, 0, diaDe(escolhida)) === segunda ? diaDe(escolhida) : diaDe(segunda);
+    }
+    const vencimentos = (entrada, segunda, dia, quantidade) => Array.from({ length: quantidade }, (_, i) => i === 0 ? entrada : i === 1 ? segunda : mesNoDia(segunda, i - 1, dia));
+    const nomeData = i => i ? (i + 1) + 'ª parcela' : 'Entrada';
+    const datasVazias = datas => datas.flatMap((d, i) => ehData(d) ? [] : [nomeData(i) + ': falta a data']);
+    // Só avisos: não bloqueiam. Uma parcela por mês. Exceção: a entrada paga no dia do acordo pode cair no mesmo mês da 2ª.
+    function problemasDatas(datas, acordo) {
+      const f = [];
+      datas.forEach((d, i) => {
+        const nome = nomeData(i);
+        if (!ehData(d)) return;
+        if (ehData(acordo) && d < acordo) return f.push(nome + ': antes da data do acordo');
+        const ant = datas[i - 1];
+        if (!i || !ehData(ant)) return;
+        if (d <= ant) return f.push(nome + ': não vem depois da anterior');
+        const m = emMeses(d) - emMeses(ant);
+        if (m > 1) f.push(nome + ': há mês sem parcela antes dela');
+        if (m === 0 && !(i === 1 && ant === acordo)) f.push(nome + ': mês repetido');
+      });
+      return f;
+    }
+
+    /* Simulador do novo contrato (Tabela Price). Saldo = prestação atual x parcelas não pagas.
+       A "a partir da parcela" não entra na conta. Arredonda aos centavos uma vez, no fim. */
+    const calcularPrestacao = (saldo, quantidade) => Math.round(saldo * TAXA / (1 - Math.pow(1 + TAXA, -quantidade)));
+    // Menor quantidade cuja prestação cabe no valor pedido, com uma a menos e uma a mais
+    function sugerirQuantidade(saldo, valorPedido) {
+      const com = n => n < 2 || n > MAX_PARCELAS ? null : { quantidade: n, prestacao: calcularPrestacao(saldo, n) };
+      if (valorPedido > saldo * TAXA) for (let q = 2; q <= MAX_PARCELAS; q++) if (calcularPrestacao(saldo, q) <= valorPedido) return { ...com(q), menos: com(q - 1), mais: com(q + 1) };
+      return { semPrazo: true, cobreJuros: valorPedido > saldo * TAXA };
+    }
+    // parciais: a escolha de cada parcela paga em parte: 'descartar' (não paga, valor cheio), 'paga' (sai do saldo) ou vazio (falta escolher).
+    // parcelasPagas não conta as parciais. Só afeta o cálculo.
+    // tipo: inteiro, apartir ou especificas (somente atraso). A entrada é a 1ª parcela e não abate o saldo. Vazia, vale uma parcela.
+    function simularContrato({ tipo, parciais = [], prestacaoAtual, totalParcelas, parcelasPagas, quantidade = null, valorPedido = null, entrada = null }) {
+      if (!tipo) return { motivo: 'tipo' };
+      if (tipo === 'especificas') return { motivo: 'atraso' };
+      const faltam = [], inteiro = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
+      if (!(Number.isInteger(prestacaoAtual) && prestacaoAtual > 0)) faltam.push('Prestação atual');
+      if (!inteiro(totalParcelas, 1, MAX_PARCELAS)) faltam.push('Total de parcelas do contrato (1 a 240)');
+      if (!inteiro(parcelasPagas, 0, MAX_PARCELAS - 1) || (inteiro(totalParcelas, 1, MAX_PARCELAS) && parcelasPagas >= totalParcelas)) faltam.push('Parcelas pagas (menos que o total)');
+      if (faltam.length) return { faltam };
+      const pagas = parcelasPagas + parciais.filter(x => x === 'paga').length;
+      if (parciais.some(x => x !== 'descartar' && x !== 'paga')) return { escolher: true };
+      if (pagas >= totalParcelas) return { faltam: ['Sem parcelas a renegociar: todas contam como pagas'] };
+      const naoPagas = totalParcelas - pagas, saldo = prestacaoAtual * naoPagas, conta = { saldo, naoPagas, pagas, ...(valorPedido > 0 && { sugestao: sugerirQuantidade(saldo, valorPedido) }) };
+      if (quantidade != null && !inteiro(quantidade, 2, MAX_PARCELAS)) faltam.push('Quantidade de parcelas (2 a 240)');
+      if (entrada != null && !(Number.isInteger(entrada) && entrada > 0)) faltam.push('Valor da entrada válido (ou deixe vazio)');
+      if (faltam.length) return { ...conta, faltam };
+      if (quantidade == null) return valorPedido > 0 ? conta : { ...conta, faltam: ['Quantidade de parcelas, ou o valor das parcelas no Pedido'] };
+      const prestacao = calcularPrestacao(saldo, quantidade), valorEntrada = entrada == null ? prestacao : entrada;
+      return { ...conta, taxa: TAXA, quantidade, prestacao, entrada: valorEntrada, semEntrada: entrada == null, entradaMenor: valorEntrada < prestacao, total: valorEntrada + (quantidade - 1) * prestacao };
+    }
+    // FPD: 1ª parcela vencida e nenhum pagamento em nenhuma, nem parcial. Sem a lista, fica em branco. (O painel atual olha só o saldo da 1ª.)
+    const calcularFpd = (parcelas, hoje) => !parcelas || !parcelas.length ? '' : parcelas[0].venc < hoje && !parcelas.some(p => p.pago > 0) ? 'SIM' : 'NÃO';
+    // Conferência com o Excel: só a prestação, aos centavos.
+    function conferirExcel(prestacao, digitado) {
+      if (!String(digitado || '').trim()) return { situacao: 'vazio' };
+      const c = centavos(digitado);
+      if (c == null) return { situacao: 'invalido' };
+      return { situacao: c === prestacao ? 'igual' : 'diferente', diferenca: c - prestacao };
+    }
+
+    /* Validade da mensagem com o PIX: dias úteis de segunda a sexta, sem feriados. O dia do envio é o 1º; em fim de semana, a segunda. */
+    function validoAte(envio, dias) {
+      const n = +dias;
+      if (!ehData(envio) || !Number.isInteger(n) || n < 1 || n > 365) return '';
+      for (let d = emDias(envio), falta = n; ; d++) if (![0, 6].includes(new Date(d * 864e5).getUTCDay()) && !--falta) return new Date(d * 864e5).toISOString().slice(0, 10);
+    }
+    const validadeDe = a => a.mod === 'entrada' ? validoAte(a.v.pix_enviado, bruto(a, 'prazo_dias_uteis')) : '';
+    // Vencido: pago depois da validade ou, sem pagamento, hoje já passou dela
+    const venceu = (a, hoje) => { const ate = validadeDe(a); return !!ate && (ehData(a.v.paga_data) ? a.v.paga_data : hoje) > ate; };
+
+    const SN = [['', '(em branco)'], ['SIM', 'SIM'], ['NÃO', 'NÃO']], SNN = [...SN, ['N/A', 'N/A']];
+    const CAMPOS = { // [rótulo, tipo, opções]
+      proposta: ['Nº da proposta', 'texto'], nome: ['Nome do cliente', 'texto'], cpf: ['CPF', 'texto'], imei: ['IMEI', 'texto'],
+      data_proposta: ['Data da proposta', 'data'], filial: ['Filial', 'texto'], atendente: ['Atendente', 'texto'], contato: ['Número de contato (RD Station)', 'fone'],
+      quem_negociou: ['Quem negociou', 'select', [['Paymobi', 'Paymobi'], ['Recupere', 'Recupere']]], data_contato: ['Data do contato', 'data'],
+      valor_parcela: ['Valor atual da parcela', 'moeda'], fpd: ['FPD', 'select', SN], parcelas_atraso: ['Parcelas em atraso', 'num'],
+      parcelas_atraso_lista: ['Parcelas em atraso (números)', 'texto'], dias_atraso: ['Dias de atraso', 'num'], vencimento_antigo: ['Vencimento mais antigo', 'data'],
+      vencimento_contrato: ['Vencimentos do contrato (1ª a última)', 'texto'], parcela_atual: ['Parcela atual do contrato', 'num'],
+      abrangencia_tipo: ['O que foi renegociado', 'select', [['', '(não informar)'], ['inteiro', 'Contrato inteiro'], ['apartir', 'A partir de uma parcela'], ['especificas', 'Somente parcelas em atraso']]],
+      parcela_inicial: ['A partir de qual parcela o cliente pediu acordo?', 'num'], parcelas_especificas: ['Parcelas negociadas (ex.: 8, 9 e 10)', 'texto'],
+      valor_entrada: ['Valor da entrada', 'moeda'], data_entrada: ['Data da entrada', 'data'], quantidade_parcelas: ['Quantidade de parcelas', 'num'],
+      valor_parcela_acordo: ['Valor de cada parcela', 'moeda'], proximo_vencimento: ['Próximo vencimento', 'data'],
+      aceita_valor_entrada: ['Valor da entrada liberado pelo sistema', 'moeda'], aceita_data_entrada: ['Data da entrada liberada pelo sistema', 'data'],
+      aceita_quantidade_parcelas: ['Quantidade de parcelas liberada pelo sistema', 'num'], aceita_valor_parcela: ['Valor das parcelas liberado pelo sistema', 'moeda'],
+      aceita_proximo_vencimento: ['Data do vencimento liberada pelo sistema', 'data'], observacoes: ['Observações', 'area'],
+      parcela_negociada: ['Parcela(s) negociada(s) (nº: 3 ou 8, 9 e 10)', 'texto'], vencimento: ['Vencimento', 'data'], valor_pago_parcial: ['Valor pago agora (parcial)', 'moeda'],
+      data_pagamento: ['Data de pagamento', 'data'], valor_total_juros: ['Valor total com juros', 'moeda'], valor_restante: ['Valor restante', 'moeda'], data_restante: ['Data do valor restante', 'data'],
+      quebra_acordo: ['Houve quebra de acordo', 'check'], valor_pago_anterior: ['Pago anteriormente sobre a parcela', 'moeda'], data_pago_anterior: ['Data do pagamento anterior', 'data'],
+      tratamento: ['Tratamento', 'select', [['Senhor', 'Senhor'], ['Senhora', 'Senhora']]], prazo_dias_uteis: ['Validade (dias úteis)', 'num'], incluir_ted: ['Incluir conta TED', 'check'],
+      data_envio: ['Data do envio da proposta', 'data'], data_1pag: ['Data 1° pagamento', 'data'], vencimentos: ['Vencimento(s)', 'data'], parcelas_negociadas: ['Parcela(s) negociadas', 'texto'],
+      qtd_parcelas_neg: ['Quantidade de parcelas', 'num'], pag_entrada: ['Pagamento da entrada', 'select', SNN], boleto_disp: ['Boleto disponibilizado', 'select', SNN],
+      contrato_novo: ['Número contrato novo', 'texto'], data_reneg: ['Data renegociação', 'data'], regua: ['Procedimento na régua', 'select', [['', '(em branco)'], ['SIM', 'SIM'], ['Não foi necessário', 'Não foi necessário']]],
+      recebeu_boletos: ['Recebeu boletos?', 'select', [...SNN, ['Pix Automático', 'Pix Automático']]], concluida: ['Negociação concluída?', 'select', SNN],
+      responsavel: ['Responsável pela negociação', 'texto'], formalizou: ['Formalizou o acordo?', 'select', [['SIM', 'SIM'], ['NÃO', 'NÃO']]], obs_reneg: ['Observação (todas as linhas)', 'texto'],
+      // Só do painel do RD: não existem no painel atual nem vão para a planilha
+      data_acordo: ['Data do acordo', 'data'], data_escolhida: ['Data escolhida', 'data'], paga_data: ['Data do pagamento', 'data'], paga_valor: ['Valor pago', 'moeda'], pix_enviado: ['PIX enviado em', 'data']
+    };
+    const BLOCOS = {
+      cliente: ['proposta', 'nome', 'cpf', 'imei', 'data_proposta', 'filial', 'atendente', 'contato', 'quem_negociou', 'data_contato'],
+      cobranca: ['valor_parcela', 'fpd', 'parcelas_atraso', 'parcelas_atraso_lista', 'dias_atraso', 'vencimento_antigo', 'vencimento_contrato', 'parcela_atual'],
+      acomp: ['data_envio', 'data_1pag', 'vencimentos', 'parcelas_negociadas', 'qtd_parcelas_neg', 'pag_entrada', 'boleto_disp', 'contrato_novo', 'data_reneg', 'regua', 'recebeu_boletos', 'concluida'],
+      reneg: ['responsavel', 'formalizou', 'data_reneg', 'contrato_novo', 'obs_reneg', 'regua', 'recebeu_boletos', 'concluida']
+    };
+    const ACEITAS = { aceita_valor_entrada: 'valor_entrada', aceita_data_entrada: 'data_entrada', aceita_quantidade_parcelas: 'quantidade_parcelas', aceita_valor_parcela: 'valor_parcela_acordo', aceita_proximo_vencimento: 'proximo_vencimento' };
+    const RESULTADOS = [['solicitou', 'Cliente solicitou (simulação)'], ['fechou', 'Cliente fechou (acordo realizado)'], ['finalizou', 'Cliente concluiu (pagou tudo: acordo finalizado)']];
+    const MODALIDADES = {
+      entrada: { nome: 'Renegociação (entrada + parcelas)', pede: ['abrangencia_tipo', 'parcela_inicial', 'parcelas_especificas', 'data_acordo', 'data_escolhida', 'valor_parcela_acordo', 'quantidade_parcelas', 'observacoes'],
+        campos: ['nome', 'proposta', 'cpf', 'valor_parcela', 'vencimento_contrato', 'parcelas_atraso_lista', 'abrangencia_tipo', 'parcela_inicial', 'parcelas_especificas', ...Object.values(ACEITAS), ...Object.keys(ACEITAS), 'observacoes'],
+        obrig: ['nome', 'cpf', 'data_acordo', 'data_escolhida', 'valor_parcela_acordo'],
+        rotulos: { valor_entrada: 'Valor da entrada (vazio = uma parcela)', data_entrada: 'Data da entrada', quantidade_parcelas: 'Quantidade de parcelas (opcional)', valor_parcela_acordo: 'Valor das parcelas', proximo_vencimento: 'Data da 2ª parcela',
+          aceita_valor_entrada: 'Valor da entrada (vazio = uma parcela)', aceita_data_entrada: 'Data da entrada', aceita_quantidade_parcelas: 'Quantidade de parcelas', aceita_valor_parcela: 'Valor das parcelas', aceita_proximo_vencimento: 'Data da 2ª parcela' } },
+      folego: { nome: 'Campanha do Fôlego (pagamento parcial)', pede: ['parcela_negociada', 'vencimento', 'valor_pago_parcial', 'data_pagamento', 'valor_total_juros', 'valor_restante', 'data_restante', 'quebra_acordo', 'valor_pago_anterior', 'data_pago_anterior'],
+        campos: ['nome', 'proposta', 'cpf', 'parcela_negociada', 'valor_parcela', 'vencimento', 'valor_pago_parcial', 'data_pagamento', 'valor_total_juros', 'valor_restante', 'data_restante', 'quebra_acordo', 'valor_pago_anterior', 'data_pago_anterior'],
+        obrig: ['nome', 'cpf', 'parcela_negociada', 'valor_pago_parcial', 'data_pagamento', 'valor_total_juros', 'valor_restante', 'data_restante'],
+        rotulos: { data_pagamento: 'Data do pagamento parcial', valor_pago_parcial: 'Valor pago parcialmente', valor_restante: 'Valor do restante', data_restante: 'Dia do pagamento do restante', vencimento: 'Vencimento da parcela negociada', valor_parcela: 'Valor original da parcela' } }
+    };
+    const PAGAMENTO = { chave_pix: 'Chave PIX', banco: 'Banco', agencia: 'Agência', conta: 'Conta' };
+    // Textos copiados do script. Só a confirmação e o pagamento da Renegociação têm linhas novas. As pendências P3.7-A e P3.7-B continuam neles.
+    const MODELOS = {
+      'grupo:entrada': '{{operacao}}\n\nCliente: {{nome}}\nCPF: {{cpf}}\nProposta: {{proposta}}\n\nCondições solicitadas pelo cliente:\nValor da entrada: {{pedido_valor_entrada}}\nData da entrada: {{pedido_data_entrada}}\nParcelas: {{pedido_quantidade_parcelas}}\nValor de cada parcela: {{pedido_valor_parcela}}\nPróximo vencimento: {{pedido_proximo_vencimento}}\n\nCondições aceitas:\nValor da entrada: {{entrada_liberada}}\nData da entrada: {{aceita_data_entrada}}\nParcelas: {{aceita_quantidade_parcelas}}\nValor de cada parcela: {{aceita_valor_parcela}}\nPróximo vencimento: {{aceita_proximo_vencimento}}\n\nObservações: {{observacoes}}',
+      'grupo:folego': '*CAMPANHA DO FÔLEGO — {{operacao_maiusc}}*\n\nCliente: {{nome}}\nCPF: {{cpf}}\nParcela(s) negociada(s): {{parcela_negociada}}\nValor Original da Parcela: {{valor_parcela}}\nVencimento: {{vencimento}}\n\n{{acao_parcial}} {{valor_pago_parcial}} ({{data_pagamento}}){{?quebra_acordo_txt}}.\nAnteriormente o cliente pagou {{valor_pago_anterior}} ({{data_pago_anterior}}) sobre o valor da parcela.\n\nValor total com juros: {{valor_total_juros}}\nDia que ele vai pagar o restante: {{data_restante}}\nValor que ele vai pagar no dia: {{valor_restante}}',
+      'grupo:entrada_realizado': '*RENEGOCIAÇÃO — {{operacao_maiusc}}*\n\nNome: {{nome}}\nCPF: {{cpf}}\nValor Parcela: {{valor_parcela}}\nVencimento: {{vencimento_contrato_ate}}\nParcelas em Atraso: {{parcelas_atraso_lista}}\n\nCliente renegociou {{renegociado_txt}}:\nEntrada: {{reneg_condicoes}}\nVencimento: Todo dia {{reneg_dia}}\n\nObservações: {{observacoes}}',
+      'confirmacao:entrada': '{{tratamento}} {{primeiro_nome}}, conforme sua solicitação, gostaríamos de confirmar as condições da renegociação do seu contrato.\nA renegociação ficou estabelecida da seguinte forma:\n\n* 1ª parcela (entrada): {{entrada_liberada}}, em {{aceita_data_entrada}}.\n* Demais parcelas: {{demais_quantidade}} de {{demais_valor}}.\n* Próximo vencimento: {{aceita_proximo_vencimento}}.\n\nPor gentileza, confirme se está de acordo com os valores e as datas informadas para que possamos dar continuidade à formalização da renegociação.',
+      'confirmacao:folego': '{{tratamento}} {{primeiro_nome}}, conforme sua solicitação, gostaríamos de confirmar as condições do acordo referente {{parcela_ref}} do seu contrato.\nO acordo ficou estabelecido da seguinte forma:\n\n* Valor total atualizado com juros: {{valor_total_juros}}\n* Primeiro pagamento: {{valor_pago_parcial}}, em {{data_pagamento}}.\n* Pagamento do valor restante: {{valor_restante}}, em {{data_restante}}.\n\nPor gentileza, confirme se está de acordo com os valores e as datas informadas para que possamos dar continuidade à formalização do acordo.',
+      'pagamento:entrada': 'Segue retorno do setor responsável pela negociação:\n\nQuantidade de parcelas: {{quantidade_txt}}\nValor da entrada: {{entrada_liberada}}\nValor das demais parcelas: {{demais_valor}}\nData do primeiro vencimento após a entrada: {{aceita_proximo_vencimento}}\n\nPara confirmação desta negociação, peço que realize o pagamento da primeira parcela via PIX, conforme os dados abaixo.\n\nDados para pagamento:\n\nChave PIX: {{chave_pix}}\n\nConta corrente (caso prefira TED/transferência):\nBanco: {{banco}}\nAgência: {{agencia}}\nConta: {{conta}}\n\nApós a efetuação do pagamento, por gentileza, envie o comprovante. Os demais boletos serão encaminhados mediante confirmação do pagamento.\n\nEste acordo é válido por {{prazo_dias_uteis}} dias úteis. Caso o pagamento seja realizado dentro desse prazo, o seu próximo vencimento será no dia {{aceita_proximo_vencimento}}. Se o pagamento não for realizado dentro do prazo, o acordo será cancelado e será necessário entrar em contato com o nosso suporte para renegociar novamente.',
+      'pagamento:folego': 'Segue retorno do setor responsável pelo acordo:\n\nValor que deve ser pago hoje: {{valor_pago_parcial}}\nData do primeiro vencimento após a entrada: {{data_restante}}\nValor que deve ser pago no dia: {{valor_restante}}\n\nPara confirmação deste acordo, peço que realize o pagamento da primeira parcela via PIX, conforme os dados abaixo.\n\nDados para pagamento:\n\nChave PIX: {{chave_pix}}\n\nConta corrente (caso prefira TED/transferência):\nBanco: {{banco}}\nAgência: {{agencia}}\nConta: {{conta}}\n\nApós a efetuação do pagamento, por gentileza, envie o comprovante.\n\nEste acordo é válido por {{prazo_dias_uteis}} dias úteis. Caso o pagamento seja realizado dentro desse prazo, o seu próximo vencimento será no dia {{data_restante}}. Se o pagamento não for realizado dentro do prazo, o acordo será cancelado e será necessário entrar em contato com o nosso suporte para renegociar novamente.'
+    };
+    const OBRIG_CLIENTE = {
+      'confirmacao:entrada': ['nome', 'tratamento', 'aceita_quantidade_parcelas', 'aceita_valor_parcela'],
+      'confirmacao:folego': ['nome', 'tratamento', 'parcela_negociada', 'valor_total_juros', 'valor_pago_parcial', 'data_pagamento', 'valor_restante', 'data_restante'],
+      'pagamento:entrada': ['aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_proximo_vencimento', 'prazo_dias_uteis', 'chave_pix'],
+      'pagamento:folego': ['valor_pago_parcial', 'data_restante', 'valor_restante', 'prazo_dias_uteis', 'chave_pix']
+    };
+    const ROT_PAGAMENTO = {
+      entrada: { aceita_quantidade_parcelas: 'Quantidade de parcelas, no Liberado', aceita_valor_parcela: 'Valor das parcelas, no Liberado', aceita_proximo_vencimento: 'Data da 2ª parcela, no Liberado' },
+      folego: { valor_pago_parcial: 'Valor que deve ser pago hoje (entrada)', data_restante: 'Data do primeiro vencimento após a entrada', valor_restante: 'Valor que deve ser pago no dia (restante)' }
+    };
+    const COLUNAS = {
+      neg: [['Proposta', 'proposta'], ['Nome', 'nome'], ['CPF', 'cpf'], ['IMEI', 'imei'], ['Data da Proposta', 'data_proposta'], ['Filial', 'filial'], ['Atendente', 'atendente'], ['Número Contato', 'contato'],
+        ['Quem negociou', 'quem_negociou'], ['Data do Contato', 'data_contato'], ['Valor parcela', 'valor_parcela'], ['FPD', 'fpd'], ['Parcelas Em Atraso', 'parcelas_atraso'], ['Dias Atraso', 'dias_atraso'],
+        ['Vencimento Mais Antigo', 'vencimento_antigo'], ['A partir de qual parcela pediu acordo', 't:parcela'], ['Pedido do cliente', 't:pedido'], ['Acordo Realizado', 't:acordo'], ['Data do envio da proposta', 'data_envio'],
+        ['Data 1° Pagamento', 'data_1pag'], ['Vencimento(s)', 'vencimentos'], ['Parcela (s) negociadas', 'parcelas_negociadas'], ['Quantidade de parcelas', 'qtd_parcelas_neg'], ['Pagamento da entrada', 'pag_entrada'],
+        ['Disponibilizado boleto para o cliente', 'boleto_disp'], ['Número Contrato Novo', 'contrato_novo'], ['Data Renegociação (comprovante pag.)', 'data_reneg'], ['Procedimento feito na regua', 'regua'],
+        ['Recebeu Boletos?', 'recebeu_boletos'], ['Negociação Concluída?', 'concluida']],
+      ren: [['Proposta', 'proposta'], ['Nome', 'nome'], ['Responsável pela Negociação', 'responsavel'], ['Formalizou o acordo?', 'formalizou'], ['CPF', 'cpf'], ['IMEI', 'imei'], ['Data da Proposta (Contrato Original)', 'data_proposta'],
+        ['Número da Parcela Renegociada', 'parcela_renegociada'], ['Data Renegociação', 'data_reneg'], ['Filial', 'filial'], ['Atendente', 'atendente'], ['Acordo Solicitado', 't:pedido'], ['Acordo Realizado', 't:acordo'],
+        ['Valor parcela', 'p:valor'], ['Valor Pago', 'p:pago'], ['Número Contato', 'contato'], ['Data do Contato', 'data_contato'], ['Ação', 'p:acao'], ['Situação', 'p:situacao'], ['Baixa Parcela ER', 'p:baixa'],
+        ['Quebra de Acordo', 'p:quebra'], ['Vencimento', 'p:venc'], ['Observação', 'obs_reneg'], ['Número Contrato Novo', 'contrato_novo'], ['Procedimento feito na regua', 'regua'], ['Recebeu Boletos?', 'recebeu_boletos'],
+        ['Negociação Concluída?', 'concluida']]
+    };
+    const SITUACOES = ['Efetivado (Entrada)', 'Em Aberto', 'Pendente', 'Efetivado', 'Efetivado (Quitação)', 'Pendente (ATRASO)', 'Pendente (QUEBRA DE ACORDO)'];
+
+    // Acordo `a`: { mod, res, v (campos), pagamento, plano, tx, total (parcelas do contrato), limite }
+    // O Liberado (ACEITAS) é o que vale. Nunca herda o valor nem a quantidade do pedido.
+    const bruto = (a, k) => String(a.v[k] == null ? '' : a.v[k]).trim();
+    function telefone(t) {
+      let d = String(t || '').replace(/\D/g, '');
+      if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+      if ((d.length === 11 || d.length === 12) && d.startsWith('0')) d = d.slice(1);
+      if (!/^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(d)) return '';
+      return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+    }
+    function parcelasTxt(v) { // "3" -> "3° parcela"; "8, 9 e 10" -> "8°, 9° e 10° parcelas"
+      const t = String(v == null ? '' : v).trim(), ns = t.match(/\d+/g);
+      if (!ns || t.replace(/\d+|[°ºª,;/]|\be\b|\s|parcelas?/gi, '')) return t.replace(/\s+/g, ' ');
+      const o = ns.map(n => n + '°');
+      return o.length > 1 ? o.slice(0, -1).join(', ') + ' e ' + o[o.length - 1] + ' parcelas' : o[0] + ' parcela';
+    }
+    function faixas(nums) { // [2,3,4,7] -> "2 a 4 e 7"
+      const fx = [];
+      [...new Set(nums)].sort((x, y) => x - y).forEach(n => { const u = fx[fx.length - 1]; if (u && n === u[1] + 1) u[1] = n; else fx.push([n, n]); });
+      const t = fx.map(([x, y]) => x === y ? String(x) : y === x + 1 ? x + ' e ' + y : x + ' a ' + y);
+      return t.length > 1 ? t.slice(0, -1).join(', ') + ' e ' + t[t.length - 1] : t[0] || '';
+    }
+    // Valor já formatado, como vai para o texto e a planilha ('' = vazio)
+    function valor(a, k) {
+      const v = x => valor(a, x), tipoAbr = a.v.abrangencia_tipo, pediu = a.res === 'solicitou';
+      if (k in PAGAMENTO) return k !== 'chave_pix' && !a.v.incluir_ted ? '' : String(a.pagamento[k] || '').trim();
+      switch (k) {
+        case 'operacao': return { fechou: 'Acordo realizado', finalizou: 'Acordo finalizado', solicitou: 'Acordo solicitado' }[a.res];
+        case 'operacao_maiusc': return v('operacao').toUpperCase();
+        case 'acao_parcial': return pediu ? 'Cliente solicita pagar parcialmente' : 'Cliente pagou parcialmente';
+        case 'quebra_acordo_txt': return a.v.quebra_acordo ? ', após quebra de acordo' : '';
+        case 'parcela_renegociada':
+          if (a.mod !== 'entrada') return a.v.parcela_negociada ? v('parcela_negociada') : '';
+          return tipoAbr === 'inteiro' ? 'Todo Contrato' : tipoAbr === 'apartir' ? (v('parcela_inicial') ? 'A partir da ' + v('parcela_inicial') + '°' : '') : tipoAbr === 'especificas' ? parcelasTxt(a.v.parcelas_especificas) : '';
+        case 'renegociado_txt': {
+          if (tipoAbr === 'inteiro') return 'todo o contrato';
+          if (tipoAbr === 'apartir') return v('parcela_inicial') ? 'a partir da ' + v('parcela_inicial') + '° parcela' : '';
+          const f = tipoAbr === 'especificas' ? parcelasTxt(a.v.parcelas_especificas) : '';
+          return f ? (/\bparcelas\b/.test(f) ? 'as ' : 'a ') + f : '';
+        }
+        case 'primeiro_nome': { const w = bruto(a, 'nome').split(/\s+/)[0]; return w ? w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1).toLocaleLowerCase('pt-BR') : ''; }
+        case 'parcela_ref': { const f = v('parcela_negociada').replace(/°/g, 'ª'); return f ? (/\bparcelas\b/.test(f) ? 'às ' : 'à ') + f : ''; }
+        case 'vencimento_contrato_ate': return v('vencimento_contrato').replace(/\s+a\s+/, ' até ');
+        case 'reneg_condicoes': { // a entrada conta dentro da quantidade: 24 parcelas = entrada + 23x
+          const q = +v('aceita_quantidade_parcelas').replace(/\D/g, '') || 0, ent = v('entrada_liberada');
+          return !q || !ent ? '' : q > 1 ? ent + ' + ' + (q - 1) + 'x ' + v('aceita_valor_parcela') : ent;
+        }
+        case 'reneg_dia': { return v('aceita_proximo_vencimento') ? String(diaVencimento(bruto(a, 'aceita_proximo_vencimento'), a.v.data_escolhida)) : ''; }
+        case 'quantidade_txt': { const q = v('aceita_quantidade_parcelas'); return q && q + ', incluindo a entrada'; }
+        case 'demais_quantidade': { const q = +v('aceita_quantidade_parcelas'); return q > 1 ? String(q - 1) : ''; }
+        case 'demais_valor': return +v('aceita_quantidade_parcelas') > 1 ? v('aceita_valor_parcela') : '';
+        case 'entrada_liberada': return v('aceita_valor_entrada') || v('aceita_valor_parcela');
+        case 'pedido_valor_entrada': return pediu ? v('valor_entrada') || v('valor_parcela_acordo') : '';
+        case 'pedido_data_entrada': return pediu ? v('data_entrada') : '';
+        case 'pedido_quantidade_parcelas': return pediu ? v('quantidade_parcelas') : '';
+        case 'pedido_valor_parcela': return pediu ? v('valor_parcela_acordo') : '';
+        case 'pedido_proximo_vencimento': return pediu ? v('proximo_vencimento') : '';
+        case 'valor_pago_anterior': case 'data_pago_anterior': if (!a.v.quebra_acordo) return '';
+      }
+      const tipo = CAMPOS[k][1], t = bruto(a, k);
+      if (tipo === 'check') return a.v[k] ? 'sim' : '';
+      if (!t) return '';
+      if (k === 'parcela_negociada') return parcelasTxt(t);
+      if (tipo === 'moeda') { const c = centavos(t); return c == null ? '' : emReais(c); }
+      if (tipo === 'data') return dataBr(t);
+      if (tipo === 'fone') return telefone(t) || t;
+      return t.replace(/\s*\n\s*/g, tipo === 'area' ? '\n' : ' ');
+    }
+    // Linha com campo vazio sai; bloco que perdeu todos os campos sai inteiro. {{?x}} é opcional.
+    function montarTexto(a, modelo) {
+      const saida = [];
+      modelo.split(/\n[ \t]*\n/).forEach(p => {
+        let tinha = false, ficou = false;
+        const linhas = p.split('\n').filter(l => {
+          const vars = [...l.matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]);
+          if (!vars.length) return true;
+          tinha = true;
+          if (vars.some(k => !valor(a, k))) return false;
+          return ficou = true;
+        });
+        const t = linhas.join('\n').replace(/\{\{\??(\w+)\}\}/g, (_, k) => valor(a, k)).trim();
+        if (t && !(tinha && !ficou)) saida.push(t);
+      });
+      return saida.join('\n\n').trim();
+    }
+    const rotulo = (a, k) => MODALIDADES[a.mod].rotulos[k] || CAMPOS[k][0];
+    // Restante do Fôlego = total com juros − pago. Devolve o texto da conta e o erro, se houver.
+    function saldoFolego(a) {
+      const t = centavos(a.v.valor_total_juros), p = centavos(a.v.valor_pago_parcial);
+      if (t == null || p == null) return { texto: t == null ? 'Informe o total com juros para calcular o saldo (ou digite o restante).' : 'Informe o valor pago para calcular o saldo.' };
+      if (p > t) return { erro: 'O valor pago (' + emReais(p) + ') é maior que o total com juros (' + emReais(t) + ').' };
+      return { restante: t - p, texto: 'Saldo restante: ' + emReais(t - p) };
+    }
+    function faltando(a) {
+      const m = MODALIDADES[a.mod], f = [];
+      if (a.mod === 'folego' && saldoFolego(a).erro) f.push(saldoFolego(a).erro);
+      if (a.mod === 'entrada') {
+        if (a.v.abrangencia_tipo === 'apartir') {
+          const x = valor(a, 'parcela_inicial');
+          if (!x) f.push('A partir da parcela'); else if (/^\d+$/.test(x) && a.total && (+x < 1 || +x > a.total)) f.push('A partir da parcela: o contrato vai de 1 a ' + a.total);
+        }
+        if (/^0*[01]$/.test(bruto(a, 'quantidade_parcelas'))) f.push('Quantidade de parcelas (2 ou mais, ou vazio)');
+        if (a.v.abrangencia_tipo === 'especificas' && !valor(a, 'parcelas_especificas')) f.push('Parcelas negociadas');
+      }
+      m.obrig.forEach(k => { if (!valor(a, k)) f.push(rotulo(a, k)); });
+      m.campos.forEach(k => {
+        const t = bruto(a, k); if (!t) return;
+        if (CAMPOS[k][1] === 'moeda' && centavos(t) == null) f.push(rotulo(a, k) + ' (valor inválido)');
+        if (CAMPOS[k][1] === 'num' && !/^\d+$/.test(t)) f.push(rotulo(a, k) + ' (use só números)');
+      });
+      return f;
+    }
+    // Datas do pedido que merecem aviso, sem bloquear
+    function avisosPedido(a) {
+      if (a.mod !== 'entrada') return [];
+      const d = datasAcordo({ acordo: a.v.data_acordo, escolhida: a.v.data_escolhida, limite: a.limite });
+      return d.faltam ? [] : d.erro ? [d.erro] : problemasDatas([d.entrada, d.segunda], a.v.data_acordo);
+    }
+    const datasLiberado = a => [bruto(a, 'aceita_data_entrada'), bruto(a, 'aceita_proximo_vencimento')];
+    // Liberado: campos obrigatórios que faltam. Uma parcela só não é renegociação: é Fôlego.
+    function faltaLiberado(a) {
+      const f = [], q = bruto(a, 'aceita_quantidade_parcelas'), r = k => rotulo(a, k), ent = bruto(a, 'aceita_valor_entrada');
+      if (!/^\d+$/.test(q) || +q < 2 || +q > MAX_PARCELAS) f.push(r('aceita_quantidade_parcelas') + ' (2 a ' + MAX_PARCELAS + ')');
+      if (!(centavos(bruto(a, 'aceita_valor_parcela')) > 0)) f.push(r('aceita_valor_parcela'));
+      if (ent && !(centavos(ent) > 0)) f.push('Valor da entrada válido (ou deixe vazio)');
+      return f.concat(datasVazias(datasLiberado(a)));
+    }
+    const liberadoOk = a => a.mod !== 'entrada' || !faltaLiberado(a).length;
+    const faltaLiberar = a => liberadoOk(a) ? [] : ['Completar o Liberado'];
+    const avisosLiberado = a => !liberadoOk(a) || a.mod !== 'entrada' ? [] : problemasDatas(datasLiberado(a), a.v.data_acordo);
+    const entradaPaga = a => ehData(a.v.paga_data) && centavos(a.v.paga_valor) > 0;
+    const pagoEntrada = a => { const c = centavos(a.v.paga_valor); return c > 0 ? emReais(c) : ''; };
+    const faltaPaga = a => a.mod !== 'entrada' || entradaPaga(a) ? [] : ['Entrada paga, com data e valor (etapa Parcelas)'];
+    // etapa: grupo, confirmacao ou pagamento
+    function mensagem(a, etapa) {
+      const fechado = a.res !== 'solicitou', chave = etapa === 'grupo' ? 'grupo:' + a.mod + (a.mod === 'entrada' && fechado ? '_realizado' : '') : etapa + ':' + a.mod;
+      const rot = k => PAGAMENTO[k] || (etapa === 'pagamento' && ROT_PAGAMENTO[a.mod][k]) || CAMPOS[k][0];
+      const faltam = etapa === 'grupo' ? [...faltando(a), ...(fechado ? [...faltaLiberar(a), ...faltaPaga(a)] : [])]
+        : [...OBRIG_CLIENTE[chave].filter(k => !valor(a, k)).map(rot), ...faltaLiberar(a)];
+      const avisos = [...new Set([...(etapa === 'grupo' && !fechado ? avisosPedido(a) : []), ...avisosLiberado(a)])];
+      // Liberado incompleto: o pedido sai sem as condições aceitas.
+      const modelo = etapa === 'grupo' && !liberadoOk(a) ? MODELOS[chave].split('\n\n').filter(p => !p.startsWith('Condições aceitas')).join('\n\n') : MODELOS[chave];
+      return { faltam, avisos, texto: faltam.length ? '' : montarTexto(a, modelo) };
+    }
+    // Textos da planilha
+    function frases(a) {
+      const v = k => valor(a, k), faltam = faltando(a).filter(x => x !== CAMPOS.nome[0] && x !== CAMPOS.cpf[0]);
+      const parcela = v('parcela_inicial') ? 'A partir da ' + v('parcela_inicial') + '°' : '';
+      if (faltam.length) return { faltam, pedido: '', acordo: '', parcela };
+      if (a.mod === 'folego') {
+        const r = v('valor_pago_parcial') + ' no dia ' + v('data_pagamento') + ' e o restante no valor de ' + v('valor_restante') + ' no dia ' + v('data_restante');
+        return { faltam, parcela, pedido: 'Campanha do Fôlego: Cliente ' + (a.res === 'solicitou' ? 'solicitou pagar ' : 'fechou acordo para pagar ') + r, acordo: 'Prosseguimos com o acordo de ' + r };
+      }
+      const e = (ve, d, q, val, pv) => {
+        const dia = v(d) ? ' em ' + v(d) : '', resto = v(pv) ? ' a partir de ' + v(pv) : '';
+        if (!v(q)) return 'parcelas de ' + v(val) + ', sendo a 1ª (entrada)' + (v(ve) ? ' de ' + v(ve) : '') + dia + ' e as demais' + resto; // pedido sem quantidade
+        return v(ve) ? v(q) + ' parcelas, sendo a 1ª (entrada) de ' + v(ve) + dia + ' e as demais de ' + v(val) + resto
+          : v(q) + ' parcelas de ' + v(val) + (dia ? ', sendo a 1ª (entrada)' + dia : '') + (resto ? (dia ? ' e' : ',') + ' as demais' + resto : '');
+      };
+      const igual = Object.entries(ACEITAS).every(([x, s]) => v(x) === v(s));
+      return { faltam, parcela, pedido: 'Cliente solicitou ' + e(...Object.values(ACEITAS)), acordo: !liberadoOk(a) ? '' : igual ? 'Prosseguimos com o acordo solicitado' : 'Prosseguimos com ' + e(...Object.keys(ACEITAS)) };
+    }
+    // Parcelas do acordo. Na Renegociação, tudo vem do Liberado. O “Valor Pago” da 1ª é o realmente pago.
+    function montarParcelas(a) {
+      const linhas = [], faltam = [];
+      if (a.mod === 'folego') {
+        [['valor_pago_parcial', 'data_pagamento'], ['valor_restante', 'data_restante']].forEach(([x, d]) => { const c = centavos(a.v[x]); if (c != null) linhas.push({ valor: c, venc: a.v[d] || '' }); });
+        if (!linhas.length) faltam.push('os valores do acordo');
+      } else {
+        faltam.push(...faltaLiberado(a));
+        if (!faltam.length) {
+          const q = +bruto(a, 'aceita_quantidade_parcelas'), v = centavos(a.v.aceita_valor_parcela), ve = bruto(a, 'aceita_valor_entrada'), segunda = bruto(a, 'aceita_proximo_vencimento');
+          vencimentos(bruto(a, 'aceita_data_entrada'), segunda, diaVencimento(segunda, a.v.data_escolhida), q).forEach((venc, i) => linhas.push({ valor: i || !ve ? v : centavos(ve), venc }));
+        }
+      }
+      if (faltam.length) return { faltam, linhas: [] };
+      return { faltam, linhas: linhas.map((l, i) => ({ acao: 'Pagamento Parcela ' + dois(i + 1) + '/' + dois(linhas.length), valor: l.valor, pago: i ? 'N/A' : a.mod === 'entrada' ? pagoEntrada(a) : emReais(l.valor), venc: l.venc, situacao: i ? 'Em Aberto' : 'Efetivado (Entrada)', baixa: '', quebra: '' })) };
+    }
+    // aba: neg (1 linha, 30 colunas) ou ren (1 linha por parcela, 27 colunas)
+    function linhasPlanilha(a, aba, plano) {
+      const auto = frases(a), tx = k => (a.tx[k] != null ? a.tx[k] : auto[k] || '').replace(/\s*\n\s*/g, ' ').trim();
+      const cel = (k, l) => k.startsWith('t:') ? tx(k.slice(2)) : k === 'p:valor' ? emReais(l.valor) : k === 'p:venc' ? dataBr(l.venc) : k.startsWith('p:') ? l[k.slice(2)] || '' : valor(a, k);
+      return (aba === 'neg' ? [{}] : plano).map(l => COLUNAS[aba].map(([, k]) => cel(k, l)));
+    }
+    const paraColar = linhas => linhas.map(l => l.map(s => /[\n\t"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s).join('\t')).join('\n');
+    return { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, emDias, emMeses, diaDe, mesNoDia, datasAcordo, diaVencimento, vencimentos, nomeData, datasVazias, problemasDatas, calcularPrestacao, sugerirQuantidade, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, SN, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, MODELOS, OBRIG_CLIENTE, ROT_PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, parcelasTxt, faixas, valor, montarTexto, rotulo, saldoFolego, faltando, avisosPedido, datasLiberado, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, linhasPlanilha, paraColar, MAX_PARCELAS, SNN };
+  })();
+  /* rn:puro:fim */
+
+  // tokens e classes do protótipo aprovado (prototipos/painel-rd/)
   const RN_CSS = `
 :host{all:initial!important;
 --verde-marca:#063628;--verde-profundo:#042a1d;--dourado:#eaa41d;--branco-marca:#ffffff;
---superficie:#ffffff;--superficie-alta:#e8efeb;--tinta:#0b241a;--tinta-suave:#4c6158;--borda-controle:#6f857a;
---acao:#063628;--acao-hover:#0f5540;--sobre-acao:#ffffff;--foco:#9a6200;
+--superficie:#ffffff;--superficie-alta:#e8efeb;--tinta:#0b241a;--tinta-suave:#4c6158;--borda:#d3ddd7;--borda-controle:#6f857a;
+--acao:#063628;--acao-hover:#0f5540;--sobre-acao:#ffffff;--link:#0b6b4a;--foco:#9a6200;
+--sucesso:#1f6b24;--sucesso-fundo:#e0f2e1;--alerta:#7a4d00;--alerta-fundo:#fdf0d3;--perigo:#a8321a;--perigo-fundo:#fde6df;--informacao:#1b5a7d;--informacao-fundo:#e0eff7;
 --sombra-2:0 12px 32px rgba(4,42,29,0.22);
---espaco-2:8px;--espaco-3:12px;--espaco-4:16px;
+--espaco-1:4px;--espaco-2:8px;--espaco-3:12px;--espaco-4:16px;
 --raio-p:6px;--raio-m:10px;--raio-g:18px;--raio-pilula:999px;
 --font-sans:"Fira Sans","Segoe UI",system-ui,sans-serif}
 .pj,.pj *{box-sizing:border-box}
@@ -11420,12 +12028,31 @@
 .pj-num{font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
 .pj-botao{display:inline-flex;align-items:center;justify-content:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:1px solid transparent;border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);background:var(--acao);color:var(--sobre-acao);cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s}
 .pj-botao:hover{background:var(--acao-hover)}
+.pj-botao--secundario{background:var(--superficie);color:var(--tinta);border-color:var(--borda-controle)}
+.pj-botao--secundario:hover{background:var(--superficie-alta)}
+.pj-botao--texto{background:transparent;color:var(--link);padding-inline:8px}
+.pj-botao--texto:hover{background:var(--superficie-alta)}
+.pj-botao--p{min-height:32px;padding:4px 12px;font-size:13px;line-height:18px}
+.pj-botao--icone.pj-botao--p{width:32px;padding:0}
 .pj-botao[aria-disabled=true]{background:var(--superficie-alta);color:var(--tinta-suave);border-color:transparent;cursor:not-allowed}
 .pj-campo{display:grid;gap:4px;min-width:0;align-content:start}
 .pj-campo>label{font:600 13px/18px var(--font-sans)}
 .pj-entrada{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--borda-controle);border-radius:var(--raio-m);background:var(--superficie);color:var(--tinta);font:400 15px/22px var(--font-sans)}
 .pj-entrada::placeholder{color:var(--tinta-suave);opacity:1}
+.pj-entrada[aria-invalid=true]{border-color:var(--perigo);box-shadow:inset 0 0 0 1px var(--perigo)}
 .pj-ajuda{font-size:13px;line-height:18px;color:var(--tinta-suave)}
+.pj-ajuda--erro{color:var(--perigo);font-weight:500}
+.pj-selo{display:inline-flex;align-items:center;gap:4px;padding:3px 10px 3px 8px;border-radius:var(--raio-pilula);font:600 13px/18px var(--font-sans);white-space:nowrap;background:var(--superficie-alta);color:var(--tinta)}
+.pj-selo .pj-ic{width:14px;height:14px}
+.pj-selo--sucesso{background:var(--sucesso-fundo);color:var(--sucesso)}
+.pj-selo--perigo{background:var(--perigo-fundo);color:var(--perigo)}
+.pj-aviso{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:var(--raio-m);background:var(--informacao-fundo)}
+.pj-aviso>.pj-ic{margin-top:2px;color:var(--informacao)}
+.pj-aviso>div{flex:1;min-width:0}
+.pj-aviso strong{display:block;font-weight:600}
+.pj-aviso .pj-botao{margin-top:8px}
+.pj-aviso--alerta{background:var(--alerta-fundo)}.pj-aviso--alerta>.pj-ic{color:var(--alerta)}
+.pj-aviso--perigo{background:var(--perigo-fundo)}.pj-aviso--perigo>.pj-ic{color:var(--perigo)}
 /* vw e vh só aqui e no botão de reabrir: limitam à janela. O layout interno responde à largura do painel (@container, no fim). */
 .pj-painel{container-type:inline-size;display:flex;flex-direction:column;width:${RN_TELA.LARGURA}px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:2px solid var(--dourado);border-radius:var(--raio-g);background:var(--superficie);box-shadow:var(--sombra-2);overflow:hidden}
 /* A moldura guarda a posição; as alças ficam por fora do contorno, fora dos botões e da rolagem. */
@@ -11444,24 +12071,157 @@
 .pj-painel__topo h3{flex:1;margin:0;font:700 17px/24px var(--font-sans)}
 .pj-painel__topo button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:var(--raio-p);background:none;color:inherit;cursor:pointer}
 .pj-painel__topo button:hover{background:var(--verde-profundo)}
+/* Próprias do painel de negociação */
 .rn-corpo{display:grid;gap:var(--espaco-4);padding:var(--espaco-4);overflow:auto;min-height:0}
 .rn-corpo>*{min-width:0}
 .rn-busca{display:grid;grid-template-columns:96px minmax(0,1fr) 72px;gap:var(--espaco-2)}
 .rn-busca .pj-entrada,.rn-busca>.pj-botao{padding-inline:var(--espaco-2)}
 .rn-busca>.pj-botao{align-self:end}
 .rn-busca>.pj-ajuda{grid-column:1/-1}
+.rn-linha{display:flex;align-items:center;gap:var(--espaco-2);justify-content:space-between}
+.rn-linha>span{min-width:0;overflow-wrap:anywhere}
+.rn-bloco{display:grid;gap:var(--espaco-2)}
+.rn-linha>.pj-botao,.rn-linha>.pj-selo{flex:none}
+.rn-bloco h4{margin:0;min-width:0;font:700 17px/24px var(--font-sans);overflow-wrap:anywhere}
+.rn-bloco h4:focus{outline:none}
+.rn-lista{margin:0;padding:0;list-style:none;display:grid;gap:var(--espaco-2)}
+.rn-lista li{display:grid;grid-template-columns:1fr auto;gap:var(--espaco-1) var(--espaco-2);align-items:center;padding:var(--espaco-3);border:1px solid var(--borda);border-radius:var(--raio-m)}
+.rn-lista li.rn-sugerida{background:var(--superficie-alta);border-color:var(--borda-controle)}
+.rn-lista li>div{min-width:0;overflow-wrap:anywhere}
+.rn-lista strong{font-weight:600}
+.rn-dados{margin:0;border-top:1px solid var(--borda)}
+.rn-dados div{display:grid;grid-template-columns:76px 1fr 32px;gap:var(--espaco-2);align-items:center;min-height:36px;padding-block:1px;border-bottom:1px solid var(--borda)}
+.rn-dados dt{font:600 13px/18px var(--font-sans);color:var(--tinta-suave)}
+.rn-dados dd{margin:0;padding-block:var(--espaco-1);min-width:0;overflow-wrap:anywhere}
+.rn-valores{display:grid;grid-template-columns:1fr 1fr;gap:var(--espaco-2);margin:0}
+.rn-valores div{position:relative;padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta)}
+.rn-valores dt{font:600 13px/18px var(--font-sans);color:var(--tinta-suave)}
+.rn-valores dd{margin:0;font:700 17px/24px var(--font-sans);font-variant-numeric:tabular-nums}
+.rn-valores .pj-botao{position:absolute;right:4px;bottom:4px}
+.rn-tabela-caixa{position:relative;overflow-x:auto;border:1px solid var(--borda);border-radius:var(--raio-m)}
+.rn-tabela{width:100%;border-collapse:collapse;text-align:left;font:400 13px/18px var(--font-sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rn-tabela th,.rn-tabela td{padding:var(--espaco-2) var(--espaco-1);border-top:1px solid var(--borda);font-weight:400}
+.rn-tabela thead th{border-top:0;background:var(--superficie-alta);color:var(--tinta-suave);font-weight:600;white-space:normal;vertical-align:bottom}
+.rn-tabela tr>:first-child{padding-left:var(--espaco-2)}.rn-tabela tr>:last-child{padding-right:var(--espaco-2)}
+.rn-tabela .rn-dir{text-align:right}
 .rn-reabrir{position:fixed;z-index:2147483000;width:max-content;max-width:calc(100vw - 16px);white-space:nowrap;display:inline-flex;align-items:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:2px solid var(--dourado);border-radius:var(--raio-pilula);background:var(--verde-marca);color:var(--branco-marca);box-shadow:var(--sombra-2);font:600 15px/22px var(--font-sans);cursor:pointer}
 .rn-reabrir:hover{background:var(--verde-profundo)}
+.rn-so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Acordo */
+.rn-bloco h5{margin:var(--espaco-1) 0 0;font:600 15px/22px var(--font-sans)}
+.rn-corpo>h4.rn-titulo{margin:0;font:700 17px/24px var(--font-sans);outline:none}
+.rn-linha>strong{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.rn-larga{width:100%}
+.rn-obrig{color:var(--perigo)}
+.rn-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-1) var(--espaco-2)}
+.rn-grade>.pj-campo,.rn-plano .pj-campo{grid-template-columns:minmax(0,1fr)}
+.rn-grade>.pj-campo{grid-row:span 3;grid-template-rows:subgrid;row-gap:var(--espaco-1)}
+[data-vivo]:empty{display:none}
+.rn-bloco>.pj-selo{justify-self:start}
+.rn-conta b{font-weight:inherit;white-space:nowrap}
+.rn-grade>.pj-campo>label{align-self:end}
+.rn-grade .rn-cheia{grid-column:1/-1}
+textarea.pj-entrada{display:block;resize:vertical}
+.rn-grade .pj-entrada,.rn-plano .pj-entrada{min-width:0;padding-inline:var(--espaco-2)}
+.pj-entrada[readonly]{background:var(--superficie-alta)}
+.rn-marcar{display:flex;align-items:center;gap:var(--espaco-2);min-height:32px;cursor:pointer}
+.rn-marcar input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--acao)}
+.rn-etapas{display:flex;gap:var(--espaco-1)}
+.rn-etapas button{flex:1;min-width:0;min-height:36px;padding:0;border:1px solid var(--borda-controle);border-radius:var(--raio-p);background:var(--superficie);color:var(--tinta);font:600 13px/18px var(--font-sans);cursor:pointer}
+.rn-etapas button:hover{background:var(--superficie-alta)}
+.rn-etapas button[aria-current=step]{background:var(--acao);border-color:var(--acao);color:var(--sobre-acao)}
+.rn-etapas button[aria-disabled=true]{border:1px dashed var(--borda);background:var(--superficie);color:var(--tinta-suave);cursor:not-allowed}
+.rn-etapas b{font-weight:600}.rn-etapas span{display:none}
+.rn-segmento{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--espaco-1);padding:var(--espaco-1);border-radius:var(--raio-m);background:var(--superficie-alta)}
+.rn-segmento button{min-width:0;min-height:36px;padding:4px;border:1px solid transparent;border-radius:var(--raio-p);background:none;color:var(--tinta);font:600 13px/18px var(--font-sans);cursor:pointer}
+.rn-segmento button[aria-pressed=true]{border-color:var(--borda-controle);background:var(--superficie)}
+.rn-dobra{border:1px solid var(--borda);border-radius:var(--raio-m)}
+.rn-dobra>summary{padding:var(--espaco-2) var(--espaco-3);border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);cursor:pointer}
+.rn-dobra>summary:hover{background:var(--superficie-alta)}
+.rn-dobra>.rn-bloco,.rn-dobra>ol{padding:var(--espaco-1) var(--espaco-3) var(--espaco-3)}
+.rn-falta{margin:var(--espaco-1) 0 0;padding-left:var(--espaco-4)}
+.rn-com-copia{display:flex;align-items:center;gap:var(--espaco-1)}
+.rn-com-copia .pj-botao{flex:none}
+.rn-conta{display:grid;gap:var(--espaco-1);padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta);font-variant-numeric:tabular-nums}
+.rn-venc,.rn-plano,.rn-conferir{margin:0;padding:0;list-style:none}
+.rn-venc li{display:grid;grid-template-columns:1fr auto auto;font-size:13px;line-height:18px;gap:var(--espaco-2);padding-block:var(--espaco-1);border-top:1px solid var(--borda)}
+.rn-venc li>:last-child{text-align:right}
+.rn-plano,.rn-conferir{display:grid;gap:var(--espaco-2)}
+.rn-plano li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-2);padding:var(--espaco-3);border:1px solid var(--borda);border-radius:var(--raio-m)}
+.rn-plano li>:first-child{grid-column:1/-1}
+.rn-colunas,.rn-conferir dl{margin:0;font-size:13px;line-height:18px}
+.rn-colunas dt,.rn-conferir dt{color:var(--tinta-suave)}
+.rn-colunas dd,.rn-conferir dd{margin:0;overflow-wrap:anywhere}
+.rn-colunas div{display:grid;grid-template-columns:2fr 3fr;gap:var(--espaco-2);padding-block:var(--espaco-1);border-top:1px solid var(--borda)}
+.rn-conferir li{padding-top:var(--espaco-2);border-top:1px solid var(--borda)}
+.rn-conferir strong{font-weight:600}
+.rn-conferir dl{display:grid;grid-template-columns:1fr 1fr;gap:var(--espaco-1) var(--espaco-2)}
+.rn-passos{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--espaco-2);padding-top:var(--espaco-3);border-top:1px solid var(--borda)}
+.rn-frase{margin:0}
+.rn-frase b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rn-inicio{justify-self:start;margin-left:-8px}
+.rn-resultado{display:grid;gap:var(--espaco-1);padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta);font-variant-numeric:tabular-nums}
+.rn-resultado strong{font:700 17px/24px var(--font-sans)}
+.rn-resultado strong span{white-space:nowrap}
+.rn-excel{margin:0}
+.rn-excel div{display:grid;grid-template-columns:minmax(0,1fr) auto 32px;gap:var(--espaco-2);align-items:center;min-height:36px;border-top:1px solid var(--borda)}
+.rn-excel dt{font-size:13px;line-height:18px;color:var(--tinta-suave)}
+.rn-excel dd{margin:0}
+.rn-fechada>summary{color:var(--tinta-suave);cursor:not-allowed}
+.rn-discreto{display:flex;align-items:center;gap:var(--espaco-1);color:var(--alerta);font-size:13px;line-height:18px}
+.rn-discreto .pj-ic{width:14px;height:14px;flex:none}
+.rn-opcoes button{display:grid;justify-items:center;font-weight:400}
+.rn-opcoes b{font-weight:600}
+.rn-opcoes span{white-space:nowrap;font-variant-numeric:tabular-nums}
+[data-vivo]>*+.pj-aviso{margin-top:var(--espaco-2)}
+.rn-escolha button{align-content:start;gap:2px;padding:var(--espaco-2) 4px}
+[data-vivo]>.rn-bloco+.rn-bloco,[data-vivo]>.rn-bloco+.pj-ajuda,[data-vivo]>.rn-frase+.rn-frase{margin-top:var(--espaco-2)}
+.rn-escolha{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:var(--espaco-2);padding:0;background:none}
+.rn-escolha button{border-color:var(--borda-controle);background:var(--superficie)}
+.rn-escolha button:hover{background:var(--superficie-alta)}
+.rn-escolha button[aria-pressed=true]{border-color:var(--acao);background:var(--acao);color:var(--sobre-acao)}
 @media(prefers-reduced-motion:reduce){.pj-botao,.rn-alca{transition:none}}
+/* Painel a partir de 560px: 556px de conteúdo mais 4px de contorno. */
+@container (min-width:556px){
+.rn-dados{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--espaco-4)}
+.rn-valores{grid-template-columns:3fr 2fr 2fr 3fr}
+.rn-grade{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rn-etapas b{display:none}.rn-etapas span{display:inline}
+.rn-plano li{grid-template-columns:5fr 3fr 4fr 5fr 3fr;padding:0;border:0}
+.rn-plano li>:first-child{grid-column:auto}
+.rn-plano li+li label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rn-plano .pj-entrada{padding-inline:var(--espaco-2);font-size:13px}
+.rn-conferir dl{grid-template-columns:repeat(4,1fr)}
+}
 /* Painel com menos de 340px: 336px de conteúdo mais 4px de contorno. */
 @container (max-width:335.98px){
 .rn-corpo{padding:var(--espaco-3)}
-.rn-busca{grid-template-columns:minmax(0,1fr)}
+.rn-busca,.rn-lista li,.rn-valores,.rn-grade,.rn-colunas div{grid-template-columns:minmax(0,1fr)}
 .pj-botao{white-space:normal}
+.rn-colunas div{gap:0}
+.pj-selo{white-space:normal}
+.rn-conferir dl{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+.rn-segmento button{padding-inline:0;overflow-wrap:anywhere}
+.rn-venc li{display:flex;flex-wrap:wrap;justify-content:space-between}
+.rn-plano li{padding:var(--espaco-2)}
+.rn-plano .pj-entrada{padding-inline:var(--espaco-1);font-size:13px}
+.rn-passos .pj-botao{flex:1 1 auto}
+.rn-dados div{grid-template-columns:minmax(0,1fr) 32px;gap:0 var(--espaco-2);padding-block:var(--espaco-1)}
+.rn-dados dt{grid-column:1}.rn-dados dd{grid-column:1;padding-block:0}
+.rn-dados .pj-botao{grid-column:2;grid-row:1/3}
+.rn-tabela,.rn-tabela tbody{display:block}
+.rn-tabela thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rn-tabela tr{display:grid;grid-template-columns:1fr 1fr;gap:var(--espaco-1) var(--espaco-2);padding:var(--espaco-2);border-top:1px solid var(--borda)}
+.rn-tabela tr:first-child{border-top:0}
+.rn-tabela tbody th,.rn-tabela tbody td,.rn-tabela .rn-dir{padding:0;border:0;text-align:left}
+.rn-tabela tr>:first-child,.rn-tabela tr>:last-child{padding:0}
+.rn-tabela tbody th{grid-column:1/-1;font-weight:600}
+.rn-tabela tbody th::before{content:"Parcela "}
+.rn-tabela td::before{content:attr(data-rotulo);display:block;white-space:normal;color:var(--tinta-suave)}
 }
 `;
 
-  function rnTelaIniciar() {
+  function rnTelaIniciar(rd) {
     if (document.getElementById('parcela-ja')) return;
     const casa = document.createElement('div');
     casa.id = 'parcela-ja';
@@ -11470,8 +12230,14 @@
     // Lucide
     const IC = {
       alca: '<circle cx="12" cy="9" r="1"/><circle cx="19" cy="9" r="1"/><circle cx="5" cy="9" r="1"/><circle cx="12" cy="15" r="1"/><circle cx="19" cy="15" r="1"/><circle cx="5" cy="15" r="1"/>',
+      ajustes: '<path d="M3 6h9"/><path d="M18 6h3"/><path d="M3 12h3"/><path d="M12 12h9"/><path d="M3 18h9"/><path d="M18 18h3"/><circle cx="15" cy="6" r="3"/><circle cx="9" cy="12" r="3"/><circle cx="15" cy="18" r="3"/>',
       menos: '<path d="M5 12h14"/>',
       abrir: '<path d="m18 15-6-6-6 6"/>',
+      ok: '<path d="M20 6 9 17l-5-5"/>',
+      alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+      copiar: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+      fechado: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     };
     const ic = n => `<svg class="pj-ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
     const ALCAS = [['e', 'borda esquerda'], ['d', 'borda direita'], ['b', 'borda inferior'], ['eb', 'canto inferior esquerdo'], ['db', 'canto inferior direito']];
@@ -11479,24 +12245,19 @@
     raiz.innerHTML = `<div class="pj">
       <div class="rn-moldura"><section class="pj-painel" aria-label="Parcela Já">
         <div class="pj-painel__topo" tabindex="0" role="group" aria-label="Mover painel: arraste ou use as setas">${ic('alca')}<h3>Parcela Já</h3>
+          <button type="button" data-acao="config" aria-label="Configurações" title="Configurações">${ic('ajustes')}</button>
           <button type="button" data-acao="minimizar" aria-label="Minimizar painel" title="Minimizar">${ic('menos')}</button></div>
-        <div class="rn-corpo">
-          <form class="rn-busca" novalidate>
-            <div class="pj-campo"><label for="rn-tipo">Buscar por</label><select class="pj-entrada" id="rn-tipo"><option>CPF</option><option>Proposta</option><option>Nome</option></select></div>
-            <div class="pj-campo"><label for="rn-valor">CPF</label><input class="pj-entrada pj-num" id="rn-valor" autocomplete="off" inputmode="numeric" placeholder="000.000.000-00"></div>
-            <button class="pj-botao" aria-disabled="true" aria-describedby="rn-ajuda">Buscar</button>
-            <span class="pj-ajuda" id="rn-ajuda">A busca ainda não está disponível nesta versão.</span></form>
-          <div class="pj-campo"><label for="rn-contato">Número Contato</label><input class="pj-entrada pj-num" id="rn-contato" autocomplete="off" inputmode="tel"></div>
-        </div>
+        <div class="rn-corpo"></div>
       </section>${ALCAS.map(htmlAlca).join('')}</div>
       <div class="rn-escudo" hidden></div>
-      <button type="button" class="rn-reabrir" data-acao="reabrir" hidden>${ic('abrir')}Abrir Parcela Já</button></div>`;
+      <button type="button" class="rn-reabrir" data-acao="reabrir" hidden>${ic('abrir')}Abrir Parcela Já</button>
+      <div class="rn-so-leitor" role="status" id="rn-fala"></div></div>`;
     // folha montada por código: não depende de <style> liberado pelo site; sem suporte, usa <style>
     try { const folha = new CSSStyleSheet(); folha.replaceSync(RN_CSS); raiz.adoptedStyleSheets = [folha]; }
     catch (_) { const st = document.createElement('style'); st.textContent = RN_CSS; raiz.prepend(st); }
 
     const $ = s => raiz.querySelector(s);
-    const painel = $('.pj-painel'), topo = $('.pj-painel__topo'), reabrir = $('.rn-reabrir'), moldura = $('.rn-moldura'), escudo = $('.rn-escudo');
+    const painel = $('.pj-painel'), topo = $('.pj-painel__topo'), corpo = $('.rn-corpo'), reabrir = $('.rn-reabrir'), moldura = $('.rn-moldura'), escudo = $('.rn-escudo');
     const alcas = [...raiz.querySelectorAll('.rn-alca')];
     const janela = () => ({ w: window.innerWidth, h: window.innerHeight });
 
@@ -11519,19 +12280,702 @@
       if (foco) { GM_setValue('rnMin', sim); (sim ? reabrir : topo).focus(); }
     }
 
-    /* ---- busca: só a aparência; ler a conversa e consultar o ER são as próximas tarefas ---- */
-    raiz.addEventListener('submit', ev => ev.preventDefault());   // sem isto, o Enter recarregaria a página do RD
+    /* ---- estado da tela: só em memória. "conversa" é a aberta no RD; "e" é o que está no painel ---- */
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    let conversa = null, e, seq = 0;   // seq: cada busca e cada troca ganha um número; resposta de número antigo é descartada (F8)
+    const falar = t => { $('#rn-fala').textContent = t; };
+    const agora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    // situação → [tipo do aviso, título, texto, botão]
+    const ERROS = {
+      nunca: ['perigo', 'Abra o ER uma vez neste navegador', 'Depois, volte aqui e busque de novo.'],
+      sessao: ['perigo', 'Sessão do ER expirada', 'Entre no ER e busque de novo.'],
+      acesso: ['perigo', 'Esta conta não consulta a Mesa de Crédito', 'Entre no ER com uma conta que tenha acesso.'],
+      resposta: ['perigo', 'O ER não respondeu', 'Aguarde um pouco e tente de novo.', 'Tentar de novo'],
+      formato: ['perigo', 'O ER respondeu sem a lista de propostas', 'Confira no ER se a Mesa de Crédito abre e tente de novo.', 'Tentar de novo'],
+      outroCpf: ['perigo', 'O CPF do cadastro é diferente do buscado', 'A ficha não foi aberta. Confira a proposta no ER.'],
+      nada: ['informacao', 'Nenhuma proposta encontrada', 'Confira o dado com o cliente.'],
+    };
+    // as das parcelas, na ficha. Tentar de novo refaz a consulta desde o começo
+    const ERROS_PARC = {
+      sessao: ['perigo', 'Sessão do ER expirada', 'Entre no ER e clique em “Ver parcelas” de novo.'],
+      acesso: ['perigo', 'Esta conta não consulta o CAC', 'Entre no ER com uma conta que tenha acesso.'],
+      resposta: ['perigo', 'O ER não respondeu', 'Tentar de novo pode abrir outro protocolo no ER.', 'Tentar de novo'],
+      identidade: ['alerta', 'O CAC pede para confirmar a identidade', 'Consulte este cliente pela tela do CAC.'],
+      avisoEr: ['alerta', 'O CAC não abriu este cliente', ''],
+      outroCpf: ['perigo', 'Os contratos do CAC são de outro CPF', 'Nada foi mostrado. Confira no ER.'],
+      semCac: ['informacao', 'O CAC não encontrou este CPF', 'Confira no ER.'],
+      semContrato: ['informacao', 'Nenhum contrato no CAC', 'Confira no ER.'],
+    };
+    const aviso = (v, titulo, texto, botao, acao = 'buscar') => `<div class="pj-aviso pj-aviso--${v}" role="${v === 'perigo' ? 'alert' : 'status'}">${ic(v === 'informacao' ? 'info' : 'alerta')}
+      <div><strong>${titulo}</strong>${texto}${botao ? `${texto ? '<br>' : ''}<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="${acao}">${botao}</button>` : ''}</div></div>`;
+    const copiar = (rotulo, valor) => `<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copiar="${esc(valor)}" data-rotulo="${rotulo}" aria-label="Copiar ${rotulo}" title="Copiar ${rotulo}">${ic('copiar')}</button>`;
+    const selo = s => !s ? '' : rnDadosEfetivada(s) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}${esc(s)}</span>` : `<span class="pj-selo">${ic('fechado')}${esc(s)}</span>`;
+    const sugerido = tipo => { const s = (conversa && conversa.sugestao) || {}; return (tipo === 'CPF' ? s.cpf : tipo === 'Proposta' ? s.proposta : '') || ''; };
+    function limpo() {
+      const tipo = !sugerido('CPF') && sugerido('Proposta') ? 'Proposta' : 'CPF', valor = sugerido(tipo);
+      return { fase: 'busca', conversa, tipo, valor, sugerido: !!valor, mexeu: false, erroCampo: '', erro: '', lista: [], sugerida: '', cliente: null, contato: conversa && conversa.tel ? rnConversaTelefone(conversa.tel).texto : '', contatoMao: false };
+    }
+
+    function htmlBusca() {
+      const n = (conversa && conversa.sugestao && conversa.sugestao.cpfs) || 0;
+      const ocupado = e.fase === 'buscando' || e.fase === 'abrindo', ajuda = e.fase === 'abrindo' ? 'Abrindo a ficha…' : ocupado ? 'Buscando no ER…' : e.erroCampo || (!e.sugerido ? 'Busque por CPF, proposta ou nome.' : e.tipo === 'Proposta' ? 'Proposta citada na conversa: confira.'
+        : n > 1 ? `A conversa tem ${n} CPFs. Este é o primeiro: confira.` : 'CPF sugerido pela conversa: confira.');
+      return `<form class="rn-busca" novalidate>
+        <div class="pj-campo"><label for="rn-tipo">Buscar por</label><select class="pj-entrada" id="rn-tipo">${['CPF', 'Proposta', 'Nome'].map(t => `<option${t === e.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="pj-campo"><label for="rn-valor">${e.tipo}</label><input class="pj-entrada pj-num" id="rn-valor" autocomplete="off" ${e.tipo === 'Nome' ? '' : 'inputmode="numeric" '}placeholder="${{ CPF: '000.000.000-00', Proposta: '000000', Nome: 'Nome do cliente' }[e.tipo]}" value="${esc(e.valor)}" aria-describedby="rn-ajuda"${e.erroCampo ? ' aria-invalid="true"' : ''}></div>
+        <button class="pj-botao" id="rn-buscar"${ocupado ? ' aria-disabled="true"' : ''}>Buscar</button><span id="rn-ajuda" class="pj-ajuda${e.erroCampo ? ' pj-ajuda--erro' : ''}"${e.erroCampo ? ' role="alert"' : ''}>${ajuda}</span></form>`;
+    }
+    function htmlLista() {
+      const n = e.lista.length, vistos = e.lista.slice(0, RN_LISTA_MAX);
+      return `<div class="rn-bloco"><h4 tabindex="-1">${n === 1 ? '1 proposta encontrada' : n + ' propostas encontradas'}</h4>
+        <span class="pj-ajuda">Escolha a proposta do cliente.${e.tipo === 'Nome' ? ' Pode haver pessoas com o mesmo nome: confira o CPF na ficha.' : ''}</span>
+        <ul class="rn-lista">${vistos.map(c => `<li class="${c.proposta === e.sugerida ? 'rn-sugerida' : ''}"><div><strong>${esc(c.nome) || 'Nome não informado'}</strong><br><span class="pj-ajuda">Proposta ${esc(c.proposta)}${c.data ? ', ' + c.data : ''}${c.filial ? '<br>' + esc(c.filial) : ''}</span></div>
+          <button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-escolher="${esc(c.proposta)}" aria-label="Escolher proposta ${esc(c.proposta)}">Escolher</button>
+          <div>${selo(c.situacao)}</div>${c.proposta === e.sugerida ? '<span class="pj-ajuda" style="grid-column:1/-1">Efetivada mais recente</span>' : ''}</li>`).join('')}</ul>
+        ${n > vistos.length ? `<span class="pj-ajuda">Mostrando as ${vistos.length} mais recentes. Busque pelo nome completo, CPF ou proposta.</span>` : ''}</div>`;
+    }
+    const semCifra = c => ngReais(c).slice(3);
+    function htmlTabela(ps) {
+      const nada = t => `<span aria-hidden="true">—</span><span class="rn-so-leitor">${t}</span>`, pagou = p => p.valorPg != null && (p.valorPg > 0 || p.dataPg);
+      const cel = (rotulo, v, dir) => `<td role="cell" data-rotulo="${rotulo}"${dir ? ' class="rn-dir"' : ''}>${v}</td>`;
+      return `<div class="rn-tabela-caixa"><table class="rn-tabela" role="table"><caption class="rn-so-leitor">Lista de parcelas</caption>
+        <thead role="rowgroup"><tr role="row"><th role="columnheader">Nº</th><th role="columnheader">Vencimento</th><th role="columnheader" class="rn-dir">Valor original (R$)</th><th role="columnheader">Data pagto.</th><th role="columnheader" class="rn-dir">Valor pago (R$)</th></tr></thead>
+        <tbody role="rowgroup">${ps.map(p => `<tr role="row"><th role="rowheader">${p.num}</th>${cel('Vencimento', ngData(p.venc) || nada('Não informado'))}${cel('Valor original (R$)', p.valor == null ? nada('Não informado') : semCifra(p.valor), 1)}${cel('Data pagto.', ngData(p.dataPg) || nada('Sem data'))}${cel('Valor pago (R$)', pagou(p) ? semCifra(p.valorPg) : nada('Sem pagamento'), 1)}</tr>`).join('')}</tbody></table></div>`;
+    }
+    function htmlParcelas() {
+      const r = e.cliente.parcelas, ocupado = e.parc === 'buscando', protocolo = 'A consulta abre um protocolo no ER.';
+      if (e.parc === 'contas') return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4><span class="pj-ajuda">Este CPF tem ${e.contas.length} contas no CAC. Cada conta aberta gera um protocolo no ER.</span>
+        <ul class="rn-lista">${e.contas.map((c, i) => `<li><div><strong>Conta ${esc(c.conta)}</strong><br><span class="pj-ajuda">${esc(c.texto)}</span></div><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-conta="${i}" aria-label="Abrir conta ${esc(c.conta)}">Abrir</button></li>`).join('')}</ul></div>`;
+      if (!r) {
+        const erro = e.erroParc && ERROS_PARC[e.erroParc], repetir = erro && erro[3];
+        return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${erro ? aviso(erro[0], erro[1], e.erroParc === 'avisoEr' ? esc(e.textoParc) : erro[2], repetir, 'parcelas') : ''}
+          ${repetir ? '' : `<button type="button" class="pj-botao pj-botao--secundario" data-acao="parcelas"${ocupado || !e.cliente.cpf ? ' aria-disabled="true"' : ''} aria-describedby="rn-protocolo">${ocupado ? 'Consultando parcelas…' : 'Ver parcelas'}</button>
+          <span class="pj-ajuda" id="rn-protocolo">${e.cliente.cpf ? protocolo : 'Sem o CPF do cadastro, não dá para consultar as parcelas.'}</span>`}</div>`;
+      }
+      const k = r.contratos[e.contrato], n = r.contratos.length, s = k.resumo, atraso = +s.parcelasAtraso > 0;
+      const v = (rotulo, valor) => `<div><dt>${rotulo}</dt><dd>${valor || '—'}</dd>${valor ? copiar(rotulo.toLowerCase(), valor) : ''}</div>`;
+      return `<div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${!k.parcelas ? '' : atraso ? `<span class="pj-selo pj-selo--perigo">${ic('alerta')}Em atraso</span>` : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Em dia</span>`}</div>
+        ${n > 1 ? `<div class="pj-campo"><label for="rn-contrato">Contrato na tela</label><select class="pj-entrada" id="rn-contrato">${r.contratos.map((x, i) => `<option value="${i}"${i === e.contrato ? ' selected' : ''}>${esc(x.id)}${x.data ? ', de ' + x.data : ''}${x.parcelas ? ', ' + x.parcelas.length + ' parcelas' : ''}</option>`).join('')}</select><span class="pj-ajuda">O cliente tem ${n} contratos. Confira qual está em negociação.</span></div>`
+          : `<span class="pj-ajuda">Contrato ${esc(k.id)}${k.data ? ', de ' + k.data : ''}</span>`}
+        ${r.avisos.map(t => `<span class="pj-ajuda">${t}</span>`).join('')}
+        ${k.parcelas ? `<dl class="rn-valores">${v('Valor da parcela', s.valorParcela)}${v('Parcelas em atraso', s.parcelasAtraso)}${v('Dias de atraso', s.diasAtraso)}${v('Vencimento mais antigo', s.vencMaisAntigo)}</dl>${htmlTabela(k.parcelas)}`
+          : aviso('alerta', 'O ER não trouxe a lista de parcelas', 'Valor e atraso ficam em branco. Confira este contrato no CAC.')}
+        <span class="pj-ajuda">Parcelas consultadas às ${e.horaParc}.</span>${e.contas.length > 1 ? `<div class="rn-linha"><span class="pj-ajuda">Conta ${esc(r.conta)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="contas">Ver outra conta</button></div>` : ''}</div>`;
+    }
+    function htmlFicha() {
+      const c = e.cliente, linhas = [['CPF', c.cpf, 1], ['Proposta', c.proposta, 1], ['Data', c.data, 1], ['IMEI', c.imei, 1], ['Filial', c.filial], ['Vendedor', c.vendedor]];
+      const faltam = linhas.filter(l => !l[1]).map(l => (l[0] === 'CPF' || l[0] === 'IMEI' ? l[0] : l[0].toLowerCase()));
+      return `<div class="rn-linha"><span class="pj-ajuda">Busca: ${e.tipo} ${esc(e.valor)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="nova">Nova busca</button></div>${avisoOutraConversa(e.conversa, 'Esta ficha')}
+        ${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
+        ${c.cpf ? '' : aviso('alerta', 'CPF não conferido', 'O cadastro do ER não trouxe o CPF. Confirme quem é o cliente antes de continuar.')}
+        <div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1">${esc(c.nome) || 'Nome não informado'}</h4>${c.nome ? copiar('nome', c.nome) : ''}</div><div>${selo(c.situacao)}</div>
+        <dl class="rn-dados">${linhas.map(([r, v, n]) => `<div><dt>${r}</dt><dd class="${n ? 'pj-num' : ''}">${esc(v) || '<span class="rn-so-leitor">Não informado</span>'}</dd>${v ? copiar(r, v) : ''}</div>`).join('')}</dl>
+        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlParcelas()}${htmlIniciar()}${htmlContato()}
+        <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>`;
+    }
+    function ajudaContato() {
+      if (e.contatoMao) return 'Digitado por você.';
+      const c = e.conversa;   // a da ficha, que pode não ser a aberta agora (acordo de outra conversa)
+      if (!c) return 'Abra uma conversa ou digite.';
+      if (!c.tel) return c.duvida ? 'Não confirmei o telefone desta conversa: digite.' : 'Lendo o telefone da conversa…';
+      return rnConversaTelefone(c.tel).ok ? 'Preenchido pela conversa. Corrija se precisar.' : 'O número da conversa está fora do padrão (DDD + número): confira.';
+    }
+    const htmlContato = () => `<div class="pj-campo"><label for="rn-contato">Número Contato</label><input class="pj-entrada pj-num" id="rn-contato" autocomplete="off" inputmode="tel" value="${esc(e.contato)}" aria-describedby="rn-ajuda-contato"><span class="pj-ajuda" id="rn-ajuda-contato">${ajudaContato()}</span></div>`;
+
+    /* ---- acordo: só em memória. Telas do protótipo aprovado; as regras vêm de rnAcordo ---- */
+    const { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, LIMITE_PADRAO, datasAcordo, diaVencimento, vencimentos, datasVazias, problemasDatas, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, faixas, valor, rotulo, saldoFolego, faltando, avisosPedido, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, linhasPlanilha, paraColar, MAX_PARCELAS } = rnAcordo;
+    const isoBr = cacIsoDe;
+    const ETAPAS = [['pedido', 'Pedido'], ['simulador', 'Simulador'], ['liberado', 'Liberado'], ['mensagens', 'Mensagens'], ['parcelas', 'Parcelas'], ['planilha', 'Planilha']];
+    const etapasDe = () => ETAPAS.filter(([k]) => a.mod === 'entrada' || (k !== 'simulador' && k !== 'liberado'));
+    const nomeEtapa = k => ETAPAS.find(x => x[0] === k)[1];
+    const config = { limite: LIMITE_PADRAO }; // só em memória: guardar depende da D8 do plano
+    let emConfig = false;
+    let a = null; // acordo em andamento; sobrevive à ficha e à troca de conversa
+
+    // Chave PIX e conta: as cadastradas no painel do ER (GM 'negPagamento'), só leitura
+    const dadosPagamento = () => { const p = GM_getValue('negPagamento', {}) || {}; return { chave_pix: p.pix, banco: p.banco, agencia: p.agencia, conta: p.conta }; };
+    const contratoNaTela = () => (e.cliente && e.cliente.parcelas && e.cliente.parcelas.contratos[e.contrato]) || null;
+    // Mesmos dados e sugestões do "Aplicar cliente atual" do painel atual. Parcela aberta e em atraso: os mesmos critérios de cacCalcular.
+    // Sem a lista de parcelas, o que depende dela fica em branco.
+    function criarAcordo() {
+      const c = e.cliente, k = contratoNaTela(), s = k.resumo, ps = k.parcelas || [], hoje = lbHoje(), num = t => String(t || '').replace(/\D/g, '');
+      const aberta = p => (p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0), pago = p => p.valorPg || (aberta(p) && p.valor != null && p.saldo != null ? Math.max(0, p.valor - p.saldo) : aberta(p) ? 0 : p.valor || 0);
+      const total = num(s.totalParcelas), pg = dadosPagamento(), inicial = num(s.ultimaVencida || s.parcelaAtual);
+      const v = { proposta: c.proposta, nome: c.nome, cpf: c.cpf, imei: c.imei, data_proposta: isoBr(c.data), filial: c.filial, atendente: c.vendedor, contato: e.contato, quem_negociou: 'Paymobi', data_contato: hoje,
+        valor_parcela: String(s.valorParcela || '').replace('R$ ', ''), fpd: calcularFpd(ps.map(p => ({ venc: p.venc, pago: pago(p) })), hoje), parcelas_atraso: num(s.parcelasAtraso), parcelas_atraso_lista: faixas(ps.filter(p => p.dias > 0 && aberta(p)).map(p => p.num)), dias_atraso: num(s.diasAtraso), vencimento_antigo: isoBr(s.vencMaisAntigo),
+        vencimento_contrato: s.periodoVenc || '', parcela_atual: num(s.parcelaAtual), parcela_inicial: inicial, abrangencia_tipo: inicial ? 'apartir' : '', parcela_negociada: num(s.parcelaAtual), vencimento: isoBr(s.vencParcelaAtual),
+        data_acordo: hoje, data_escolhida: hoje, data_pagamento: hoje, // a pessoa confere
+        responsavel: String(GM_getValue('equipeNome', '') || '').trim(), formalizou: 'SIM', tratamento: 'Senhor', prazo_dias_uteis: '5', incluir_ted: !!(pg.banco || pg.conta), pix_enviado: '' };
+      a = { mod: 'entrada', res: 'solicitou', v, total: +total || 0,
+        get limite() { return config.limite; }, get pagamento() { return dadosPagamento(); },
+        doEr: new Set(['data_proposta', 'filial', 'atendente', 'fpd'].filter(x => v[x])), corrigir: false, tx: {}, plano: [], base: '',
+        cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
+        listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
+        dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '' } };
+      aplicarDatas();
+    }
+    // Entrada e 2ª parcela saem da regra do limite. Mudou a data escolhida, a do acordo ou o limite: recalcula.
+    const regraDatas = () => datasAcordo({ acordo: a.v.data_acordo, escolhida: a.v.data_escolhida, limite: config.limite });
+    function aplicarDatas() {
+      const d = regraDatas();
+      a.v.data_entrada = d.entrada || ''; a.v.proximo_vencimento = d.segunda || '';
+      delete a.sim.entradaData; delete a.sim.segunda;
+      espelhar('aceita_data_entrada'); espelhar('aceita_proximo_vencimento');
+    }
+    // As datas do Liberado seguem a regra até serem alteradas. Valor e quantidade nunca vêm do pedido.
+    function espelhar(k) { const s = a.v[ACEITAS[k]] || ''; if (!bruto(a, k) || bruto(a, k) === a.espelho[k]) a.v[k] = a.espelho[k] = s; }
+    const retrato = () => JSON.stringify([a.mod, a.res, a.v, a.plano, a.tx]);
+    const pendente = () => !!a && a.copiado !== retrato();
+
+    /* Simulador: os campos seguem o contrato e o pedido até serem alterados aqui. */
+    const SIM = { compra: ['Valor da compra (opcional)', 'moeda'], pagas: ['Parcelas pagas', 'num'], prestacao: ['Prestação atual', 'moeda'], total: ['Total de parcelas', 'num'], venc: ['1º vencimento atual', 'data'],
+      quantidade: ['Qtd. de parcelas', 'num'], entrada: ['Valor da entrada', 'moeda'], entradaData: ['Data da entrada', 'data'], segunda: ['Data da 2ª parcela', 'data'] };
+    const EXCEL = [['pagas', 'Qtd Parc Pagas'], ['prestacao', 'Prestação'], ['total', 'Qtd. de parcelas atual'], ['venc', '1º vencimento atual'], ['quantidade', 'Qtd. de parcelas nova'], ['entradaData', '1º vencimento novo']];
+    const simOrigem = () => ({ ...a.dadosContrato, prestacao: a.v.valor_parcela, quantidade: a.v.quantidade_parcelas, entrada: a.v.valor_entrada, entradaData: a.v.data_entrada, segunda: a.v.proximo_vencimento });
+    const simValor = k => String((k in a.sim ? a.sim[k] : simOrigem()[k]) || '').trim();
+    const simRetrato = () => JSON.stringify([Object.keys(SIM).map(simValor), a.escolhas]); // sem o "a partir da": ele não muda a conta
+    const parciais = () => a.dadosContrato.parciais;
+    function simCalcular(qtd = simValor('quantidade'), escolhas = a.escolhas) {
+      const n = k => simValor(k) ? (/^\d+$/.test(simValor(k)) ? +simValor(k) : NaN) : null, ent = simValor('entrada');
+      const r = simularContrato({ tipo: a.v.abrangencia_tipo, parciais: parciais().map(p => escolhas[p.num]), prestacaoAtual: centavos(simValor('prestacao')), totalParcelas: n('total'), parcelasPagas: n('pagas'), quantidade: qtd ? (/^\d+$/.test(qtd) ? +qtd : NaN) : null,
+        valorPedido: centavos(a.v.valor_parcela_acordo), entrada: ent ? (centavos(ent) || 0) : null });
+      const datas = [simValor('entradaData'), simValor('segunda')];
+      r.vazias = datasVazias(datas); r.datas = problemasDatas(datas, a.v.data_acordo);
+      if (r.prestacao && !r.vazias.length) r.plano = vencimentos(simValor('entradaData'), simValor('segunda'), diaVencimento(simValor('segunda'), a.v.data_escolhida), r.quantidade).map((venc, i) => ({ valor: i ? r.prestacao : r.entrada, venc }));
+      return r;
+    }
+    const MOTIVOS = { tipo: ['Escolha o que foi renegociado', 'O tipo define se o cálculo é automático. Volte ao Pedido.'], atraso: ['Cálculo manual: somente parcelas em atraso', 'O contrato original continua: o cliente pagará os dois. Preencha o Liberado.'] };
+    const motivo = () => simularContrato({ tipo: a.v.abrangencia_tipo }).motivo;
+    const ehManual = () => a.mod === 'entrada' && motivo() === 'atraso';
+    // Mudou qualquer dado: o valor digitado do Excel deixa de valer
+    const excelAtual = () => a.excelDe === simRetrato() ? a.excel : '';
+    const conferencia = r => !r.plano ? { situacao: 'vazio' } : conferirExcel(r.prestacao, excelAtual());
+    const chaveSim = r => JSON.stringify([r.saldo, r.quantidade, r.prestacao, simValor('entrada'), simValor('entradaData'), simValor('segunda')]);
+    // Só um aviso: o Excel não trava nada. Vale para o valor do simulador e, nas outras etapas, para o do Liberado.
+    function naoConferido() {
+      if (a.mod !== 'entrada' || motivo()) return false;
+      const r = simCalcular(), igual = conferencia(r).situacao === 'igual';
+      if (a.etapa === 'simulador') return !!r.plano && !igual;
+      return liberadoOk(a) && !(igual && r.quantidade === +bruto(a, 'aceita_quantidade_parcelas') && r.prestacao === centavos(a.v.aceita_valor_parcela));
+    }
+    function usarNoLiberado() {
+      const r = simCalcular(); if (!r.plano) return;
+      Object.assign(a.v, { aceita_valor_entrada: simValor('entrada') ? semCifrao(r.entrada) : '', aceita_data_entrada: r.plano[0].venc, aceita_quantidade_parcelas: String(r.quantidade), aceita_valor_parcela: semCifrao(r.prestacao), aceita_proximo_vencimento: r.plano[1].venc });
+      a.espelho = {}; a.usada = chaveSim(r); a.valorMao = false;
+      irEtapa('liberado');
+    }
+    // Prestação calculada para a quantidade do Liberado (null = sem cálculo)
+    const calculada = () => { const q = bruto(a, 'aceita_quantidade_parcelas'); return q && !motivo() ? simCalcular(q).prestacao || null : null; };
+    function recalcularLiberado() {
+      const c = calculada(); if (c == null) return;
+      a.v.aceita_valor_parcela = semCifrao(c); a.valorMao = false;
+    }
+    function atualizarPago() { // "Valor Pago" da 1ª linha acompanha a entrada paga, se não foi alterado na linha
+      const l = a.plano[0], novo = pagoEntrada(a);
+      if (a.mod !== 'entrada' || !l) return;
+      if (l.pago === a.pagoAuto) { l.pago = novo; const el = $('#pl-0-pago'); if (el) el.value = novo; }
+      a.pagoAuto = novo;
+    }
+    // Acordo vencido: volta ao Simulador com os dados do cliente, do contrato e do pedido. A entrada paga fica.
+    function simularNovamente() {
+      ['aceita_valor_entrada', 'aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_data_entrada', 'aceita_proximo_vencimento', 'pix_enviado', 'data_1pag', 'qtd_parcelas_neg'].forEach(k => { a.v[k] = ''; });
+      ['quantidade', 'entrada'].forEach(k => delete a.sim[k]);
+      a.v.data_acordo = lbHoje();
+      Object.assign(a, { espelho: {}, usada: '', valorMao: false, excel: '', excelDe: '', plano: [], base: '', tx: {}, editadas: {}, pagaAntiga: !!pagoEntrada(a) });
+      aplicarDatas(); irEtapa('simulador');
+    }
+
+    /* Peças */
+    const semAcao = (sim, motivo) => sim ? ` aria-disabled="true" title="${motivo || ''}"` : '';
+    const faltaHtml = (t, lista) => lista.length ? aviso('alerta', t, `<ul class="rn-falta">${lista.map(x => `<li>${esc(x).replace(/R\$ /g, 'R$$&nbsp;')}</li>`).join('')}</ul>`) : '';
+    function entradaHtml(id, dado, tipo, opcoes, v, extra = '') {
+      const at = `class="pj-entrada" id="${id}" ${dado} ${extra}`;
+      if (tipo === 'select') return `<select ${at}>${opcoes.map(([x, t]) => `<option value="${esc(x)}"${x === (v || '') ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+      if (tipo === 'area') return `<textarea ${at} rows="2">${esc(v || '')}</textarea>`;
+      return `<input ${at} autocomplete="off" type="${tipo === 'data' ? 'date' : 'text'}" value="${esc(v || '')}"${{ moeda: ' inputmode="decimal" placeholder="0,00"', num: ' inputmode="numeric"', fone: ' inputmode="tel" placeholder="(11) 912345678"' }[tipo] || ''}>`;
+    }
+    function campo(k, rot, obrig, depois = '') {
+      const [r, tipoCampo, op] = CAMPOS[k], id = 'ac-' + k, fixo = a.doEr.has(k), tipo = fixo && tipoCampo === 'select' ? 'texto' : tipoCampo;
+      const ajuda = { parcela_inicial: 'Vai para a planilha. Não muda o cálculo.', data_acordo: 'Vem com hoje: confira. Não vai para a planilha.', data_escolhida: 'Vem com hoje: confira.', data_pagamento: 'Vem com hoje: confira.', pix_enviado: 'Hoje, ao copiar. Pode ser alterado.', fpd: fixo ? 'Calculado pelas parcelas.' : 'Sem a lista de parcelas: preencha.' }[k];
+      if (ajuda) depois += `<span class="pj-ajuda">${ajuda}</span>`;
+      else if (!fixo && ['data_proposta', 'filial', 'atendente'].includes(k)) depois += '<span class="pj-ajuda">O ER não trouxe: preencha.</span>';
+      if (tipo === 'check') return `<label class="rn-marcar rn-cheia"><input type="checkbox" id="${id}" data-v="${k}"${a.v[k] ? ' checked' : ''}>${rot || r}</label>`;
+      return `<div class="pj-campo${tipo === 'area' || k === 'abrangencia_tipo' ? ' rn-cheia' : ''}"><label for="${id}">${rot || r}${obrig ? '&nbsp;<span class="rn-obrig">*</span>' : ''}</label>${entradaHtml(id, `data-v="${k}"`, tipo, op, a.v[k], (obrig ? 'aria-required="true"' : '') + (fixo ? ' readonly' : ''))}${depois}</div>`;
+    }
+    const grade = (ks, obrig = []) => `<div class="rn-grade">${ks.map(k => campo(k, rotulo(a, k), obrig.includes(k))).join('')}</div>`;
+    const dobra = (id, titulo, dentro, aberto) => `<details class="rn-dobra" data-dobra="${id}"${(id in a.abertos ? a.abertos[id] : aberto) ? ' open' : ''}><summary>${titulo}</summary><div class="rn-bloco">${dentro}</div></details>`;
+    // Exceção: recolhida e vazia. Com valor, o título mostra qual é.
+    const dobraEntrada = (campoHtml, v) => dobra('entrada', `Entrada diferente da parcela${v ? ': ' + esc(v) : ' (opcional)'}`, campoHtml, !!v);
+    // Uma parcela só: não é renegociação
+    const umaParcela = q => +q === 1 ? aviso('alerta', 'Uma parcela só não é renegociação', 'Use a Campanha do Fôlego.', 'Mudar para o Fôlego', 'folego') : '';
+    function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; } // como no painel atual: limpa as parcelas e os textos
+    const vivo = k => `<div data-vivo="${k}">${VIVO[k]()}</div>`;
+    const faltaCliente = () => [...['proposta', 'nome', 'cpf'].filter(k => !valor(a, k)).map(k => CAMPOS[k][0]), ...(bruto(a, 'contato') && !telefone(a.v.contato) ? ['Número de contato válido (DDD + número) ou deixe em branco'] : [])];
+
+    /* Partes que se atualizam enquanto a pessoa digita, sem redesenhar os campos */
+    const VIVO = {
+      umaPedido: () => umaParcela(bruto(a, 'quantidade_parcelas')),
+      faltaPedido: () => { const f = [...new Set([...faltaCliente(), ...faltando(a)])]; return f.length ? faltaHtml('Falta preencher', f) : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Obrigatórios preenchidos</span>`; },
+      saldoFolego: () => { const s = saldoFolego(a); return s.erro ? `<span class="pj-ajuda pj-ajuda--erro">${s.erro}</span>` : `<span class="pj-ajuda">${s.texto}</span>`; },
+      datasPedido() { const d = regraDatas(); return d.erro ? faltaHtml('Confira as datas', avisosPedido(a)) : d.entrada ? textoLimite(d) + ` <span class="pj-ajuda">Entrada em ${dataBr(d.entrada)} e 2ª parcela em ${dataBr(d.segunda)}.</span>` + faltaHtml('Confira as datas', avisosPedido(a)) : ''; },
+      conta() {
+        const r = simCalcular(), p = r.escolher ? +simValor('pagas') : r.pagas, txt = p ? p + (p === 1 ? ' paga' : ' pagas') : 'nenhuma paga', n = parciais().length;
+        if (r.escolher) return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b> e <b>${n} com pagamento parcial</b>.</p>`;
+        if (r.saldo == null) return faltaHtml('Para simular, corrija', r.faltam || []);
+        return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b>. Renegociando ${r.naoPagas}: <b>${r.naoPagas} x ${emReais(r.saldo / r.naoPagas)}</b> = <b>${emReais(r.saldo)}</b></p>${parciais().map(x => `<p class="rn-frase">${x.num}ª parcela: ${a.escolhas[x.num] === 'paga' ? 'considerada paga' : `<b>${emReais(x.pago)}</b> descartados`}</p>`).join('')}`;
+      },
+      datasSimulador() {
+        const d = regraDatas(), r = simCalcular(), igual = d.entrada === simValor('entradaData') && d.segunda === simValor('segunda');
+        return (d.erro ? '' : igual ? textoLimite(d) : d.entrada ? `<span class="pj-ajuda">Datas alteradas à mão. Pela regra do limite de ${config.limite} dias: ${dataBr(d.entrada)} e ${dataBr(d.segunda)}.</span>` : '')
+          + (a.v.data_escolhida ? faltaHtml('Confira as datas', [...r.vazias, ...(igual && d.erro ? [d.erro] : r.datas)]) : aviso('alerta', 'Falta a data escolhida', 'Preencha no Pedido.'));
+      },
+      // Uma escolha por parcela paga em parte. Cada opção mostra o que resulta dela; as outras ainda sem escolha entram como não pagas.
+      parciais() {
+        const ps = parciais(); if (!ps.length) return '';
+        const falta = ps.filter(p => !a.escolhas[p.num]).length;
+        const opcao = (p, k, t) => {
+          const esc2 = Object.fromEntries(ps.map(x => [x.num, x === p ? k : a.escolhas[x.num] || 'descartar']));
+          let r = simCalcular(undefined, esc2);
+          if (r.prestacao == null && r.quantidade == null && !simValor('quantidade') && r.sugestao && !r.sugestao.semPrazo) r = simCalcular(String(r.sugestao.quantidade), esc2);
+          return `<button type="button" data-acao="parcial:${p.num}:${k}" aria-pressed="${a.escolhas[p.num] === k}"><b>${t}</b><span>${r.saldo == null ? 'Sem saldo a renegociar' : 'Saldo ' + emReais(r.saldo)}</span>${r.prestacao ? `<span>${r.quantidade}x de ${emReais(r.prestacao)}</span>` : ''}</button>`;
+        };
+        return ps.map(p => `<div class="rn-bloco"><p class="rn-frase" id="parcial-${p.num}">A parcela ${p.num} tem pagamento parcial: <b>${emReais(p.pago)}</b> de <b>${emReais(p.valor)}</b>. Deseja descartar o valor pago ou considerar a parcela paga?</p>
+          <div class="rn-segmento rn-opcoes rn-escolha" role="group" aria-labelledby="parcial-${p.num}">${opcao(p, 'descartar', 'Descartar o valor pago')}${opcao(p, 'paga', 'Considerar a parcela paga')}</div></div>`).join('')
+          + (falta && ps.length > 1 ? '<span class="pj-ajuda">Até você escolher, as outras parcelas parciais entram no saldo com o valor cheio.</span>' : '');
+      },
+      opcoes() {
+        const r = simCalcular(), s = r.sugestao, q = simValor('quantidade');
+        if (!s || s.semPrazo) return '';
+        const b = x => x ? `<button type="button" data-acao="qtd:${x.quantidade}" aria-pressed="${q === String(x.quantidade)}"><b>${x.quantidade}x</b> <span>${emReais(x.prestacao)}</span></button>` : '';
+        return `<div class="rn-bloco"><div class="rn-segmento rn-opcoes" role="group" aria-label="Quantidade de parcelas">${b(s.menos)}${b(s)}${b(s.mais)}</div><span class="pj-ajuda">Com ${s.quantidade}x, a parcela cabe nos ${emReais(centavos(a.v.valor_parcela_acordo))} pedidos.</span></div>`;
+      },
+      naoConferido: () => naoConferido() ? `<span class="rn-discreto">${ic('alerta')}Valor não conferido no Excel</span>` : '',
+      vencido() {
+        if (!venceu(a, lbHoje())) return '';
+        const ate = dataBr(validadeDe(a));
+        return aviso('alerta', 'Acordo vencido', ehData(a.v.paga_data) ? `Válido até ${ate} e pago em ${dataBr(a.v.paga_data)}.` : `Válido até ${ate}, sem pagamento registrado.`, 'Simular novamente', 'simular-novamente');
+      },
+      pagaAntiga: () => a.pagaAntiga && pagoEntrada(a) ? aviso('alerta', `Entrada de ${pagoEntrada(a)} paga em ${dataBr(a.v.paga_data).slice(0, 5)}`, 'Confira se vale para a nova simulação.') : '',
+      validade() {
+        const env = a.v.pix_enviado, ate = validoAte(env || lbHoje(), bruto(a, 'prazo_dias_uteis')), ent = a.v.aceita_data_entrada;
+        if (!ate) return '<span class="pj-ajuda">Informe a validade, em dias úteis.</span>';
+        return `<div class="rn-bloco"><span class="pj-ajuda">${env ? '' : 'Se enviar hoje: '}<b>Válido até ${dataBr(ate)}</b>. Conta de segunda a sexta; feriados não são considerados.</span>${ehData(ent) && ent > ate ? aviso('alerta', 'A entrada é depois da validade', `Entrada em ${dataBr(ent)}. Envie o PIX mais perto dessa data.`) : ''}</div>`;
+      },
+      copiarMsg() { const m = mensagem(a, a.msg); return `<button type="button" class="pj-botao rn-larga" data-acao="copiar-msg"${semAcao(m.faltam.length, 'Veja o que falta')}>${rotuloMsg(m)}</button>`; },
+      simulacao() {
+        const r = simCalcular(), s = r.sugestao;
+        if (r.saldo == null) return '';
+        if (+simValor('quantidade') === 1) return umaParcela(1);
+        if (r.quantidade == null && r.faltam) return faltaHtml('Para simular, confira', r.faltam);
+        if (r.quantidade == null && s && s.semPrazo) return aviso('alerta', 'Não há prazo possível', s.cobreJuros ? `Com ${emReais(centavos(a.v.valor_parcela_acordo))} por mês, passaria de ${MAX_PARCELAS} parcelas.` : `${emReais(centavos(a.v.valor_parcela_acordo))} não cobre os juros do mês, de ${emReais(Math.round(r.saldo * TAXA))}.`);
+        if (r.quantidade == null) return '<span class="pj-ajuda">Escolha uma quantidade ou digite outra.</span>';
+        return `<div class="rn-bloco"><div class="rn-resultado"><strong><span>Entrada ${emReais(r.entrada)}</span> <span>+ ${r.quantidade - 1}x ${emReais(r.prestacao)}</span></strong><span>Total ${emReais(r.total)}</span>${r.plano ? `<span>De ${dataBr(r.plano[0].venc)} a ${dataBr(r.plano[r.quantidade - 1].venc)}</span>` : ''}</div>
+          ${r.semEntrada ? '<span class="pj-ajuda">Sem entrada informada, ela vale uma parcela.</span>' : ''}${r.entradaMenor ? aviso('alerta', 'Entrada menor que a prestação', 'Confira o valor com o cliente antes de seguir.') : ''}
+          <details class="rn-dobra" data-dobra="detalhes"${a.abertos.detalhes ? ' open' : ''}><summary>Ver detalhes</summary><div class="rn-bloco"><span>Prestação ${emReais(r.prestacao)}. Taxa fixa de 3,2% ao mês.</span><span class="pj-ajuda">O saldo não inclui juros de atraso. A entrada é a 1ª parcela e não abate o saldo.</span>
+            ${r.plano ? `<ol class="rn-venc">${r.plano.map((l, i) => `<li><span class="pj-num">${i + 1}${i ? '' : ' (entrada)'}</span><span class="pj-num">${dataBr(l.venc)}</span><span class="pj-num">${emReais(l.valor)}</span></li>`).join('')}</ol>` : ''}</div></details></div>`;
+      },
+      excelDados: () => `<dl class="rn-excel">${EXCEL.map(([k, r]) => `<div><dt>${r}</dt><dd class="pj-num">${esc(simFormatado(k)) || '—'}</dd><button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="${k}" aria-label="Copiar ${r}" title="Copiar ${r}">${ic('copiar')}</button></div>`).join('')}</dl>`,
+      conferir() {
+        const c = conferencia(simCalcular());
+        return { vazio: '', invalido: '<span class="pj-ajuda pj-ajuda--erro">Digite um valor, como 203,46.</span>', igual: `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Igual ao Excel</span>`,
+          diferente: c.situacao === 'diferente' ? aviso('alerta', 'Diferente do Excel', `O Excel deu ${emReais(Math.abs(c.diferenca))} a ${c.diferenca > 0 ? 'mais' : 'menos'}. Confira os dados nos dois lados.`) : '' }[c.situacao];
+      },
+      passoSimulador: () => `<button type="button" class="pj-botao" data-acao="usar"${semAcao(!simCalcular().plano, 'Aparece com o resultado')}>Usar no Liberado</button>`,
+      origemLiberado() {
+        const falta = faltaHtml('Falta no Liberado', faltaLiberado(a)), r = simCalcular(), c = calculada(), v = centavos(a.v.aceita_valor_parcela);
+        const mao = a.valorMao && c != null && c !== v && bruto(a, 'aceita_quantidade_parcelas') !== a.qtdMao;
+        return (ehManual() ? motivoHtml() : '') + umaParcela(bruto(a, 'aceita_quantidade_parcelas')) + falta + faltaHtml('Confira', avisosLiberado(a))
+          + (mao ? aviso('alerta', 'Valor digitado à mão: não foi recalculado', '', 'Recalcular', 'recalcular')
+            : a.usada && r.plano && a.usada !== chaveSim(r) ? aviso('alerta', 'A simulação mudou', 'O Liberado tem os valores anteriores.', 'Usar a simulação', 'usar')
+            : !a.valorMao && c != null && v != null && c !== v ? aviso('alerta', 'Os dados do contrato mudaram', 'A parcela não foi recalculada.', 'Recalcular', 'recalcular') : '')
+          + (!falta && motivo() !== 'tipo' && !naoConferido() ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}${ehManual() ? 'Liberado completo' : 'Conferido com o Excel'}</span>` : '');
+      },
+      situacaoPaga() {
+        if (!entradaPaga(a)) return '<span class="pj-ajuda">Sem a data e o valor, ficam bloqueadas as linhas da Renegociação e a mensagem de acordo realizado.</span>';
+        const f = [], prev = liberadoOk(a) ? centavos(valor(a, 'entrada_liberada')) : null, pago = centavos(a.v.paga_valor);
+        if (prev == null) return '<span class="pj-ajuda">Complete o Liberado para comparar.</span>';
+        if (a.v.paga_data !== a.v.aceita_data_entrada) f.push(`Data: prevista ${dataBr(a.v.aceita_data_entrada)}, paga ${dataBr(a.v.paga_data)}`);
+        if (pago !== prev) f.push(`Valor: liberado ${emReais(prev)}, pago ${emReais(pago)}`);
+        return f.length ? faltaHtml('Pagamento diferente do liberado. Nada foi recalculado', f) : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Entrada paga como liberado</span>`;
+      },
+      avisoMensagem() {
+        const m = mensagem(a, a.msg), ed = a.editadas[a.msg];
+        if (m.faltam.length) return faltaHtml('Para a mensagem, preencha', m.faltam) + (m.faltam.includes(PAGAMENTO.chave_pix) ? '<span class="pj-ajuda">A chave PIX é cadastrada no painel do ER: Configurações > Gerador de negociações.</span>' : '');
+        return faltaHtml('Confira antes de copiar', m.avisos) + (ed && ed.base !== m.texto ? aviso('alerta', 'Os dados mudaram depois da sua edição', 'O texto abaixo é o antigo.', 'Gerar de novo', 'gerar') : ed ? '<button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="gerar">Desfazer edição</button>' : '');
+      },
+      situacaoPlano() {
+        const m = montarParcelas(a);
+        if (m.faltam.length) return faltaHtml('Para montar as parcelas, preencha', m.faltam);
+        if (!a.plano.length) return '<span class="pj-ajuda">Nenhuma parcela montada.</span>';
+        if (mudou()) return aviso('alerta', 'O acordo mudou depois de montar', 'As linhas são as antigas. Monte as parcelas de novo.');
+        const ruins = linhasRuins(), conf = datasLinhas();
+        return ruins.length || conf.length ? faltaHtml('Corrija as linhas', ruins) + faltaHtml('Confira as datas', conf) : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}${a.plano.length} ${a.plano.length === 1 ? 'linha montada' : 'linhas montadas'}</span>`;
+      },
+      faltaPlanilha() {
+        const f = frases(a), b = bloqueios();
+        return faltaHtml('Falta para copiar', b) + (b.length ? '' : faltaHtml('Confira antes de copiar', avisosCopia())) + (a.aba === 'neg' && a.res === 'solicitou' && !b.length && !liberadoOk(a) ? '<span class="pj-ajuda">“Acordo Realizado” fica em branco até completar o Liberado.</span>' : '') + (f.faltam.length && a.mod === 'folego' ? faltaHtml('Textos em branco por falta de dados', f.faltam) : '');
+      },
+      colunas() {
+        const ls = linhasPlanilha(a, a.aba, a.plano), cols = COLUNAS[a.aba], p = c => c[1].startsWith('p:');
+        if (!ls.length) return '<span class="pj-ajuda">Monte as parcelas para conferir as linhas.</span>';
+        const vz = '<span class="pj-ajuda">em branco</span>';
+        const fixas = `<dl class="rn-colunas">${cols.map((c, i) => p(c) ? '' : `<div><dt>${i + 1}. ${c[0]}</dt><dd>${esc(ls[0][i]) || vz}</dd></div>`).join('')}</dl>`;
+        if (a.aba === 'neg') return fixas;
+        const ix = k => cols.findIndex(c => c[1] === 'p:' + k), d = (l, k) => `<div><dt>${ix(k) + 1}. ${cols[ix(k)][0]}</dt><dd class="pj-num">${esc(l[ix(k)]) || vz}</dd></div>`;
+        return `<h5>Por parcela</h5><ol class="rn-conferir">${ls.map(l => `<li><strong>${esc(l[ix('acao')])}</strong><dl>${['valor', 'pago', 'venc', 'situacao'].map(k => d(l, k)).join('')}</dl></li>`).join('')}</ol>
+          <span class="pj-ajuda">Baixa Parcela ER (${ix('baixa') + 1}) e Quebra de Acordo (${ix('quebra') + 1}) vão em branco.</span><h5>Iguais em todas as linhas</h5>${fixas}`;
+      },
+      copiarPlanilha: () => `<button type="button" class="pj-botao rn-larga" data-acao="copiar-planilha"${semAcao(bloqueios().length, 'Veja o que falta para copiar')}>${avisosCopia().length && !bloqueios().length ? 'Copiar assim mesmo' : a.aba === 'neg' ? 'Copiar linha da Negociação' : 'Copiar linhas da Renegociação'}</button>`,
+      situacaoCopia: () => !pendente() ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Acordo copiado</span>` : a.copiado ? `<span class="pj-selo">${ic('alerta')}Mudou depois de copiar</span>` : ''
+    };
+    // O "Valor Pago" fica fora da comparação: ele muda sem montar de novo
+    const chavePlano = ls => JSON.stringify(ls.map(l => [l.acao, l.valor, l.venc, l.situacao]));
+    const mudou = () => a.plano.length > 0 && a.base !== chavePlano(montarParcelas(a).linhas);
+    const linhasRuins = () => [...a.plano.flatMap((l, i) => l.ruim ? [`Linha ${i + 1}: valor inválido`] : []), ...datasVazias(a.plano.map(l => l.venc))];
+    const datasLinhas = () => a.mod === 'entrada' ? problemasDatas(a.plano.map(l => l.venc), a.v.data_acordo) : [];
+    const rotuloMsg = m => m.avisos.length && !m.faltam.length ? 'Copiar assim mesmo' : 'Copiar mensagem';
+    // Bloqueiam: campos obrigatórios e, na Renegociação, a entrada paga
+    function bloqueios() {
+      const f = faltaCliente();
+      if (a.mod === 'entrada') {
+        f.push(...faltando(a).filter(x => !f.includes(x)));
+        if (a.aba === 'ren') f.push(...faltaLiberar(a), ...faltaPaga(a));
+      }
+      if (a.aba === 'ren') {
+        if (!valor(a, 'responsavel')) f.push(CAMPOS.responsavel[0]);
+        if (!liberadoOk(a)) return f;
+        if (!a.plano.length) f.push('Montar as parcelas (etapa Parcelas)'); else f.push(...linhasRuins());
+      }
+      return f;
+    }
+    // Só avisam: a pessoa pode copiar assim mesmo
+    function avisosCopia() {
+      if (a.aba === 'ren') return [...(mudou() ? ['O acordo mudou depois de montar: serão copiadas as linhas antigas'] : []), ...datasLinhas()];
+      return [...new Set([...(a.res === 'solicitou' ? avisosPedido(a) : []), ...avisosLiberado(a), ...(a.res !== 'solicitou' && !liberadoOk(a) ? ['Liberado incompleto: “Acordo Realizado” vai em branco'] : [])])];
+    }
+    function atualizar() {
+      corpo.querySelectorAll('[data-vivo]').forEach(el => { const h = VIVO[el.dataset.vivo](); if (el.dataset.ultimo !== h) { el.innerHTML = h; el.dataset.ultimo = h; } });
+      const f = frases(a), por = (id, v) => { const el = $(id); if (el && el !== raiz.activeElement && el.value !== v) el.value = v; };
+      ['pedido', 'acordo', 'parcela'].forEach(k => { if (a.tx[k] == null) por('#tx-' + k, f[k]); });
+      const m = $('#rn-msg'); if (m && !a.editadas[a.msg]) por('#rn-msg', mensagem(a, a.msg).texto);
+      if (a.excelDe !== simRetrato()) { a.excel = ''; por('#rn-excel', ''); }
+      const ex = $('[data-dobra=excel]'); if (ex) { const sem = !simCalcular().plano; if (sem) ex.open = false; ex.classList.toggle('rn-fechada', sem); ex.firstElementChild.setAttribute('aria-disabled', sem); }
+    }
+    const textoLimite = d => `<span class="pj-ajuda">${d.caso === 'depois' ? `A data escolhida é o ${d.dias}º dia do prazo e o limite é ${config.limite}. Por isso, a entrada fica na data do acordo.` : `A data escolhida está dentro do limite de ${config.limite} dias: ela é a da entrada.`}</span>`;
+    const motivoHtml = () => aviso('alerta', ...MOTIVOS[motivo()]);
+    function simFormatado(k) { if (k === 'pagas' && parciais().length) return String(simCalcular().pagas || ''); const v = simValor(k), tipo = SIM[k][1], c = tipo === 'moeda' ? centavos(v) : null; return tipo === 'data' ? dataBr(v) : c != null ? semCifrao(c) : v; }
+
+    // Referência do pedido, só para quantidade e valores
+    const solicitado = k => k.includes('data') || k.includes('venc') || !valor(a, ACEITAS[k]) ? '' : `<span class="pj-ajuda">Solicitado: ${esc(valor(a, ACEITAS[k]))}</span>`;
+
+    /* Etapas */
+    const TELAS = {
+      pedido() {
+        const m = MODALIDADES[a.mod], esconde = { parcela_inicial: a.v.abrangencia_tipo !== 'apartir', parcelas_especificas: a.v.abrangencia_tipo !== 'especificas', valor_pago_anterior: !a.v.quebra_acordo, data_pago_anterior: !a.v.quebra_acordo };
+        const atraso = a.mod === 'entrada' && a.v.abrangencia_tipo === 'especificas';
+        return `${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
+          <div class="rn-grade"><div class="pj-campo rn-cheia"><label for="ac-res">Operação&nbsp;<span class="rn-obrig">*</span></label>${entradaHtml('ac-res', 'data-res', 'select', RESULTADOS, a.res)}</div>
+          <div class="pj-campo rn-cheia"><label for="ac-mod">Modalidade&nbsp;<span class="rn-obrig">*</span></label>${entradaHtml('ac-mod', 'data-mod', 'select', Object.entries(MODALIDADES).map(([k, x]) => [k, x.nome]), a.mod)}</div></div>
+          ${dobra('cliente', 'Dados do cliente', grade(BLOCOS.cliente, ['proposta', 'nome', 'cpf']) + '<h5>Cobrança</h5>' + grade(BLOCOS.cobranca), faltaCliente().length > 0)}
+          <div class="rn-bloco"><h4>O que o cliente solicitou</h4>${grade(m.pede.filter(k => !esconde[k]), m.obrig)}${a.mod === 'folego' ? '' : dobraEntrada(campo('valor_entrada', rotulo(a, 'valor_entrada')), a.v.valor_entrada)}${a.mod === 'folego' ? vivo('saldoFolego') : vivo('datasPedido') + (atraso ? motivoHtml() : '')}${a.mod === 'entrada' ? vivo('umaPedido') : ''}</div>${vivo('faltaPedido')}
+          <button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="ver-negociacao">Ver linha da Negociação</button>`;
+      },
+      simulador() {
+        const m = motivo();
+        if (m) return motivoHtml();
+        const c = (k, depois = '') => `<div class="pj-campo"><label for="sim-${k}">${SIM[k][0]}</label>${entradaHtml('sim-' + k, `data-sim="${k}"`, SIM[k][1], null, simValor(k), k === 'entrada' ? 'placeholder="Uma parcela"' : '')}${depois}</div>`;
+        return `${a.listaDiferente ? aviso('alerta', 'Confira o total de parcelas', `O contrato diz ${a.dadosContrato.total} e a lista do ER traz ${a.listaDiferente}. Se precisar, use “Corrigir”.`) : ''}<div class="rn-bloco">${vivo('conta')}<button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-inicio" data-acao="corrigir" aria-expanded="${a.corrigir}">${a.corrigir ? 'Fechar correção' : 'Corrigir'}</button>
+          ${a.corrigir ? `<div class="rn-grade">${['prestacao', 'total', 'pagas', 'venc'].map(k => c(k, k === 'pagas' && parciais().length ? '<span class="pj-ajuda">Sem contar as parciais.</span>' : '')).join('')}</div>` : ''}</div>${vivo('parciais')}
+          <div class="rn-bloco"><div class="rn-grade">${['quantidade', 'entradaData', 'segunda'].map(k => c(k)).join('')}</div>${vivo('opcoes')}${dobraEntrada(c('entrada'), simValor('entrada'))}${vivo('datasSimulador')}</div>${vivo('simulacao')}${vivo('naoConferido')}
+          <details class="rn-dobra" data-dobra="excel"${a.abertos.excel ? ' open' : ''}><summary>Conferir no Excel (opcional)</summary><div class="rn-bloco"><span class="pj-ajuda">Copie na ordem do Excel. O 1º vencimento novo é o da entrada.</span>
+            <div class="pj-campo"><label for="sim-compra">${SIM.compra[0]}</label><div class="rn-com-copia">${entradaHtml('sim-compra', 'data-sim="compra"', 'moeda', null, simValor('compra'))}<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="compra" aria-label="Copiar valor da compra" title="Copiar valor da compra">${ic('copiar')}</button></div></div>
+            ${vivo('excelDados')}<div class="pj-campo"><label for="rn-excel">Prestação que o Excel deu</label><input class="pj-entrada pj-num" id="rn-excel" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(excelAtual())}"></div>
+            ${vivo('conferir')}<span class="pj-ajuda">Confere só a prestação: o Excel não tem campo de entrada. Se mudar qualquer dado, confira de novo.</span></div></details>`;
+      },
+      liberado: () => `${vivo('origemLiberado')}<div class="rn-grade">${['aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_data_entrada', 'aceita_proximo_vencimento'].map(k => campo(k, rotulo(a, k), true, solicitado(k))).join('')}</div>
+        ${dobraEntrada(campo('aceita_valor_entrada', rotulo(a, 'aceita_valor_entrada'), false, solicitado('aceita_valor_entrada')), a.v.aceita_valor_entrada)}<span class="pj-ajuda">Vale para mensagens, parcelas e planilha.</span>`,
+      mensagens() {
+        const nomes = [['grupo', 'Grupo'], ['confirmacao', 'Confirmação'], ['pagamento', 'Pagamento']], ed = a.editadas[a.msg], extras = { grupo: [], confirmacao: ['tratamento'], pagamento: ['prazo_dias_uteis', ...(a.mod === 'entrada' ? ['pix_enviado'] : []), 'incluir_ted'] }[a.msg];
+        const quando = { grupo: 'Para o grupo.', confirmacao: 'Para o cliente, depois que o grupo aceita e antes do pagamento.', pagamento: 'Para o cliente, depois que ele confirma, com os dados de pagamento.' }[a.msg];
+        return `${segmento('msg', nomes, a.msg, 'Mensagem')}<span class="pj-ajuda">${quando}</span>${extras.length ? grade(extras) : ''}${a.msg === 'pagamento' && a.mod === 'entrada' ? vivo('validade') : ''}${vivo('avisoMensagem')}
+          <div class="pj-campo"><label for="rn-msg">Revise antes de copiar</label><textarea class="pj-entrada" id="rn-msg" rows="12">${esc(ed ? ed.texto : mensagem(a, a.msg).texto)}</textarea></div>
+          ${vivo('copiarMsg')}`;
+      },
+      parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h4>Entrada paga</h4><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}</div><div class="rn-bloco"><h4>Plano</h4><span class="pj-ajuda">Valores e datas vêm do Liberado. A entrada é a 1ª parcela.</span></div>` : ''}
+        <button type="button" class="pj-botao${a.plano.length ? ' pj-botao--secundario' : ''} rn-larga" data-acao="montar">${a.plano.length ? 'Montar de novo' : 'Montar parcelas'}</button>
+        ${a.plano.length ? '<span class="pj-ajuda">Montar de novo descarta os ajustes feitos nas linhas.</span>' : ''}${vivo('situacaoPlano')}
+        ${a.plano.length ? `<ol class="rn-plano">${a.plano.map((l, i) => { const c = (k, r, tipo, v, op) => `<div class="pj-campo"><label for="pl-${i}-${k}">${r}</label>${entradaHtml(`pl-${i}-${k}`, `data-pl="${i}:${k}"`, tipo, op, v, k === 'valor' && l.ruim ? 'aria-invalid="true"' : '')}</div>`;
+          return `<li aria-label="Linha ${i + 1}">${c('acao', 'Ação', 'texto', l.acao)}${c('valor', 'Valor', 'moeda', l.ruim || semCifrao(l.valor))}${c('venc', 'Vencimento', 'data', l.venc)}${c('situacao', 'Situação', 'select', l.situacao, SITUACOES.map(s => [s, s]))}${c('pago', 'Valor pago', 'texto', l.pago)}</li>`; }).join('')}</ol>` : ''}`,
+      planilha() {
+        const neg = a.aba === 'neg', f = frases(a), tx = (k, r) => `<div class="pj-campo"><label for="tx-${k}">${r}</label><textarea class="pj-entrada" id="tx-${k}" data-tx="${k}" rows="${k === 'parcela' ? 1 : 3}">${esc(a.tx[k] != null ? a.tx[k] : f[k])}</textarea></div>`;
+        return `${segmento('aba', [['neg', 'Negociação'], ['ren', 'Renegociação']], a.aba, 'Aba da planilha')}<span class="pj-ajuda">${neg ? '1 linha, 30 colunas.' : '1 linha por parcela, 27 colunas. Use depois do pagamento da entrada.'}</span>
+          ${neg ? '' : `<div class="rn-bloco"><h4>Formalização</h4>${grade(BLOCOS.reneg, ['responsavel'])}</div>`}
+          <div class="rn-bloco"><div class="rn-linha"><h4>Textos da planilha</h4><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}</div>
+          ${neg ? dobra('acomp', 'Acompanhamento (opcional)', '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
+          ${dobra('colunas', neg ? 'Conferir as 30 colunas' : 'Conferir as 27 colunas', vivo('colunas'), true)}
+          ${vivo('faltaPlanilha')}${vivo('copiarPlanilha')}${a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', 'Faltam dados do acordo.', 'Copiar assim mesmo', 'copiar-branco') : ''}${vivo('situacaoCopia')}
+          <button type="button" class="pj-botao pj-botao--texto" data-acao="nova">Novo atendimento</button>`;
+      }
+    };
+    const segmento = (dado, itens, atual, nome) => `<div class="rn-segmento" role="group" aria-label="${nome}">${itens.map(([k, t]) => `<button type="button" data-seg="${dado}:${k}" aria-pressed="${k === atual}">${t}</button>`).join('')}</div>`;
+
+    function htmlAcordo() {
+      const lista = etapasDe(), i = lista.findIndex(x => x[0] === a.etapa), ant = lista[i - 1], prox = lista[i + 1];
+      const m = a.etapa === 'simulador' ? motivo() : '', avancar = a.etapa !== 'simulador' ? prox && `<button type="button" class="pj-botao${a.etapa === 'mensagens' ? ' pj-botao--secundario' : ''}" data-acao="et:${prox[0]}">Ir para ${prox[1]}</button>`
+        : !m ? vivo('passoSimulador') : m === 'tipo' ? '' : '<button type="button" class="pj-botao" data-acao="et:liberado">Preencher o Liberado</button>';
+      return `<div class="rn-bloco"><div class="rn-linha"><strong>${esc(a.cliente.nome)}</strong><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="ver-ficha">Ver ficha</button></div>
+        <span class="pj-ajuda">Proposta ${esc(a.cliente.proposta)}, contrato ${esc(a.contratoId)}</span>
+        ${avisoOutraConversa(a.conversa, 'Este acordo')}
+        <nav class="rn-etapas" aria-label="Etapas do acordo">${ETAPAS.map(([k, t], n) => { const na = !lista.some(x => x[0] === k); return `<button type="button" data-acao="et:${k}"${k === a.etapa ? ' aria-current="step"' : ''}${semAcao(na, t + ': não se aplica ao Fôlego')} aria-label="${n + 1}. ${t}${na ? ': não se aplica ao Fôlego' : ''}"><b>${n + 1}</b><span>${t}</span></button>`; }).join('')}</nav>
+        ${a.mod === 'folego' ? '<span class="pj-ajuda">No Fôlego, Simulador e Liberado não se aplicam.</span>' : ''}</div>
+        <h4 class="rn-titulo" tabindex="-1">${nomeEtapa(a.etapa)}</h4>${['mensagens', 'parcelas', 'planilha'].includes(a.etapa) ? vivo('vencido') : ''}${['simulador', 'parcelas'].includes(a.etapa) ? vivo('pagaAntiga') : ''}${['pedido', 'simulador'].includes(a.etapa) ? '' : vivo('naoConferido')}${TELAS[a.etapa]()}
+        <div class="rn-passos">${ant ? `<button type="button" class="pj-botao pj-botao--secundario" data-acao="et:${ant[0]}">Voltar</button>` : '<span></span>'}${avancar || ''}</div>`;
+    }
+    function htmlConfig() {
+      return `<div class="rn-bloco"><h4 tabindex="-1">Configurações</h4><div class="pj-campo"><label for="cfg-limite">Limite de dias para a entrada</label>${entradaHtml('cfg-limite', 'data-cfg', 'select', Array.from({ length: 60 }, (_, i) => [String(i + 1), i + 1 + (i ? ' dias' : ' dia')]), String(config.limite))}
+        <span class="pj-ajuda">Dias corridos, com o dia do acordo como dia 1. Só na Renegociação. Vale até recarregar a página: ainda não é guardado.</span></div>
+        <button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="cfg-padrao"${semAcao(config.limite === LIMITE_PADRAO, 'Já está no padrão')}>Voltar ao padrão (${LIMITE_PADRAO} dias)</button></div>
+        <div class="rn-passos"><button type="button" class="pj-botao" data-acao="config">Fechar</button></div>`;
+    }
+    function mudarLimite(n) { config.limite = n; if (a) aplicarDatas(); }
+    function htmlPergunta() {
+      return `<div class="rn-bloco"><h4 tabindex="-1">Acordo não copiado</h4>${aviso('alerta', esc(a.cliente.nome), `Proposta ${esc(a.cliente.proposta)}. ${e.motivo === 'conversa' ? 'Você trocou de conversa.' : 'Você vai sair deste cliente.'} Se descartar, o acordo se perde.`)}
+        <button type="button" class="pj-botao rn-larga" data-acao="continuar">Continuar o acordo</button><button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="descartar">Descartar o acordo</button></div>`;
+    }
+    // Na ficha: começa ou retoma. Depende das parcelas, de onde vêm os dados do contrato.
+    function htmlIniciar() {
+      const k = contratoNaTela(), meu = a && a.cliente === e.cliente && (!k || k.id === a.contratoId);
+      return `<div class="rn-bloco"><h4>Acordo</h4><button type="button" class="pj-botao" data-acao="${meu ? 'continuar' : 'iniciar'}"${semAcao(!k && !meu, 'Veja as parcelas antes')}>${meu ? 'Continuar acordo' : 'Iniciar acordo'}</button>${!k && !meu ? '<span class="pj-ajuda">Veja as parcelas para iniciar um acordo.</span>' : ''}</div>`;
+    }
+
+    // mesma conversa de verdade: nome e telefone iguais, os dois já lidos
+    const conversaCerta = c => !!c && !!conversa && c.nome === conversa.nome && !!c.fone && c.fone === conversa.fone;
+    // o nome lido serve para comparar (minúsculas, sem acento; '?' = não lido): aqui só volta a ter iniciais maiúsculas
+    const nomeConversa = c => c.nome === '?' ? 'sem nome lido' : c.nome.replace(/(^|\s)\S/g, x => x.toUpperCase());
+    const avisoOutraConversa = (c, oque) => c === conversa || conversaCerta(c) ? '' : aviso('alerta', oque + ' é de outra conversa', c ? `Contato: ${esc(nomeConversa(c))}${c.tel ? ', ' + esc(rnConversaTelefone(c.tel).texto) : ''}.` : 'Começou sem conversa aberta.');
+
+    /* Ações do acordo */
+    function irEtapa(k) { a.etapa = k; a.aviso = ''; desenhar('.rn-titulo'); corpo.scrollTop = 0; }
+    function perguntar(motivo, depois) {
+      if (!pendente()) { a = null; return depois(); }
+      e = { ...(motivo === 'conversa' ? limpo() : e), fase: 'pergunta', motivo, depois }; desenhar('.rn-bloco h4');
+    }
+    async function copiarTexto(b, texto, feito) {
+      try { GM_setClipboard(texto, 'text'); falar(feito); return true; }
+      catch (_) { falar(''); if (b.isConnected) b.insertAdjacentHTML('afterend', '<span class="pj-ajuda pj-ajuda--erro" role="alert">Não foi possível copiar. Tente de novo.</span>'); return false; }
+    }
+    async function copiarPlanilha(b, emBranco) {
+      if (bloqueios().length) return;
+      const ls = linhasPlanilha(a, a.aba, a.plano), t = k => ls[0][COLUNAS[a.aba].findIndex(c => c[1] === k)];
+      if (!emBranco && !t('t:pedido') && !t('t:acordo')) { a.aviso = 'branco'; return desenhar('[data-acao=copiar-branco]'); }
+      const de = a, foto = retrato();
+      if (await copiarTexto(b, paraColar(ls), ls.length + (ls.length === 1 ? ' linha copiada' : ' linhas copiadas')) && a === de) { a.copiado = foto; a.aviso = ''; if (e.fase === 'acordo') desenhar('[data-acao=copiar-planilha]'); }
+    }
+    const ACOES = {
+      iniciar: () => a ? perguntar('cliente', () => { e = { ...e, fase: 'ficha' }; ACOES.iniciar(); }) : (criarAcordo(), e.fase = 'acordo', irEtapa('pedido')),
+      continuar() { seq++; e = a.ficha; e.fase = 'acordo'; if (e.parc === 'buscando') e.parc = ''; desenhar('.rn-titulo'); corpo.scrollTop = 0; },
+      descartar() { const f = e.depois; a = null; f(); },
+      'ver-ficha'() { e.fase = 'ficha'; const p = e.cliente.parcelas, i = p ? p.contratos.findIndex(x => x.id === a.contratoId) : -1; if (i >= 0) e.contrato = i; desenhar('.rn-bloco h4'); corpo.scrollTop = 0; },
+      usar: usarNoLiberado,
+      recalcular() { recalcularLiberado(); desenhar('#ac-aceita_valor_parcela'); },
+      folego() { mudarModalidade('folego'); irEtapa('pedido'); },
+      'simular-novamente': simularNovamente,
+      'ver-negociacao'() { a.aba = 'neg'; irEtapa('planilha'); },
+      corrigir() { a.corrigir = !a.corrigir; desenhar('[data-acao=corrigir]'); },
+      gerar() { delete a.editadas[a.msg]; desenhar('#rn-msg'); },
+      textos() { a.tx = {}; desenhar('[data-acao=textos]'); },
+      montar() { const m = montarParcelas(a); if (m.faltam.length) return; a.plano = m.linhas; a.base = chavePlano(m.linhas); a.pagoAuto = m.linhas[0].pago; desenhar('[data-acao=montar]'); falar(m.linhas.length + ' linhas montadas'); },
+      trazer() {
+        const por = (k, v) => { if (v && !bruto(a, k)) a.v[k] = v; };
+        if (a.mod === 'entrada') { const l = liberadoOk(a); por('data_1pag', a.v[l ? 'aceita_data_entrada' : 'data_entrada']); por('qtd_parcelas_neg', bruto(a, l ? 'aceita_quantidade_parcelas' : 'quantidade_parcelas')); if (a.v.abrangencia_tipo === 'inteiro') por('parcelas_negociadas', 'Todo Contrato'); } else por('data_1pag', a.v.data_pagamento);
+        desenhar('[data-acao=trazer]');
+      }
+    };
+    function cliqueAcordo(b) {
+      if (b.getAttribute('aria-disabled') === 'true') return true;
+      const d = b.dataset;
+      if (d.seg) { const [k, v] = d.seg.split(':'); a[k] = v; a.aviso = ''; desenhar(`[data-seg="${d.seg}"]`); return true; }
+      if (d.copsim) {
+        copiarTexto(b, simFormatado(d.copsim), SIM[d.copsim][0] + ' copiado').then(ok => { if (ok) { b.innerHTML = ic('ok'); setTimeout(() => { b.innerHTML = ic('copiar'); }, 1500); } });
+        return true;
+      }
+      if (!d.acao) return false;
+      if (d.acao.startsWith('parcial:')) { const [, n, k] = d.acao.split(':'); a.escolhas[n] = k; desenhar(`[data-acao="${d.acao}"]`); return true; }
+      if (d.acao.startsWith('qtd:')) { a.sim.quantidade = d.acao.slice(4); desenhar(`[data-acao="${d.acao}"]`); return true; }
+      if (d.acao.startsWith('et:')) { irEtapa(d.acao.slice(3)); return true; }
+      if (d.acao === 'copiar-msg') { const acordoDe = a, msgDe = a.msg; copiarTexto(b, $('#rn-msg').value, 'Mensagem copiada').then(ok => { if (!ok) return;
+        if (acordoDe === a && msgDe === 'pagamento' && a.mod === 'entrada' && !a.v.pix_enviado) { a.v.pix_enviado = lbHoje(); const x = $('#ac-pix_enviado'); if (x) x.value = lbHoje(); atualizar(); }
+        b.textContent = 'Mensagem copiada'; setTimeout(() => { if (a) b.textContent = rotuloMsg(mensagem(a, a.msg)); }, 1500);
+      }); return true; }
+      if (d.acao === 'copiar-planilha' || d.acao === 'copiar-branco') { copiarPlanilha(b, d.acao === 'copiar-branco'); return true; }
+      if (ACOES[d.acao]) { ACOES[d.acao](); return true; }
+      return false;
+    }
+    function digitarAcordo(t) {
+      const d = t.dataset;
+      if (d.v && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
+        a.v[d.v] = t.value;
+        if (d.v === 'aceita_valor_parcela') { a.valorMao = !!t.value.trim(); a.qtdMao = bruto(a, 'aceita_quantidade_parcelas'); }
+        if (d.v === 'aceita_quantidade_parcelas' && !a.valorMao) { recalcularLiberado(); const x = $('#ac-aceita_valor_parcela'); if (x) x.value = a.v.aceita_valor_parcela || ''; }
+        if (d.v === 'paga_data' || d.v === 'paga_valor') { a.pagaAntiga = false; atualizarPago(); }
+        if (d.v === 'data_acordo' || d.v === 'data_escolhida') aplicarDatas();
+        if (a.mod === 'folego' && (d.v === 'valor_total_juros' || d.v === 'valor_pago_parcial')) calcularRestante();
+      } else if (d.sim) a.sim[d.sim] = t.value;
+      else if (d.pl) {
+        const [i, k] = d.pl.split(':'), l = a.plano[i];
+        if (k !== 'valor') l[k] = t.value;
+        else { const c = centavos(t.value); l.ruim = c == null ? t.value || ' ' : undefined; if (c != null) l.valor = c; t.setAttribute('aria-invalid', c == null); }
+      } else if (d.tx) a.tx[d.tx] = t.value.trim() ? t.value : null;
+      else if (t.id === 'rn-msg') a.editadas[a.msg] = { texto: t.value, base: a.editadas[a.msg] ? a.editadas[a.msg].base : mensagem(a, a.msg).texto };
+      else if (t.id === 'rn-excel') { a.excel = t.value; a.excelDe = simRetrato(); }
+      else return false;
+      atualizar(); return true;
+    }
+    function calcularRestante() {
+      const s = saldoFolego(a), el = $('#ac-valor_restante');
+      if (s.restante != null) a.v.valor_restante = semCifrao(s.restante);
+      if (el) { if (s.restante != null) el.value = a.v.valor_restante; el.readOnly = s.restante != null; }
+    }
+    function mudarAcordo(t) { // listas e caixas de marcar redesenham a etapa
+      const d = t.dataset;
+      if ('res' in d) a.res = t.value;
+      else if ('mod' in d) mudarModalidade(t.value);
+      else if (d.v && t.type === 'checkbox') a.v[d.v] = t.checked;
+      else if (d.v && t.tagName === 'SELECT') a.v[d.v] = t.value;
+      else if (d.v === 'contato') { const f = telefone(t.value); if (f) { a.v.contato = t.value = f; atualizar(); } return true; }
+      else return !!(d.v || d.sim || d.pl || d.tx);
+      desenhar('#' + t.id); return true;
+    }
+
+    // foco: seletor de quem recebe o foco depois de redesenhar; sem ele, volta ao começo.
+    // Só move o foco se ele já estava no painel: a resposta do ER não pode tirar a pessoa do campo de mensagem.
+    function desenhar(foco) {
+      const noPainel = document.activeElement === casa;
+      corpo.innerHTML = emConfig ? htmlConfig() : e.fase === 'acordo' ? htmlAcordo() : e.fase === 'pergunta' ? htmlPergunta() : e.fase === 'ficha' ? htmlFicha()
+        : htmlBusca() + (e.erro ? aviso(...ERROS[e.erro]) : '') + (e.fase === 'lista' ? htmlLista() : '') + htmlContato();
+      if (e.fase === 'acordo' && !emConfig) { if (a.mod === 'folego') calcularRestante(); atualizar(); }
+      if (!foco) corpo.scrollTop = 0;
+      else if (noPainel) { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); } }
+      posicionar();
+    }
+    // redesenho que não foi pedido pela pessoa: mantém o foco e o cursor onde estavam
+    function redesenhar() {
+      const ativo = raiz.activeElement, id = ativo && corpo.contains(ativo) && ativo.id, p = id && ativo.selectionStart, rolagem = corpo.scrollTop;
+      desenhar(id ? '#' + id : ''); corpo.scrollTop = rolagem;
+      if (p != null && p !== false) try { $('#' + id).setSelectionRange(p, p); } catch (_) {}
+    }
+
+    /* ---- conversa: trocou, limpa tudo (P3); telefone e sugestão entram quando forem desta conversa.
+       Exceção: acordo não copiado. Pergunta se continua ou descarta; se a pessoa voltar à conversa dele, retoma sozinho. ---- */
+    function aoMudarConversa(ev, c) {
+      conversa = c;
+      if (ev.mudou) { seq++; falar(''); perguntar('conversa', () => { e = limpo(); desenhar(); }); }
+      if (e.fase === 'pergunta' && e.motivo === 'conversa' && conversaCerta(a.conversa)) return ACOES.continuar();
+      if (e.conversa !== c) { if (e.fase === 'acordo' && ev.telefone) desenhar(); return; }   // acordo de outra conversa: nada desta entra nele
+      if (ev.telefone && !e.contatoMao) {
+        e.contato = c.tel ? rnConversaTelefone(c.tel).texto : '';
+        const campo = $('#rn-contato'); if (campo) { campo.value = e.contato; $('#rn-ajuda-contato').textContent = ajudaContato(); }
+      }
+      if (ev.mensagens && e.fase === 'busca' && !e.mexeu) { const { tipo, valor, sugerido: s } = limpo(); Object.assign(e, { tipo, valor, sugerido: s }); redesenhar(); }
+    }
+
+    /* ---- busca e escolha: só no clique (ou Enter) ---- */
+    async function buscar() {
+      if (e.fase === 'buscando' || e.fase === 'abrindo') return;
+      const t = rnDadosTermo(e.tipo, e.valor, [conversa && conversa.tel, e.contato], rd.cpfValido);
+      Object.assign(e, { fase: 'busca', mexeu: true, erroCampo: t.erro, erro: '', lista: [], sugerida: '' });
+      if (t.erro) return desenhar('#rn-valor');
+      e.fase = 'buscando'; desenhar('#rn-buscar'); falar('Buscando no ER');
+      const minha = ++seq;
+      let r;
+      try { r = await rnDadosBuscar(rd, e.tipo, t.termo); }
+      catch (x) { console.warn('[PaymobiFin] painel Parcela Já: busca', x && x.message); r = { erro: 'resposta' }; }
+      if (minha !== seq) return;
+      falar('');
+      if (r.erro || !r.itens.length) { Object.assign(e, { fase: 'busca', erro: r.erro || 'nada' }); return desenhar('#rn-valor'); }
+      if (r.itens.length === 1 && e.tipo !== 'Nome') return escolher(r.itens[0]);
+      Object.assign(e, { fase: 'lista', lista: r.itens, sugerida: r.sugerida }); desenhar('.rn-bloco h4');
+    }
+    // a ficha só aparece depois de conferir o CPF do cadastro
+    async function escolher(p) {
+      const minha = ++seq, volta = e.lista.length ? 'lista' : 'busca', t = e.tipo === 'CPF' ? e.valor.replace(/\D/g, '') : '';
+      Object.assign(e, { fase: 'abrindo', erro: '' }); desenhar('#rn-buscar'); falar('Abrindo a ficha');
+      let r;
+      try { r = await rnDadosFicha(rd, p, t); }
+      catch (x) { console.warn('[PaymobiFin] painel Parcela Já: ficha', x && x.message); r = { erro: 'resposta' }; }
+      if (minha !== seq) return;
+      falar('');
+      if (r.erro) { Object.assign(e, { fase: volta, erro: r.erro }); return desenhar('#rn-valor'); }
+      Object.assign(e, { fase: 'ficha', cliente: r.cliente, hora: agora(), parc: '', erroParc: '', contas: [], contrato: 0 });
+      desenhar('.rn-bloco h4'); corpo.scrollTop = 0;
+    }
+    /* ---- parcelas: um clique abre no máximo um protocolo; o resultado fica enquanto a ficha estiver aberta ---- */
+    async function verParcelas(conta) {
+      if (e.fase !== 'ficha' || e.parc === 'buscando' || !e.cliente.cpf || (e.cliente.parcelas && !conta)) return;
+      const minha = ++seq, vale = () => minha === seq, cpf = e.cliente.cpf.replace(/\D/g, '');
+      Object.assign(e, { parc: 'buscando', erroParc: '', contrato: 0 }); e.cliente.parcelas = null; desenhar('#rn-parcelas'); falar('Consultando parcelas');
+      let r;
+      try {
+        if (!conta) {
+          r = await rnDadosContas(rd, cpf);
+          if (vale() && r.contas) { e.contas = r.contas; if (r.contas.length > 1) r = null; else conta = r.contas[0]; }
+        }
+        if (conta && vale()) r = await rnDadosParcelas(rd, conta, cpf, vale);
+      } catch (x) { console.warn('[PaymobiFin] painel Parcela Já: parcelas', x && x.message); r = { erro: 'resposta' }; }
+      if (!vale()) return;
+      falar('');
+      if (!r) e.parc = 'contas';
+      else if (r.erro) Object.assign(e, { parc: '', erroParc: r.erro, textoParc: r.texto || '' });
+      else { e.parc = 'ok'; e.horaParc = agora(); e.cliente.parcelas = r; }
+      desenhar('#rn-parcelas');
+      const v = $('.rn-valores'); if (v) v.scrollIntoView({ block: 'nearest' });
+    }
+    function copiarValor(b) {
+      let ok = true;
+      try { GM_setClipboard(b.dataset.copiar, 'text'); } catch (_) { ok = false; }
+      b.innerHTML = ic(ok ? 'ok' : 'alerta'); falar(ok ? b.dataset.rotulo + ' copiado' : 'Não foi possível copiar. Selecione o texto e copie.');
+      setTimeout(() => { b.innerHTML = ic('copiar'); }, 1500);
+    }
+    function novaBusca() {
+      const mesma = e.conversa === conversa;   // o contato de outra conversa não vem junto
+      seq++; e = { ...limpo(), valor: '', sugerido: false, mexeu: true, ...(mesma && { contato: e.contato, contatoMao: e.contatoMao }) }; desenhar('#rn-valor');
+    }
+
+    raiz.addEventListener('submit', ev => { ev.preventDefault(); buscar(); });   // sem o preventDefault, o Enter recarregaria a página do RD
+    raiz.addEventListener('input', ev => {
+      const t = ev.target;
+      if (!emConfig && e.fase === 'acordo' && digitarAcordo(t)) return;
+      if (t.id === 'rn-contato') { e.contato = t.value; if (!e.contatoMao) { e.contatoMao = true; $('#rn-ajuda-contato').textContent = ajudaContato(); } }
+      if (t.id === 'rn-valor') {
+        if (e.tipo === 'CPF' && t.selectionStart === t.value.length) t.value = t.value.replace(/\D/g, '').slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, '$1-$2');
+        e.valor = t.value; e.mexeu = true; seq++;   // mudou o dado: a resposta da busca anterior não vale mais
+        if (e.fase !== 'busca' || e.erro || e.erroCampo || e.sugerido) { Object.assign(e, { fase: 'busca', erro: '', erroCampo: '', sugerido: false, lista: [] }); falar(''); redesenhar(); }
+      }
+    });
     raiz.addEventListener('change', ev => {
+      if (ev.target.id === 'cfg-limite') { mudarLimite(+ev.target.value); return desenhar('#cfg-limite'); }
+      if (e.fase === 'acordo' && mudarAcordo(ev.target)) return;
+      if (ev.target.id === 'rn-contrato') { e.contrato = +ev.target.value; return desenhar('#rn-contrato'); }
       if (ev.target.id !== 'rn-tipo') return;
-      const tipo = ev.target.value, v = $('#rn-valor');
-      $('label[for=rn-valor]').textContent = tipo;
-      v.value = ''; v.placeholder = { CPF: '000.000.000-00', Proposta: '000000', Nome: 'Nome do cliente' }[tipo];
-      v.inputMode = tipo === 'Nome' ? 'text' : 'numeric';
+      const tipo = ev.target.value, valor = sugerido(tipo);
+      seq++; falar(''); Object.assign(e, { tipo, valor, sugerido: !!valor, mexeu: true, fase: 'busca', erro: '', erroCampo: '', lista: [] }); desenhar('#rn-tipo');
     });
     raiz.addEventListener('click', ev => {
-      const b = ev.target.closest('[data-acao]');
-      if (b) minimizar(b.dataset.acao === 'minimizar', true);
+      const b = ev.target.closest('button');
+      if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      if (!emConfig && (e.fase === 'acordo' || b.closest('.rn-corpo')) && cliqueAcordo(b)) return;
+      if (b.dataset.copiar) return copiarValor(b);
+      if (b.dataset.conta) return verParcelas(e.contas[b.dataset.conta]);
+      if (b.dataset.escolher) { const p = e.lista.find(c => c.proposta === b.dataset.escolher); return p && escolher(p); }
+      const acao = ACOES_TELA[b.dataset.acao]; if (acao) acao(b);
     });
+    // seção aberta ou fechada: o evento toggle não sobe; na captura, chega aqui
+    raiz.addEventListener('toggle', ev => { if (a && ev.target.dataset.dobra) { a.abertos[ev.target.dataset.dobra] = ev.target.open; posicionar(); } }, true);
+    const ACOES_TELA = {
+      config() { emConfig = !emConfig; if (emConfig) desenhar('#cfg-limite'); else { desenhar(); $('[data-acao=config]').focus(); } },
+      'cfg-padrao'() { mudarLimite(LIMITE_PADRAO); desenhar('#cfg-limite'); },
+      minimizar: () => minimizar(true, true), reabrir: () => minimizar(false, true), buscar, nova: () => perguntar('cliente', novaBusca), parcelas: () => verParcelas(),
+      contas() { e.parc = 'contas'; e.cliente.parcelas = null; desenhar('#rn-parcelas'); } };
     // o que se digita ou cola no painel não chega aos atalhos do RD
     ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'copy', 'cut', 'paste'].forEach(t => casa.addEventListener(t, ev => ev.stopPropagation()));
 
@@ -11608,6 +13052,8 @@
     window.addEventListener('resize', posicionar);
     document.body.appendChild(casa);
     minimizar(GM_getValue('rnMin', false) === true);
+    e = limpo(); desenhar();
+    rnConversaVigiar(rd, aoMudarConversa);
   }
 
   /* ================= BOLETO+ (bp): ACESSO AO APP — paymobi.com.br, SOMENTE LEITURA =================

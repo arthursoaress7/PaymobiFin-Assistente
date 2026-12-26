@@ -550,7 +550,7 @@ O módulo de geração de acordos (`at*`) já possui:
 
 - [ ] **P4.19 — Painel de negociação no RD (Parcela Já)**
 
-  **Status:** Em andamento (26/12/2026). Entrega 1 (consulta) em desenvolvimento na branch `feature/painel-rd`  
+  **Status:** Em andamento (26/12/2026). Consulta (entrega 1) e acordo (entrega 2) implementados e testados em página simulada, em PR para a `feature/painel-rd`. Falta conferir no RD e no ER reais  
   **Objetivo:** consultar o cliente e, nas próximas entregas, registrar o acordo sem sair da conversa no RD.  
   **Problema:** a equipe troca de tela para consultar o ER, anotar o acordo e colar as linhas no planilhão, o que toma tempo e abre espaço para erro de digitação.  
   **Documentos:** [`especificacao.md`](./docs/painel-rd/especificacao.md), [`plano.md`](./docs/painel-rd/plano.md) e [`DESIGN.md`](./DESIGN.md).  

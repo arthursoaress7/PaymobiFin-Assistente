@@ -1,0 +1,184 @@
+# Módulo: Painel Parcela Já no RD
+
+**Localização:** sobre a tela do RD Atendimento (`app.tallos.com.br`), em qualquer conversa  
+**Arquivo:** `paymobifin-assistente.user.js`, seção `PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ`, iniciada no fim de `iniciarRD()`  
+**Situação:** em desenvolvimento (P4.19). O que fazer está na [especificação](../painel-rd/especificacao.md); as tarefas e decisões, no [plano](../painel-rd/plano.md); o visual, no [`DESIGN.md`](../../DESIGN.md)
+
+---
+
+## Responsabilidade
+
+Consultar o cliente e preparar o acordo sem sair da conversa. O painel fica em Shadow DOM: o CSS do RD não o altera, e o dele não altera o RD. Se ele falhar ao abrir, a análise e o encerramento com IA continuam.
+
+| Parte | Faz | Não faz |
+|---|---|---|
+| Conversa (`rnConversa*`) | Lê contato, telefone, CPF e proposta citados | Consultar o ER |
+| Dados (`rnDados*`) | Consulta o ER e devolve objetos simples | Tocar na tela |
+| Acordo (`rnAcordo`) | Regras: datas, simulação, parcelas, textos e colunas | Tocar na tela, no ER ou no armazenamento |
+| Tela (`rnTela*`) | Desenha o painel e trata os cliques | Ler HTML do ER ou do RD |
+
+---
+
+## Moldura
+
+Arrastar pelo topo ou com as setas, redimensionar pelas bordas, minimizar e reabrir. Guarda só `rnPos`, `rnTam` e `rnMin`. **Nenhum dado de cliente é gravado:** tudo fica em memória e some ao recarregar a página.
+
+---
+
+## Leitura da conversa
+
+- `rnConversaVigiar` acompanha a conversa aberta. Usa as leituras que já existem em `iniciarRD()` (`nomeNoTopo`, `telefonesAbertos`, `lerMensagens`, `cpfDe`, `propostaDe`), sem alterá-las.
+- **Identidade:** nome **e** telefone (8 últimos dígitos). Dois contatos com o mesmo nome são conversas diferentes.
+- **O RD troca o nome antes do telefone e das mensagens.** Cada telefone e cada mensagem que já esteve na tela tem dono, a conversa em que apareceu. O que é de outra conversa nunca é usado nesta.
+- **Trocou de conversa:** o painel volta à busca, vazio (P3), e só depois recebe o que for da conversa nova.
+- **Na dúvida, fica em branco.** Sem confirmar o telefone, o painel pede para digitar.
+
+| Situação | O que o painel faz |
+|---|---|
+| CPF citado, com ou sem pontuação | Sugere, se os dígitos verificadores baterem |
+| Mais de um CPF | Sugere o primeiro e avisa quantos há |
+| O telefone da própria conversa passa na conta do CPF | Não sugere |
+| Só a proposta citada | Sugere a proposta |
+| A pessoa já digitou | Não troca o que foi digitado |
+| Telefone fora do padrão (DDD + número) | Mostra e pede para conferir |
+
+O telefone só preenche o “Número Contato”. **Nunca é usado para buscar.**
+
+---
+
+## Busca
+
+Só no clique em “Buscar” (ou Enter). Usa `erMesa`, a mesma consulta da análise com IA, sem alterá-la.
+
+| Tipo | O que é aceito |
+|---|---|
+| CPF | 11 números com dígitos verificadores certos. Se for o telefone da conversa, é recusado |
+| Proposta | Até 7 números. Só vale a proposta de número igual |
+| Nome | Pelo menos 3 letras e nenhum número. **Sempre** mostra a lista, mesmo com um resultado |
+
+- Mais de uma proposta: lista da mais recente para a mais antiga. Na busca por CPF, destaca a efetivada mais recente. **Quem escolhe é a pessoa.**
+- A lista mostra até 50 propostas (`RN_LISTA_MAX`) e avisa quando há mais. A Mesa não devolve o CPF na lista.
+- Resposta que chega depois de nova busca, de mudança no campo ou de troca de conversa é descartada.
+- A resposta não tira o foco do campo de mensagem do RD.
+
+| Situação | Aviso | Tentar de novo |
+|---|---|---|
+| ER nunca aberto | Abra o ER uma vez neste navegador | – |
+| Sessão vencida | Sessão do ER expirada | – |
+| Conta que não é aprovadora | Esta conta não consulta a Mesa de Crédito | – |
+| Nenhum resultado | Nenhuma proposta encontrada | – |
+| Erro, sem rede ou tempo esgotado | O ER não respondeu | Sim |
+| Resposta sem a lista | O ER respondeu sem a lista de propostas | Sim |
+
+**A confirmar no ER real:** como a Mesa responde à busca por nome (parte do nome, acentos, quantidade máxima).
+
+---
+
+## Ficha do cliente
+
+Ao abrir a proposta, consulta o cadastro (`MesaAnaliseCliente`) e o detalhe (`DetalheProposta` e, se faltar algo, `MesaAnaliseProposta`). Tudo por GET. **Não abre protocolo.**
+
+| Campo | Origem |
+|---|---|
+| Nome | Cadastro; sem ele, a Mesa |
+| CPF | Cadastro |
+| Proposta, situação, data e filial | Mesa |
+| IMEI | Detalhe, só com 14 a 16 números |
+| Vendedor | Detalhe, rótulo “Digitador” |
+
+- **CPF do cadastro diferente do buscado:** a ficha não abre.
+- **Cadastro sem CPF:** a ficha abre com o alerta “CPF não conferido”.
+- **Nome da Mesa diferente do cadastro:** a ficha avisa.
+- Campo que não veio fica em branco, com aviso. Nunca lê o campo vizinho nem estima.
+- Toda ficha mostra o aviso do contrato original, a fonte e a hora. O painel **nunca** diz se o contrato foi renegociado.
+- Cada campo tem um botão de copiar.
+
+---
+
+## Parcelas e atraso
+
+Só no clique em “Ver parcelas”, sempre pelo CPF do cadastro. Quatro consultas, todas por GET:
+
+```
+CentralPesquisaCliente → BuscaCartao (abre o protocolo) → CentralCompras → DetalheCompra (até 5 contratos)
+```
+
+- **Um clique abre no máximo um protocolo**, que o painel não encerra. O clique repetido é ignorado e o resultado vale enquanto a ficha estiver aberta.
+- Não usa a Posição Geral, que é POST.
+- **Trocou de conversa no meio:** a sequência para. Se ainda não tinha chegado ao `BuscaCartao`, nenhum protocolo é aberto.
+- **CPF com mais de uma conta:** a pessoa escolhe qual abrir, um protocolo por conta.
+- **Mais de um contrato:** mostra o primeiro e um seletor com número, data e quantidade de parcelas. Nunca troca sozinho. O painel do ER escolhe o mais atrasado; este, não.
+- Contrato de outro CPF fica de fora, com aviso.
+- O resumo usa `cacCalcular` e a lista usa `cacParcelas`, os mesmos do painel do ER.
+- Sem a tabela de parcelas: aviso, sem estimar.
+- Sem o CPF do cadastro: botão bloqueado.
+
+| Situação | Aviso | Tentar de novo |
+|---|---|---|
+| Sessão vencida, em qualquer consulta | Sessão do ER expirada | – |
+| Sem direito ao CAC | Esta conta não consulta o CAC | – |
+| CPF não encontrado | O CAC não encontrou este CPF | – |
+| CAC pede confirmação de identidade | O CAC pede para confirmar a identidade | – |
+| CAC devolve um aviso próprio | O CAC não abriu este cliente, com o texto do ER | – |
+| Cliente sem contrato | Nenhum contrato no CAC | – |
+| Todos os contratos de outro CPF | Os contratos do CAC são de outro CPF | – |
+| Erro, sem rede ou tempo esgotado | O ER não respondeu, avisando que tentar de novo pode abrir outro protocolo | Sim |
+| Só parte dos contratos respondeu | Mostra os que vieram e avisa os outros | – |
+
+Cada aviso é provocado em um teste de `tests/painel-rd-pagina.test.mjs`.
+
+**A confirmar no ER real:** se cada clique abre só um protocolo e se `CentralCompras` traz todos os contratos sem a Posição Geral.
+
+---
+
+## Acordo
+
+Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedido, Simulador, Liberado, Mensagens, Parcelas e Planilha. No Fôlego, Simulador e Liberado não se aplicam. As regras estão na [especificação](../painel-rd/especificacao.md); o fluxo, em [15-fluxo-renegociacao](./15-fluxo-renegociacao.md).
+
+- **Valores do ER são sugestão:** todos os campos são editáveis, e o Pedido mostra o aviso do contrato original.
+- **O que o cliente pediu nunca vem preenchido:** valor, quantidade e entrada ficam em branco.
+- **Liberado não herda** valor, quantidade nem entrada do pedido. Só as datas seguem a regra do limite, até serem alteradas.
+- **Limite de dias para a entrada:** 20, em Configurações. Só em memória (D8 pendente).
+- **Pagamento parcial:** a pessoa escolhe descartar o valor ou considerar a parcela paga antes do cálculo.
+- **Fôlego:** “Valor total com juros” é digitado à mão.
+- **Excel:** conferência opcional. Só avisa.
+- **Lido do armazenamento, sem gravar:** `negPagamento` (chave PIX e conta) e `equipeNome` (responsável). Sem a chave PIX, a mensagem de pagamento fica bloqueada e diz onde cadastrar.
+- **Copiar só copia.** Não registra no histórico, não avisa a equipe e não envia nada.
+
+| Planilha | Linhas | Colunas |
+|---|---|---|
+| Negociação | 1 | 30 |
+| Renegociação | 1 por parcela | 27 |
+
+**Falta algo para copiar:** o painel lista o que falta e não copia. A Renegociação exige também a entrada paga, com data e valor.
+
+| Situação | O que o painel faz |
+|---|---|
+| Contrato sem a lista de parcelas | O acordo começa com FPD em branco; a pessoa preenche |
+| Prazo do contrato diferente da quantidade de parcelas listadas | Avisa no Simulador |
+| Trocou de conversa com acordo não copiado | Pergunta se continua ou descarta. Nada da conversa nova entra no acordo |
+| Voltou à conversa do acordo (nome e telefone iguais) | Retoma sozinho |
+| Continuou o acordo em outra conversa | Aviso fixo com o contato de origem |
+| Outra busca ou outro contrato com acordo não copiado | Pergunta antes |
+| Recarregou a página | O acordo se perde: nada é gravado |
+
+**Duplicação temporária:** as regras do painel atual (`atLinhas()` e outras) não foram alteradas nem reaproveitadas. As diferenças decididas estão na seção 7 do [plano](../painel-rd/plano.md). Mudou uma regra ou coluna, mude nos dois painéis.
+
+---
+
+## Testes
+
+`node --test tests/*.test.mjs`, só com dados fictícios.
+
+| Arquivo | O que testa |
+|---|---|
+| `tests/painel-rd-tela.test.mjs` | Contas de posição e tamanho |
+| `tests/painel-rd-cpf.test.mjs` | Formatação e validação de CPF |
+| `tests/painel-rd-conversa.test.mjs` | Sugestões e troca de conversa |
+| `tests/painel-rd-dados.test.mjs` | O que é enviado ao ER e como as respostas são organizadas |
+| `tests/cac.test.mjs` | Leitura do CAC e contas de parcela, usadas também pelo painel do ER |
+| `tests/painel-rd-simulador.test.mjs` | Regras do acordo: datas, simulação, parcelas, bloqueios e textos |
+| `tests/painel-rd-colunas.test.mjs` | Colunas e linhas copiadas iguais às do painel atual, com os mesmos dados nos dois |
+| `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, da busca à cópia do acordo |
+
+Os dois últimos usam o Chrome ou Edge instalado; sem navegador, são pulados. A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD e ER falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada além da moldura foi gravado.

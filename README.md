@@ -86,7 +86,8 @@ PaymobiFin-Assistente/
         ├── 12-desbloqueios.md
         ├── 13-rotas-er.md
         ├── 14-analisar-proposta.md
-        └── 15-fluxo-renegociacao.md
+        ├── 15-fluxo-renegociacao.md
+        └── 16-painel-parcela-ja.md
 ```
 
 Documentação técnica de cada módulo em [`docs/script/`](./docs/script/).
