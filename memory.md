@@ -4,10 +4,10 @@
 
 ## Estado atual
 
-- **Funciona:** script em produção. O painel novo no RD existe só como protótipo (`prototipos/painel-rd/index.html`), com dados fictícios.
-- **Concluído:** T1 do painel no RD (`docs/painel-rd/plano.md`) e protótipo do fluxo do acordo (entrega 2), aprovados em 26/12/2026.
-- **Próximo passo:** T2 (base de testes). As regras testadas no protótipo são a base do script, sem reescrever. Depois, a T3.
-- **Push:** até a T10, testes locais, sem push, PR nem merge. Nada da `feature/painel-rd` foi enviado ao GitHub.
+- **Funciona:** script em produção. O painel novo no RD está no script só como moldura vazia (T3); o fluxo completo existe só no protótipo (`prototipos/painel-rd/index.html`), com dados fictícios.
+- **Concluído:** T1 e T3 do painel no RD (`docs/painel-rd/plano.md`) e protótipo do fluxo do acordo (entrega 2), aprovados em 26/12/2026.
+- **Próximo passo:** T2 (base de testes, com o CPF), ainda pendente. Depois, a T4. As regras testadas no protótipo são a base do script, sem reescrever.
+- **Push:** a T3 e a `feature/painel-rd` foram publicadas em 26/12/2026, a pedido do responsável. As demais tarefas seguem locais até a T10, salvo novo pedido.
 
 ## Decisões
 
@@ -28,4 +28,3 @@ As decisões D1 a D8 (a D8 está pendente) ficam na seção 2 do plano; as de vi
 - Os textos de confirmação e pagamento do painel do RD já diferem dos do painel atual. Falta levar para o script.
 - A confirmar no ER real: busca por nome na Mesa (T5) e se "Ver parcelas" abre só um protocolo (T7).
 - O painel não detecta contrato renegociado: toda ficha só avisa que os dados são do contrato original.
-- Antes do push: confirmar com o dono do repositório o diretório `prototipos/` e a publicação da especificação e do plano.

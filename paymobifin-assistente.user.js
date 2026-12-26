@@ -11366,6 +11366,246 @@
         (pendentes ? '\n\nAtenção: ' + pendentes + ' linha(s) de atendimentos encerrados ainda NÃO foram copiadas e vão ser perdidas. Clique em Cancelar e use "Copiar linhas da planilha" antes.' : ''))) return;
       GM_deleteValue('rdAnalises'); GM_deleteValue('rdLinhas'); desenhar(); pintarCopiar(); rdContar();
     };
+
+    // painel Parcela Já: separado daqui; se falhar, a análise e o encerramento continuam
+    try { rnTelaIniciar(); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
+  }
+
+  /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
+     Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
+     Por enquanto só existe a Tela, vazia: não lê a conversa e não consulta o ER.
+     Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
+     Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
+  /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
+  const RN_TELA = { LARGURA: 360, LARG_MIN: 300, LARG_MAX: 720, ALT_MIN: 240, FOLGA: 8, PASSO: 16, TOPO: 80 };   // px
+  const rnTelaEntre = (v, min, max) => Math.max(min, Math.min(max, v));
+  // valores salvos: o que não for válido vira o padrão
+  const rnTelaPosSalva = p => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
+  const rnTelaTamSalvo = t => ({
+    w: t && Number.isFinite(t.w) ? rnTelaEntre(t.w, RN_TELA.LARG_MIN, RN_TELA.LARG_MAX) : null,
+    h: t && Number.isFinite(t.h) ? Math.max(RN_TELA.ALT_MIN, t.h) : null,
+  });
+  // posição que cabe na janela; se não couber, vale o canto de cima à esquerda
+  const rnTelaCaber = (pos, caixa, janela) => ({
+    x: Math.max(RN_TELA.FOLGA, Math.min(janela.w - Math.ceil(caixa.width) - RN_TELA.FOLGA, pos.x)),
+    y: Math.max(RN_TELA.FOLGA, Math.min(janela.h - Math.ceil(caixa.height) - RN_TELA.FOLGA, pos.y)),
+  });
+  // lados: 'e' esquerda, 'd' direita, 'b' baixo (ou 'eb', 'db'). x e y: onde a borda puxada deve ficar. A oposta não se move.
+  function rnTelaPuxar(lados, r, x, y, tam, janela) {
+    const novo = { ...tam }, pos = { x: r.left, y: r.top }, T = RN_TELA;
+    if (lados.includes('d')) novo.w = rnTelaEntre(x - r.left, T.LARG_MIN, Math.min(T.LARG_MAX, janela.w - T.FOLGA - r.left));
+    if (lados.includes('e')) { novo.w = rnTelaEntre(r.right - x, T.LARG_MIN, Math.min(T.LARG_MAX, r.right - T.FOLGA)); pos.x = r.right - novo.w; }
+    if (lados.includes('b')) novo.h = rnTelaEntre(y - r.top, T.ALT_MIN, janela.h - T.FOLGA - r.top);
+    return { tam: novo, pos };
+  }
+  /* rn:puro:fim */
+
+  // só os tokens e as classes usados até aqui; os demais entram com a tarefa que precisar deles
+  const RN_CSS = `
+:host{all:initial!important;
+--verde-marca:#063628;--verde-profundo:#042a1d;--dourado:#eaa41d;--branco-marca:#ffffff;
+--superficie:#ffffff;--superficie-alta:#e8efeb;--tinta:#0b241a;--tinta-suave:#4c6158;--borda-controle:#6f857a;
+--acao:#063628;--acao-hover:#0f5540;--sobre-acao:#ffffff;--foco:#9a6200;
+--sombra-2:0 12px 32px rgba(4,42,29,0.22);
+--espaco-2:8px;--espaco-3:12px;--espaco-4:16px;
+--raio-p:6px;--raio-m:10px;--raio-g:18px;--raio-pilula:999px;
+--font-sans:"Fira Sans","Segoe UI",system-ui,sans-serif}
+.pj,.pj *{box-sizing:border-box}
+.pj{font:400 15px/22px var(--font-sans);color:var(--tinta)}
+.pj :focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+[hidden]{display:none!important}
+.pj-ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pj-num{font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
+.pj-botao{display:inline-flex;align-items:center;justify-content:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:1px solid transparent;border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);background:var(--acao);color:var(--sobre-acao);cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s}
+.pj-botao:hover{background:var(--acao-hover)}
+.pj-botao[aria-disabled=true]{background:var(--superficie-alta);color:var(--tinta-suave);border-color:transparent;cursor:not-allowed}
+.pj-campo{display:grid;gap:4px;min-width:0;align-content:start}
+.pj-campo>label{font:600 13px/18px var(--font-sans)}
+.pj-entrada{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--borda-controle);border-radius:var(--raio-m);background:var(--superficie);color:var(--tinta);font:400 15px/22px var(--font-sans)}
+.pj-entrada::placeholder{color:var(--tinta-suave);opacity:1}
+.pj-ajuda{font-size:13px;line-height:18px;color:var(--tinta-suave)}
+/* vw e vh só aqui e no botão de reabrir: limitam à janela. O layout interno responde à largura do painel (@container, no fim). */
+.pj-painel{container-type:inline-size;display:flex;flex-direction:column;width:${RN_TELA.LARGURA}px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:2px solid var(--dourado);border-radius:var(--raio-g);background:var(--superficie);box-shadow:var(--sombra-2);overflow:hidden}
+/* A moldura guarda a posição; as alças ficam por fora do contorno, fora dos botões e da rolagem. */
+.rn-moldura{position:fixed;width:max-content;z-index:2147483000}
+.rn-alca{position:absolute;touch-action:none;user-select:none;border-radius:var(--raio-p);transition:background-color .15s}
+.rn-alca:hover,.rn-alca:focus-visible{background:var(--borda-controle)}
+.rn-alca[data-alca=e],.rn-alca[data-alca=d]{top:18px;bottom:5px;width:8px;cursor:ew-resize}
+.rn-alca[data-alca=e]{left:-8px}.rn-alca[data-alca=d]{right:-8px}
+.rn-alca[data-alca=b]{left:5px;right:5px;bottom:-8px;height:8px;cursor:ns-resize}
+.rn-alca[data-alca=eb],.rn-alca[data-alca=db]{bottom:-8px;width:13px;height:13px}
+.rn-alca[data-alca=eb]{left:-8px;cursor:nesw-resize}.rn-alca[data-alca=db]{right:-8px;cursor:nwse-resize}
+.rn-escudo{position:fixed;inset:0;z-index:2147483001}
+.pj-painel__topo{--foco:var(--dourado);display:flex;flex:none;align-items:center;gap:8px;padding:8px 8px 8px 12px;background:var(--verde-marca);color:var(--branco-marca);cursor:grab;touch-action:none;user-select:none}
+.pj-painel__topo:active{cursor:grabbing}
+.pj-painel__topo:focus-visible{outline-offset:-4px}
+.pj-painel__topo h3{flex:1;margin:0;font:700 17px/24px var(--font-sans)}
+.pj-painel__topo button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:var(--raio-p);background:none;color:inherit;cursor:pointer}
+.pj-painel__topo button:hover{background:var(--verde-profundo)}
+.rn-corpo{display:grid;gap:var(--espaco-4);padding:var(--espaco-4);overflow:auto;min-height:0}
+.rn-corpo>*{min-width:0}
+.rn-busca{display:grid;grid-template-columns:96px minmax(0,1fr) 72px;gap:var(--espaco-2)}
+.rn-busca .pj-entrada,.rn-busca>.pj-botao{padding-inline:var(--espaco-2)}
+.rn-busca>.pj-botao{align-self:end}
+.rn-busca>.pj-ajuda{grid-column:1/-1}
+.rn-reabrir{position:fixed;z-index:2147483000;width:max-content;max-width:calc(100vw - 16px);white-space:nowrap;display:inline-flex;align-items:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:2px solid var(--dourado);border-radius:var(--raio-pilula);background:var(--verde-marca);color:var(--branco-marca);box-shadow:var(--sombra-2);font:600 15px/22px var(--font-sans);cursor:pointer}
+.rn-reabrir:hover{background:var(--verde-profundo)}
+@media(prefers-reduced-motion:reduce){.pj-botao,.rn-alca{transition:none}}
+/* Painel com menos de 340px: 336px de conteúdo mais 4px de contorno. */
+@container (max-width:335.98px){
+.rn-corpo{padding:var(--espaco-3)}
+.rn-busca{grid-template-columns:minmax(0,1fr)}
+.pj-botao{white-space:normal}
+}
+`;
+
+  function rnTelaIniciar() {
+    if (document.getElementById('parcela-ja')) return;
+    const casa = document.createElement('div');
+    casa.id = 'parcela-ja';
+    const raiz = casa.attachShadow({ mode: 'open' });
+
+    // Lucide
+    const IC = {
+      alca: '<circle cx="12" cy="9" r="1"/><circle cx="19" cy="9" r="1"/><circle cx="5" cy="9" r="1"/><circle cx="12" cy="15" r="1"/><circle cx="19" cy="15" r="1"/><circle cx="5" cy="15" r="1"/>',
+      menos: '<path d="M5 12h14"/>',
+      abrir: '<path d="m18 15-6-6-6 6"/>',
+    };
+    const ic = n => `<svg class="pj-ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+    const ALCAS = [['e', 'borda esquerda'], ['d', 'borda direita'], ['b', 'borda inferior'], ['eb', 'canto inferior esquerdo'], ['db', 'canto inferior direito']];
+    const htmlAlca = ([k, n]) => `<div class="rn-alca" data-alca="${k}" tabindex="0" role="separator" aria-orientation="${k === 'b' ? 'horizontal' : 'vertical'}" aria-label="Redimensionar: ${n}. Use as setas" aria-valuemin="${k === 'b' ? RN_TELA.ALT_MIN : RN_TELA.LARG_MIN}"${k === 'b' ? '' : ` aria-valuemax="${RN_TELA.LARG_MAX}"`}></div>`;
+    raiz.innerHTML = `<div class="pj">
+      <div class="rn-moldura"><section class="pj-painel" aria-label="Parcela Já">
+        <div class="pj-painel__topo" tabindex="0" role="group" aria-label="Mover painel: arraste ou use as setas">${ic('alca')}<h3>Parcela Já</h3>
+          <button type="button" data-acao="minimizar" aria-label="Minimizar painel" title="Minimizar">${ic('menos')}</button></div>
+        <div class="rn-corpo">
+          <form class="rn-busca" novalidate>
+            <div class="pj-campo"><label for="rn-tipo">Buscar por</label><select class="pj-entrada" id="rn-tipo"><option>CPF</option><option>Proposta</option><option>Nome</option></select></div>
+            <div class="pj-campo"><label for="rn-valor">CPF</label><input class="pj-entrada pj-num" id="rn-valor" autocomplete="off" inputmode="numeric" placeholder="000.000.000-00"></div>
+            <button class="pj-botao" aria-disabled="true" aria-describedby="rn-ajuda">Buscar</button>
+            <span class="pj-ajuda" id="rn-ajuda">A busca ainda não está disponível nesta versão.</span></form>
+          <div class="pj-campo"><label for="rn-contato">Número Contato</label><input class="pj-entrada pj-num" id="rn-contato" autocomplete="off" inputmode="tel"></div>
+        </div>
+      </section>${ALCAS.map(htmlAlca).join('')}</div>
+      <div class="rn-escudo" hidden></div>
+      <button type="button" class="rn-reabrir" data-acao="reabrir" hidden>${ic('abrir')}Abrir Parcela Já</button></div>`;
+    // folha montada por código: não depende de <style> liberado pelo site; sem suporte, usa <style>
+    try { const folha = new CSSStyleSheet(); folha.replaceSync(RN_CSS); raiz.adoptedStyleSheets = [folha]; }
+    catch (_) { const st = document.createElement('style'); st.textContent = RN_CSS; raiz.prepend(st); }
+
+    const $ = s => raiz.querySelector(s);
+    const painel = $('.pj-painel'), topo = $('.pj-painel__topo'), reabrir = $('.rn-reabrir'), moldura = $('.rn-moldura'), escudo = $('.rn-escudo');
+    const alcas = [...raiz.querySelectorAll('.rn-alca')];
+    const janela = () => ({ w: window.innerWidth, h: window.innerHeight });
+
+    let pos = rnTelaPosSalva(GM_getValue('rnPos', null)) || { x: window.innerWidth - RN_TELA.LARGURA - RN_TELA.FOLGA * 2, y: RN_TELA.TOPO };
+    let tam = rnTelaTamSalvo(GM_getValue('rnTam', null));
+    const salvarPos = () => GM_setValue('rnPos', pos);
+    const salvarTam = () => { if (tam.w == null && tam.h == null) GM_deleteValue('rnTam'); else GM_setValue('rnTam', tam); };
+
+    // pos e tam guardam o que a pessoa escolheu; aqui só a exibição se ajusta à janela (o CSS limita o tamanho)
+    function posicionar() {
+      const alvo = painel.hidden ? reabrir : moldura;
+      painel.style.width = tam.w ? tam.w + 'px' : ''; painel.style.height = tam.h ? tam.h + 'px' : '';
+      const r = alvo.getBoundingClientRect(), p = rnTelaCaber(pos, r, janela());
+      alvo.style.left = p.x + 'px'; alvo.style.top = p.y + 'px';
+      if (alvo !== moldura) return;
+      alcas.forEach(a => { a.setAttribute('aria-valuenow', Math.round(a.dataset.alca === 'b' ? r.height : r.width)); a.setAttribute('aria-valuetext', `${Math.round(r.width)} por ${Math.round(r.height)} pixels`); });
+    }
+    function minimizar(sim, foco) {
+      moldura.hidden = painel.hidden = sim; reabrir.hidden = !sim; posicionar();
+      if (foco) { GM_setValue('rnMin', sim); (sim ? reabrir : topo).focus(); }
+    }
+
+    /* ---- busca: só a aparência; ler a conversa e consultar o ER são as próximas tarefas ---- */
+    raiz.addEventListener('submit', ev => ev.preventDefault());   // sem isto, o Enter recarregaria a página do RD
+    raiz.addEventListener('change', ev => {
+      if (ev.target.id !== 'rn-tipo') return;
+      const tipo = ev.target.value, v = $('#rn-valor');
+      $('label[for=rn-valor]').textContent = tipo;
+      v.value = ''; v.placeholder = { CPF: '000.000.000-00', Proposta: '000000', Nome: 'Nome do cliente' }[tipo];
+      v.inputMode = tipo === 'Nome' ? 'text' : 'numeric';
+    });
+    raiz.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-acao]');
+      if (b) minimizar(b.dataset.acao === 'minimizar', true);
+    });
+    // o que se digita ou cola no painel não chega aos atalhos do RD
+    ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'copy', 'cut', 'paste'].forEach(t => casa.addEventListener(t, ev => ev.stopPropagation()));
+
+    /* ---- teclado: a seta move na hora e o valor é salvo ao soltar a tecla ---- */
+    let porTecla = null;   // função que salva a mudança feita pelas setas
+    const soltarTecla = () => { if (porTecla) { porTecla(); porTecla = null; } };
+    raiz.addEventListener('keyup', soltarTecla);
+    raiz.addEventListener('focusout', soltarTecla);
+    const seta = ev => ({ ArrowLeft: [-RN_TELA.PASSO, 0], ArrowRight: [RN_TELA.PASSO, 0], ArrowUp: [0, -RN_TELA.PASSO], ArrowDown: [0, RN_TELA.PASSO] }[ev.key]);
+
+    /* ---- mover ---- */
+    function mover(x, y) { pos = rnTelaCaber({ x, y }, moldura.getBoundingClientRect(), janela()); posicionar(); }
+    let arrasto = null;
+    topo.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 || ev.target.closest('button')) return;
+      arrasto = { dx: ev.clientX - moldura.offsetLeft, dy: ev.clientY - moldura.offsetTop, moveu: false };
+      topo.setPointerCapture(ev.pointerId);
+    });
+    topo.addEventListener('pointermove', ev => { if (arrasto) { arrasto.moveu = true; mover(ev.clientX - arrasto.dx, ev.clientY - arrasto.dy); } });
+    topo.addEventListener('lostpointercapture', () => { if (arrasto && arrasto.moveu) salvarPos(); arrasto = null; });
+    topo.addEventListener('keydown', ev => {
+      const k = ev.target === topo && seta(ev);
+      if (!k) return;
+      ev.preventDefault(); mover(moldura.offsetLeft + k[0], moldura.offsetTop + k[1]); porTecla = salvarPos;
+    });
+
+    /* ---- redimensionar ---- */
+    const salvarTudo = () => { salvarTam(); salvarPos(); };   // puxar pela esquerda muda também a posição
+    const puxar = (lados, r, x, y) => { ({ tam, pos } = rnTelaPuxar(lados, r, x, y, tam, janela())); posicionar(); };
+    let puxando = null;
+    alcas.forEach(a => {
+      const lados = a.dataset.alca;
+      a.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0 || puxando) return;
+        ev.preventDefault();   // não seleciona texto nem tira o foco de onde a pessoa escreve
+        const r = moldura.getBoundingClientRect();
+        puxando = { r, dx: ev.clientX - (lados.includes('e') ? r.left : r.right), dy: ev.clientY - r.bottom, x0: ev.clientX, y0: ev.clientY, antes: { tam, pos } };
+        a.setPointerCapture(ev.pointerId);
+        escudo.style.cursor = getComputedStyle(a).cursor; escudo.hidden = false;
+      });
+      a.addEventListener('pointermove', ev => {
+        if (!puxando || puxando.cancelado) return;
+        if (!puxando.moveu && Math.abs(ev.clientX - puxando.x0) + Math.abs(ev.clientY - puxando.y0) < 3) return;
+        puxando.moveu = true; puxar(lados, puxando.r, ev.clientX - puxando.dx, ev.clientY - puxando.dy);
+      });
+      a.addEventListener('lostpointercapture', () => {
+        const salvar = puxando && puxando.moveu && !puxando.cancelado;
+        puxando = null; escudo.hidden = true;
+        if (salvar) salvarTudo();
+      });
+      a.addEventListener('dblclick', () => {
+        const r = moldura.getBoundingClientRect();
+        tam = { w: null, h: null }; pos = { x: r.left, y: r.top }; posicionar();
+        if (lados.includes('e')) { pos = { x: r.right - moldura.offsetWidth, y: r.top }; posicionar(); }
+        salvarTudo();
+      });
+      a.addEventListener('keydown', ev => {
+        const k = seta(ev);
+        if (!k || puxando) return;
+        ev.preventDefault();
+        if (k[0] ? lados === 'b' : !lados.includes('b')) return;
+        const r = moldura.getBoundingClientRect();
+        puxar(k[0] ? lados.replace('b', '') : 'b', r, (lados.includes('e') ? r.left : r.right) + k[0], r.bottom + k[1]);
+        porTecla = salvarTudo;
+      });
+    });
+    // Esc volta ao que era, sem salvar; o escudo continua até soltar o botão, para o clique não cair na página
+    window.addEventListener('keydown', ev => {
+      if (ev.key !== 'Escape' || !puxando) return;
+      ev.preventDefault(); ev.stopPropagation();
+      ({ tam, pos } = puxando.antes); puxando.cancelado = true; posicionar();
+    }, true);
+
+    window.addEventListener('resize', posicionar);
+    document.body.appendChild(casa);
+    minimizar(GM_getValue('rnMin', false) === true);
   }
 
   /* ================= BOLETO+ (bp): ACESSO AO APP — paymobi.com.br, SOMENTE LEITURA =================
