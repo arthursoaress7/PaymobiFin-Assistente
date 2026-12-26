@@ -1,5 +1,11 @@
 # Changelog
 
+## [v13.55.0] — 2026-12-09
+
+### ✨ Novas funcionalidades
+
+- feat: visualização das ccbs na aba ccbs (#227) (26ae4b8)
+
 ## [v13.54.1] — 2026-12-09
 
 ### 🐛 Correções
