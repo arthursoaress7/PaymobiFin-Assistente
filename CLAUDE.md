@@ -44,6 +44,22 @@
 
 ---
 
+## Painel de negociação no RD (Parcela Já)
+
+Trabalho em andamento na branch de integração `feature/painel-rd` (P4.19 do `PRIORIDADES.md`). Antes de qualquer tarefa dele, leia `docs/painel-rd/plano.md`, `docs/painel-rd/especificacao.md` e `DESIGN.md`.
+
+A seção 1 do plano **prevalece sobre a autonomia da Categoria A** e sobre o ciclo de trabalho abaixo:
+
+- **Pedir aprovação antes de** cada commit, push e PR. Nada de merge automático
+- **Uma tarefa por sessão:** apresentar o plano, esperar o ok, implementar, mostrar o resultado e parar
+- **PR em rascunho, com o rótulo `sem-auto-merge`**, da branch `feature/painel-rd-t<n>-...` para `feature/painel-rd`
+- **Não mexer** na análise e no encerramento com IA do RD, no painel do ER nem nos dados salvos, fora do que a tarefa disser
+- **Só consulta ao ER:** nada que altere dados nem encerre protocolo
+- **Dados reais nunca** em código, teste, log, commit, PR ou print. Dados do cliente só em memória
+- Se o plano não bater com o código, **parar e perguntar**
+
+---
+
 ## Ciclo de trabalho (Categoria A — rotineiro)
 
 ```bash
@@ -92,6 +108,9 @@ docs/script/12-desbloqueios.md
 docs/script/13-rotas-er.md         ← rotas do ER e do motor usadas pelo script
 docs/script/14-analisar-proposta.md
 docs/script/15-fluxo-renegociacao.md ← fluxo da renegociação (etapas, regras, pendências)
+docs/painel-rd/especificacao.md     ← painel no RD: o que fazer
+docs/painel-rd/plano.md             ← painel no RD: tarefas, regras e decisões
+DESIGN.md                           ← visual do painel no RD (Parcela Já)
 PRIORIDADES.md                      ← prioridades funcionais
 README.md
 .github/SETUP.md                    ← configurações para o proprietário

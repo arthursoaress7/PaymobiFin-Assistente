@@ -548,6 +548,20 @@ O módulo de geração de acordos (`at*`) já possui:
 
 ---
 
+- [ ] **P4.19 — Painel de negociação no RD (Parcela Já)**
+
+  **Status:** Em andamento (26/12/2026). Entrega 1 (consulta) em desenvolvimento na branch `feature/painel-rd`  
+  **Objetivo:** consultar o cliente e, nas próximas entregas, registrar o acordo sem sair da conversa no RD.  
+  **Problema:** a equipe troca de tela para consultar o ER, anotar o acordo e colar as linhas no planilhão, o que toma tempo e abre espaço para erro de digitação.  
+  **Documentos:** [`especificacao.md`](./docs/painel-rd/especificacao.md), [`plano.md`](./docs/painel-rd/plano.md) e [`DESIGN.md`](./DESIGN.md).  
+  **Escopo da entrega 1:** painel móvel, busca do cliente e ficha com parcelas e atraso. Só consulta ao ER; as entregas 2 (acordo) e 3 (gravação) dependem da aprovação da anterior em uso real.  
+  **Regras próprias:** a seção 1 do plano prevalece sobre a autonomia da Categoria A (commit, push e PR só com aprovação; PR em rascunho com `sem-auto-merge`).  
+  **Critérios de aceite:** os da entrega 1 da especificação.  
+  **Decisão pendente:** D5 do plano (como identificar contratos renegociados).  
+  **Relacionado:** P4.12 (protocolos abertos pelo CAC) e P4.13 (testes automatizados).
+
+---
+
 ## Decisões do responsável (12/11/2026)
 
 | # | Tema | Decisão |
