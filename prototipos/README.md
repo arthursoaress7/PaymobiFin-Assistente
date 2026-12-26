@@ -1,0 +1,19 @@
+# Protótipos
+
+Telas para ver, testar e aprovar antes de escrever o código no script. Testes automáticos não ficam aqui: o lugar deles é `tests/`.
+
+## Regras
+
+- **Uma pasta por protótipo:** `prototipos/<nome>/`.
+- **Só dados fictícios.** O repositório é público: nada de nome, CPF, telefone, proposta ou valor de cliente real.
+- **Sem prints reais** do RD ou do ER, nem com os dados cobertos.
+- **Sem acesso a sistemas reais:** nenhuma chamada ao RD, ao ER ou a outro serviço.
+- **O script nunca depende de nada daqui.** `paymobifin-assistente.user.js` não carrega nem referencia arquivos desta pasta.
+
+## Lista
+
+Cada protótipo entra na tabela quando é criado. Situações: **em teste**, **aprovado** ou **descartado**.
+
+| Nome | Objetivo | Data | Situação |
+|---|---|---|---|
+| _Nenhum ainda_ | | | |

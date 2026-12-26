@@ -135,7 +135,7 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 | Tarefa | Entrega | Depende de |
 |---|---|---|
 | T0 | Documentos e demanda registrados | D6 |
-| T1 | Protótipo isolado | — |
+| T1 | Protótipo isolado | T0 |
 | T2 | Base de testes | T0, D4 |
 | T3 | Painel vazio no RD | T1 aprovado, D1 |
 | T4 | Leitura da conversa | T3 |
@@ -157,8 +157,9 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 ### T1 — Protótipo isolado
 
-- Pasta própria fora do repositório: `C:\dev\prototipo-painel-rd\`.
-- Uma página HTML que imita uma conversa genérica, sem copiar a tela do RD, com o painel por cima.
+- Um único arquivo, `prototipos/painel-rd/index.html`, na branch `feature/painel-rd`. Seguir as regras de `prototipos/README.md` e incluir o protótipo na tabela de lá, como "em teste".
+- Levar para dentro do arquivo só os tokens e classes usados. Não copiar o zip do design system para o repositório.
+- A página imita uma conversa genérica, sem copiar a tela do RD, com o painel por cima.
 - Dados fictícios e nenhum acesso a ER, RD ou internet.
 - Estados: vazio, CPF sugerido, buscando, lista de escolha, ficha, parcelas, renegociado, não verificado, sessão expirada, nenhum resultado e minimizado.
 - Um seletor fora do painel para trocar de estado.
@@ -247,6 +248,7 @@ Dois PRs:
 - Passar todos os critérios de aceite da entrega 1 da especificação.
 - Conferir se a análise e o encerramento com IA e o painel do ER continuam funcionando.
 - Atualizar `docs/script/` (novo documento do módulo `rn`), a tabela de prefixos e chaves do `instructions.md`, o `README.md` e o `PRIORIDADES.md`.
+- Atualizar a situação do protótipo em `prototipos/README.md` (aprovado ou descartado).
 - PR de `feature/painel-rd` para `development`, em rascunho.
 - Piloto com uma ou duas pessoas antes do PR de release.
 

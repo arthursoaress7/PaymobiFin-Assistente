@@ -51,6 +51,15 @@ Até autorização formal para refatoração:
 - **Não substituir implementações existentes** por alternativas sem justificativa técnica aprovada
 - **Não fazer melhorias** fora do escopo explicitamente solicitado
 
+### Diretórios de apoio
+
+Ficam fora do script, que nunca depende deles:
+
+| Diretório | Para quê |
+|---|---|
+| `prototipos/` | Telas para ver e aprovar antes do código. Uma pasta por protótipo, só com dados fictícios. Regras e situação de cada um em `prototipos/README.md` |
+| `tests/` | Testes automáticos, com o executor nativo do Node. Será criado na T2 do painel no RD (`docs/painel-rd/plano.md`) |
+
 ---
 
 ## 4. Hierarquia das instruções
@@ -542,6 +551,7 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 | `README.md` | Mudança visível ao usuário, nova dependência |
 | `docs/script/<módulo>.md` | Mudança de comportamento, nova função |
 | `docs/script/13-rotas-er.md` | Rota do ER ou do motor passa a ser usada, muda ou deixa de ser usada |
+| `prototipos/README.md` | Protótipo criado, aprovado ou descartado |
 | `PRIORIDADES.md` | Tarefa iniciada, concluída ou com decisão nova |
 | `CHANGELOG.md` | Gerado automaticamente no PR de release (`release-pr.yml`) |
 | `.github/SETUP.md` | Mudança nos workflows ou requisitos de configuração |
