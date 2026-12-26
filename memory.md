@@ -6,8 +6,8 @@
 
 - **Funciona:** script em produção. O painel novo no RD está no script só como moldura vazia (T3); o fluxo completo existe só no protótipo (`prototipos/painel-rd/index.html`), com dados fictícios.
 - **Concluído:** T1 e T3 do painel no RD (`docs/painel-rd/plano.md`) e protótipo do fluxo do acordo (entrega 2), aprovados em 26/12/2026.
-- **Próximo passo:** T2 (base de testes, com o CPF), ainda pendente. Depois, a T4. As regras testadas no protótipo são a base do script, sem reescrever.
-- **Push:** a T3 e a `feature/painel-rd` foram publicadas em 26/12/2026, a pedido do responsável. As demais tarefas seguem locais até a T10, salvo novo pedido.
+- **Próximo passo:** avaliar o PR da T2 (base de testes, com o CPF). Depois, a T4. As regras testadas no protótipo são a base do script, sem reescrever.
+- **Push:** a T3, a T2 e a `feature/painel-rd` foram publicadas em 26/12/2026, a pedido do responsável. As demais tarefas seguem locais até a T10, salvo novo pedido.
 
 ## Decisões
 

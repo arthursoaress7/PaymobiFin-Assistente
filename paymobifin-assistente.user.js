@@ -10561,6 +10561,7 @@
       const campo = cy => { const i = p.querySelector('[data-cy=cy-simple-form-' + cy + ']'); return i ? String(i.value || '').trim() : ''; };
       return { nome: campo('name'), cpf: campo('cpf'), email: campo('email') };
     }
+    /* rn:puro:inicio (testadas em tests/painel-rd-cpf.test.mjs) */
     const fmtCpf = t => { const d = String(t || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : ''; };
     // CPF válido (dígitos verificadores): evita pegar um telefone de 11 dígitos ("11987654321") como CPF
     const cpfValido = d => {
@@ -10569,6 +10570,7 @@
       const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
       return dv(9) === +d[9] && dv(10) === +d[10];
     };
+    /* rn:puro:fim */
     // CPF escrito na conversa: aceita 123.456.789-09, 12345678909, "123 456 789 09", "123.456.789.09", "cpf12345678909"
     // (separadores ponto, traço, barra, espaço ou sublinhado entre os grupos). Só vale se os dígitos verificadores
     // baterem; o primeiro CPF válido das mensagens passadas (na ordem da conversa).
