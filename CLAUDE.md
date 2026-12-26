@@ -109,6 +109,7 @@ docs/script/12-desbloqueios.md
 docs/script/13-rotas-er.md         ← rotas do ER e do motor usadas pelo script
 docs/script/14-analisar-proposta.md
 docs/script/15-fluxo-renegociacao.md ← fluxo da renegociação (etapas, regras, pendências)
+docs/script/16-painel-parcela-ja.md ← painel Parcela Já no RD: como funciona
 docs/painel-rd/especificacao.md     ← painel no RD: o que fazer
 docs/painel-rd/plano.md             ← painel no RD: tarefas, regras e decisões
 DESIGN.md                           ← visual do painel no RD (Parcela Já)

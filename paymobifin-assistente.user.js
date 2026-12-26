@@ -10561,7 +10561,7 @@
       const campo = cy => { const i = p.querySelector('[data-cy=cy-simple-form-' + cy + ']'); return i ? String(i.value || '').trim() : ''; };
       return { nome: campo('name'), cpf: campo('cpf'), email: campo('email') };
     }
-    /* rn:puro:inicio (testadas em tests/painel-rd-cpf.test.mjs) */
+    /* rn:puro:inicio (testadas em tests/painel-rd-cpf.test.mjs e tests/painel-rd-conversa.test.mjs) */
     const fmtCpf = t => { const d = String(t || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : ''; };
     // CPF válido (dígitos verificadores): evita pegar um telefone de 11 dígitos ("11987654321") como CPF
     const cpfValido = d => {
@@ -10570,7 +10570,6 @@
       const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
       return dv(9) === +d[9] && dv(10) === +d[10];
     };
-    /* rn:puro:fim */
     // CPF escrito na conversa: aceita 123.456.789-09, 12345678909, "123 456 789 09", "123.456.789.09", "cpf12345678909"
     // (separadores ponto, traço, barra, espaço ou sublinhado entre os grupos). Só vale se os dígitos verificadores
     // baterem; o primeiro CPF válido das mensagens passadas (na ordem da conversa).
@@ -10600,6 +10599,7 @@
       return r;
     };
     const propostaDe = msgs => { for (const m of msgs) { const x = m.texto.match(/proposta\D{0,20}(\d{4,6})\b/i); if (x) return x[1]; } return ''; };
+    /* rn:puro:fim */
     const dataDe = msgs => {
       for (let i = msgs.length - 1; i >= 0; i--) {
         const x = rdNorm(msgs[i].meta).match(/(\d{1,2})\s+([a-zç]+),?\s+(\d{4})/);
@@ -11370,12 +11370,12 @@
     };
 
     // painel Parcela Já: separado daqui; se falhar, a análise e o encerramento continuam
-    try { rnTelaIniciar(); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
+    try { rnTelaIniciar({ lista, nomeDoItem, cabecalho, nomeNoTopo, abertaE, telefonesAbertos, lerMensagens, cpfDe, propostaDe }); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
   }
 
   /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
      Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
-     Por enquanto só existe a Tela, vazia: não lê a conversa e não consulta o ER.
+     Por enquanto lê a conversa e sugere o que buscar; ainda não consulta o ER.
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
@@ -11401,6 +11401,108 @@
     return { tam: novo, pos };
   }
   /* rn:puro:fim */
+
+  /* ---- Conversa: lê contato, telefone, CPF e proposta citados na tela do RD. Não consulta o ER. ----
+     O RD troca o nome antes do telefone e das mensagens. Por isso cada telefone e cada mensagem que já esteve na tela tem
+     dono (a conversa em que apareceu): o que for de outra conversa nunca é usado nesta. Na dúvida, fica em branco. */
+  /* rn:puro:inicio (testadas em tests/painel-rd-conversa.test.mjs) */
+  const rnConversaFim8 = t => String(t || '').replace(/\D/g, '').slice(-8);
+  const rnConversaNova = () => ({ atual: null, clicado: null, vistos: { cards: [], tels: [] }, estavelDesde: 0, donoCard: new WeakMap(), donoTel: new Map() });
+  // mesma conversa: nome E telefone (dois contatos podem ter o mesmo nome); telefone ainda não lido não desempata
+  const rnConversaMesma = (a, b) => !!a && !!b && a.nome === b.nome && (!a.fone || !b.fone || a.fone === b.fone);
+  const rnConversaIguais = (a, b) => a.length === b.length && a.every((k, i) => k.ref === b[i].ref && k.texto === b[i].texto);
+  function rnConversaMarcar(s, cards, tels, dono) {
+    cards.forEach(k => { const d = s.donoCard.get(k.ref); if (!d || d.texto !== k.texto) s.donoCard.set(k.ref, { texto: k.texto, de: dono }); });
+    tels.forEach(t => { const f = rnConversaFim8(t); if (!s.donoTel.has(f)) s.donoTel.set(f, dono); });
+  }
+  // clique em outra conversa da lista: o que está na tela agora é da que estava aberta
+  function rnConversaClique(s, nome, l) {
+    const dono = s.clicado || s.atual || { nome: l.nome || '', fone: '' };
+    if (dono.nome === nome) return;
+    rnConversaMarcar(s, l.cards, l.tels, s.atual && s.atual.nome === dono.nome ? s.atual : dono);
+    s.clicado = { nome, fone: '' };
+  }
+  // l = o que está na tela: { nome, tels, cards: [{ ref, texto }], agora, estavel, espera }. Devolve o que mudou.
+  function rnConversaPasso(s, l) {
+    const ev = { mudou: false, telefone: false, mensagens: false };
+    if (!l.nome) return ev;
+    const fones = l.tels.map(rnConversaFim8);
+    let c = s.atual;
+    const homonimo = !!c && c.nome === l.nome && !!c.fone && fones.length > 0 && !fones.includes(c.fone);
+    if (!c || c.nome !== l.nome || homonimo) {
+      if (c) rnConversaMarcar(s, c.lidas ? [] : s.vistos.cards, c.fone ? [] : s.vistos.tels, c);   // o que ela mostrava e não deu tempo de ler
+      c = s.atual = { nome: l.nome, fone: '', tel: '', duvida: false, lidas: null, desde: l.agora };
+      ev.mudou = true;
+    }
+    if (!c.fone) {
+      const i = fones.findIndex(f => !s.donoTel.has(f) || rnConversaMesma(s.donoTel.get(f), c));
+      if (i >= 0) { c.fone = fones[i]; c.tel = l.tels[i]; c.duvida = false; s.donoTel.set(c.fone, c); ev.telefone = true; }
+      else if (!c.duvida && l.agora - c.desde >= l.espera) { c.duvida = true; ev.telefone = true; }
+    }
+    if (ev.mudou || !rnConversaIguais(l.cards, s.vistos.cards)) s.estavelDesde = l.agora;
+    s.vistos = { cards: l.cards, tels: l.tels };
+    const dono = k => { const d = s.donoCard.get(k.ref); return d && d.texto === k.texto ? d.de : null; };
+    const deOutra = l.cards.filter(k => dono(k) && !rnConversaMesma(dono(k), c)).length, desta = l.cards.some(k => rnConversaMesma(dono(k), c));
+    // todas trocadas de uma vez, com o nome ainda igual: pode ser a próxima conversa chegando. Espera mais para aceitar.
+    const espera = c.lidas && !desta ? l.espera : l.estavel;
+    if (l.cards.length && deOutra * 2 < l.cards.length && l.agora - s.estavelDesde >= espera && !(c.lidas && rnConversaIguais(l.cards, c.lidas))) {
+      rnConversaMarcar(s, l.cards, [], c);
+      c.lidas = l.cards; ev.mensagens = true;
+    }
+    return ev;
+  }
+  // CPFs e proposta citados. O telefone da própria conversa nunca é sugerido como CPF.
+  function rnConversaSugestao(msgs, fone, cpfDe, propostaDe) {
+    const cpfs = [];
+    let resto = msgs;
+    for (let c; cpfs.length < 5 && (c = cpfDe(resto));) {
+      const d = c.replace(/\D/g, ''), rx = new RegExp(d.split('').join('[\\s.\\-_/]{0,3}'), 'g');
+      if (rnConversaFim8(d) !== fone) cpfs.push(c);
+      resto = resto.map(m => ({ ...m, texto: String(m.texto || '').replace(rx, ' ') }));
+    }
+    return { cpf: cpfs[0] || '', cpfs: cpfs.length, proposta: propostaDe(msgs) };
+  }
+  // "(11) 912345678", o formato da planilha; fora do padrão, devolve só os números, para a pessoa corrigir
+  function rnConversaTelefone(t) {
+    let d = String(t || '').replace(/\D/g, '');
+    if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+    return { texto: d.length === 10 || d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : d, ok: /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(d) };
+  }
+  /* rn:puro:fim */
+
+  // Acompanha a conversa aberta e avisa o que mudou. "rd" traz as leituras que já existem em iniciarRD().
+  function rnConversaVigiar(rd, avisar) {
+    const s = rnConversaNova();
+    let semNome = 0, rapido = null;
+    const cartoes = () => [...document.querySelectorAll('#chat-show-messages .card')].map(ref => ({ ref, texto: ref.textContent }));
+    function ler() {
+      let nome = rd.nomeNoTopo();
+      if (!nome && s.atual && rd.abertaE(s.atual.nome)) nome = s.atual.nome;   // a lista foi filtrada; a conversa é a mesma
+      semNome = nome || !rd.cabecalho() ? 0 : semNome + 1;
+      if (semNome > 2) nome = '?';                                             // conversa fora da lista: vale o telefone
+      return { nome, tels: rd.telefonesAbertos(), cards: cartoes(), agora: Date.now(), estavel: CONFIG.RD_BOTAO_MS, espera: CONFIG.RD_ESPERA_TELEFONE * 1000 };
+    }
+    function passo() {
+      try {
+        const ev = rnConversaPasso(s, ler());
+        if (ev.mensagens || (ev.telefone && s.atual.lidas)) s.atual.sugestao = rnConversaSugestao(rd.lerMensagens(true), s.atual.fone, rd.cpfDe, rd.propostaDe);
+        if (ev.mudou || ev.telefone || ev.mensagens) avisar(ev, s.atual);
+      } catch (e) { console.warn('[PaymobiFin] painel Parcela Já: leitura da conversa', e && e.message); }
+    }
+    document.addEventListener('click', ev => {
+      try {
+        const l = rd.lista(), it = l && [...l.children].find(x => x.contains(ev.target));
+        if (!it) return;
+        rnConversaClique(s, rd.nomeDoItem(it), ler());
+      } catch (_) { return; }
+      // logo depois do clique, confere mais vezes: a ficha da conversa anterior sai assim que o nome muda
+      clearInterval(rapido);
+      const fim = Date.now() + CONFIG.RD_ESPERA_TELEFONE * 1000;
+      rapido = setInterval(() => { passo(); if (Date.now() > fim) clearInterval(rapido); }, CONFIG.POLL_PRINCIPAL);
+    }, true);
+    setInterval(passo, CONFIG.RD_BOTAO_MS);
+    passo();
+  }
 
   // só os tokens e as classes usados até aqui; os demais entram com a tarefa que precisar deles
   const RN_CSS = `
@@ -11461,7 +11563,7 @@
 }
 `;
 
-  function rnTelaIniciar() {
+  function rnTelaIniciar(rd) {
     if (document.getElementById('parcela-ja')) return;
     const casa = document.createElement('div');
     casa.id = 'parcela-ja';
@@ -11480,14 +11582,7 @@
       <div class="rn-moldura"><section class="pj-painel" aria-label="Parcela Já">
         <div class="pj-painel__topo" tabindex="0" role="group" aria-label="Mover painel: arraste ou use as setas">${ic('alca')}<h3>Parcela Já</h3>
           <button type="button" data-acao="minimizar" aria-label="Minimizar painel" title="Minimizar">${ic('menos')}</button></div>
-        <div class="rn-corpo">
-          <form class="rn-busca" novalidate>
-            <div class="pj-campo"><label for="rn-tipo">Buscar por</label><select class="pj-entrada" id="rn-tipo"><option>CPF</option><option>Proposta</option><option>Nome</option></select></div>
-            <div class="pj-campo"><label for="rn-valor">CPF</label><input class="pj-entrada pj-num" id="rn-valor" autocomplete="off" inputmode="numeric" placeholder="000.000.000-00"></div>
-            <button class="pj-botao" aria-disabled="true" aria-describedby="rn-ajuda">Buscar</button>
-            <span class="pj-ajuda" id="rn-ajuda">A busca ainda não está disponível nesta versão.</span></form>
-          <div class="pj-campo"><label for="rn-contato">Número Contato</label><input class="pj-entrada pj-num" id="rn-contato" autocomplete="off" inputmode="tel"></div>
-        </div>
+        <div class="rn-corpo"></div>
       </section>${ALCAS.map(htmlAlca).join('')}</div>
       <div class="rn-escudo" hidden></div>
       <button type="button" class="rn-reabrir" data-acao="reabrir" hidden>${ic('abrir')}Abrir Parcela Já</button></div>`;
@@ -11496,7 +11591,7 @@
     catch (_) { const st = document.createElement('style'); st.textContent = RN_CSS; raiz.prepend(st); }
 
     const $ = s => raiz.querySelector(s);
-    const painel = $('.pj-painel'), topo = $('.pj-painel__topo'), reabrir = $('.rn-reabrir'), moldura = $('.rn-moldura'), escudo = $('.rn-escudo');
+    const painel = $('.pj-painel'), topo = $('.pj-painel__topo'), corpo = $('.rn-corpo'), reabrir = $('.rn-reabrir'), moldura = $('.rn-moldura'), escudo = $('.rn-escudo');
     const alcas = [...raiz.querySelectorAll('.rn-alca')];
     const janela = () => ({ w: window.innerWidth, h: window.innerHeight });
 
@@ -11519,14 +11614,70 @@
       if (foco) { GM_setValue('rnMin', sim); (sim ? reabrir : topo).focus(); }
     }
 
-    /* ---- busca: só a aparência; ler a conversa e consultar o ER são as próximas tarefas ---- */
+    /* ---- estado da tela: só em memória. "conversa" é a aberta no RD; "e" é o que está no painel ---- */
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    let conversa = null, e;
+    const sugerido = tipo => { const s = (conversa && conversa.sugestao) || {}; return (tipo === 'CPF' ? s.cpf : tipo === 'Proposta' ? s.proposta : '') || ''; };
+    function limpo() {
+      const tipo = !sugerido('CPF') && sugerido('Proposta') ? 'Proposta' : 'CPF', valor = sugerido(tipo);
+      return { fase: 'busca', tipo, valor, sugerido: !!valor, mexeu: false, contato: conversa && conversa.tel ? rnConversaTelefone(conversa.tel).texto : '', contatoMao: false };
+    }
+
+    function htmlBusca() {
+      const n = (conversa && conversa.sugestao && conversa.sugestao.cpfs) || 0;
+      const ajuda = !e.sugerido ? 'Busque por CPF, proposta ou nome.' : e.tipo === 'Proposta' ? 'Proposta citada na conversa: confira.'
+        : n > 1 ? `A conversa tem ${n} CPFs. Este é o primeiro: confira.` : 'CPF sugerido pela conversa: confira.';
+      return `<form class="rn-busca" novalidate>
+        <div class="pj-campo"><label for="rn-tipo">Buscar por</label><select class="pj-entrada" id="rn-tipo">${['CPF', 'Proposta', 'Nome'].map(t => `<option${t === e.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="pj-campo"><label for="rn-valor">${e.tipo}</label><input class="pj-entrada pj-num" id="rn-valor" autocomplete="off" ${e.tipo === 'Nome' ? '' : 'inputmode="numeric" '}placeholder="${{ CPF: '000.000.000-00', Proposta: '000000', Nome: 'Nome do cliente' }[e.tipo]}" value="${esc(e.valor)}" aria-describedby="rn-ajuda"></div>
+        <button class="pj-botao" aria-disabled="true" aria-describedby="rn-espera">Buscar</button><span class="pj-ajuda" id="rn-ajuda">${ajuda}</span>
+        <span class="pj-ajuda" id="rn-espera">A busca ainda não está disponível nesta versão.</span></form>`;
+    }
+    function ajudaContato() {
+      if (e.contatoMao) return 'Digitado por você.';
+      if (!conversa) return 'Abra uma conversa ou digite.';
+      if (!conversa.tel) return conversa.duvida ? 'Não confirmei o telefone desta conversa: digite.' : 'Lendo o telefone da conversa…';
+      return rnConversaTelefone(conversa.tel).ok ? 'Preenchido pela conversa. Corrija se precisar.' : 'O número da conversa está fora do padrão (DDD + número): confira.';
+    }
+    const htmlContato = () => `<div class="pj-campo"><label for="rn-contato">Número Contato</label><input class="pj-entrada pj-num" id="rn-contato" autocomplete="off" inputmode="tel" value="${esc(e.contato)}" aria-describedby="rn-ajuda-contato"><span class="pj-ajuda" id="rn-ajuda-contato">${ajudaContato()}</span></div>`;
+
+    // foco: seletor de quem recebe o foco depois de redesenhar; sem ele, volta ao começo
+    function desenhar(foco) {
+      corpo.innerHTML = htmlBusca() + htmlContato();
+      if (!foco) corpo.scrollTop = 0;
+      else { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); } }
+      posicionar();
+    }
+    // redesenho que não foi pedido pela pessoa: mantém o foco e o cursor onde estavam
+    function redesenhar() {
+      const ativo = raiz.activeElement, id = ativo && corpo.contains(ativo) && ativo.id, p = id && ativo.selectionStart, rolagem = corpo.scrollTop;
+      desenhar(id ? '#' + id : ''); corpo.scrollTop = rolagem;
+      if (p != null && p !== false) try { $('#' + id).setSelectionRange(p, p); } catch (_) {}
+    }
+
+    /* ---- conversa: trocou, limpa tudo (P3); telefone e sugestão entram quando forem desta conversa ---- */
+    function aoMudarConversa(ev, c) {
+      conversa = c;
+      if (ev.mudou) { e = limpo(); return desenhar(); }
+      if (ev.telefone && !e.contatoMao) e.contato = c.tel ? rnConversaTelefone(c.tel).texto : '';
+      if (ev.mensagens && e.fase === 'busca' && !e.mexeu) { const { tipo, valor, sugerido: s } = limpo(); Object.assign(e, { tipo, valor, sugerido: s }); }
+      redesenhar();
+    }
+
     raiz.addEventListener('submit', ev => ev.preventDefault());   // sem isto, o Enter recarregaria a página do RD
+    raiz.addEventListener('input', ev => {
+      const t = ev.target;
+      if (t.id === 'rn-contato') { e.contato = t.value; if (!e.contatoMao) { e.contatoMao = true; $('#rn-ajuda-contato').textContent = ajudaContato(); } }
+      if (t.id === 'rn-valor') {
+        if (e.tipo === 'CPF' && t.selectionStart === t.value.length) t.value = t.value.replace(/\D/g, '').slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, '$1-$2');
+        e.valor = t.value; e.mexeu = true;
+        if (e.sugerido) { e.sugerido = false; redesenhar(); }
+      }
+    });
     raiz.addEventListener('change', ev => {
       if (ev.target.id !== 'rn-tipo') return;
-      const tipo = ev.target.value, v = $('#rn-valor');
-      $('label[for=rn-valor]').textContent = tipo;
-      v.value = ''; v.placeholder = { CPF: '000.000.000-00', Proposta: '000000', Nome: 'Nome do cliente' }[tipo];
-      v.inputMode = tipo === 'Nome' ? 'text' : 'numeric';
+      const tipo = ev.target.value, valor = sugerido(tipo);
+      Object.assign(e, { tipo, valor, sugerido: !!valor, mexeu: true }); desenhar('#rn-tipo');
     });
     raiz.addEventListener('click', ev => {
       const b = ev.target.closest('[data-acao]');
@@ -11608,6 +11759,8 @@
     window.addEventListener('resize', posicionar);
     document.body.appendChild(casa);
     minimizar(GM_getValue('rnMin', false) === true);
+    e = limpo(); desenhar();
+    rnConversaVigiar(rd, aoMudarConversa);
   }
 
   /* ================= BOLETO+ (bp): ACESSO AO APP — paymobi.com.br, SOMENTE LEITURA =================

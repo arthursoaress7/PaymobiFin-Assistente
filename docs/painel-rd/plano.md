@@ -21,7 +21,7 @@ Valem acima da autonomia de Categoria A do `instructions.md`, por decisão do re
 6. **Dados reais nunca** em código, teste, log, commit, PR ou print. O repositório é público. Testes automáticos usam dados fictícios.
 7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini.
 8. Se algo do plano não bater com o código, **parar e perguntar**.
-9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceção:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`.
+9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceções:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`. No mesmo dia, ele autorizou executar de uma vez a T4 a T8 e o acordo, em commits locais na `feature/painel-rd-t4-consulta-e-acordo`, sem push, PR nem merge.
 
 ### Nome Parcela Já
 
@@ -215,6 +215,8 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 **Testes:** CPF com e sem pontuação, CPF inválido, telefone que parece CPF, mais de um CPF e conversa sem dados.
 
 **Pronto quando:** cinco trocas rápidas de conversa não deixam dado da anterior.
+
+**Situação:** implementada em 26/12/2026, só em commit local. Testada em página simulada, inclusive com cinco trocas rápidas. Falta conferir no RD real.
 
 ### T5 — Busca e escolha
 
