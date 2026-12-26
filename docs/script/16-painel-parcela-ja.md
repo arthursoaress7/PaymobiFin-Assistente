@@ -73,6 +73,27 @@ Só no clique em “Buscar” (ou Enter). Usa `erMesa`, a mesma consulta da aná
 
 ---
 
+## Ficha do cliente
+
+Ao abrir a proposta, consulta o cadastro (`MesaAnaliseCliente`) e o detalhe (`DetalheProposta` e, se faltar algo, `MesaAnaliseProposta`). Tudo por GET. **Não abre protocolo.**
+
+| Campo | Origem |
+|---|---|
+| Nome | Cadastro; sem ele, a Mesa |
+| CPF | Cadastro |
+| Proposta, situação, data e filial | Mesa |
+| IMEI | Detalhe, só com 14 a 16 números |
+| Vendedor | Detalhe, rótulo “Digitador” |
+
+- **CPF do cadastro diferente do buscado:** a ficha não abre.
+- **Cadastro sem CPF:** a ficha abre com o alerta “CPF não conferido”.
+- **Nome da Mesa diferente do cadastro:** a ficha avisa.
+- Campo que não veio fica em branco, com aviso. Nunca lê o campo vizinho nem estima.
+- Toda ficha mostra o aviso do contrato original, a fonte e a hora. O painel **nunca** diz se o contrato foi renegociado.
+- Cada campo tem um botão de copiar.
+
+---
+
 ## Testes
 
 `node --test tests/*.test.mjs`, só com dados fictícios.

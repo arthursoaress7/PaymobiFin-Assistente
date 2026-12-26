@@ -177,8 +177,8 @@ Função = onde a rota aparece (pode ser uma função interna).
 | Rota do ER | Resposta | Funções | Módulo |
 |---|---|---|---|
 | `/MesaCredito/MesaCreditoLista` | HTML | `erGuardarBase`, `erMesa` (também pelo painel Parcela Já, `rnDadosBuscar`), busca (`pg`), `bsMesa` (também pela lista PEFIN) | Base / RD / Busca / PEFIN |
-| `/MesaCredito/MesaAnaliseCliente` | HTML | `buscarDetalhe`, `dadosCliente`, `erCadastro`, `pfMontar` (cadastro e endereço) | Diário / Aba Cliente / RD / PEFIN |
-| `/MesaCredito/MesaAnaliseProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor` | Diário / RD |
+| `/MesaCredito/MesaAnaliseCliente` | HTML | `buscarDetalhe`, `dadosCliente`, `erCadastro` (também pelo painel Parcela Já), `pfMontar` (cadastro e endereço) | Diário / Aba Cliente / RD / PEFIN |
+| `/MesaCredito/MesaAnaliseProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor`, `rnDadosDetalhe` | Diário / RD |
 | `/MesaCredito/DetalheProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor` | Diário / RD |
 | `/MesaCredito/MesaAnaliseMobFacil` | HTML (iframe do motor) | `coletarEtapas` | Coleta |
 | `/FilaPendencias/FilaPendenciasLista` | HTML | `pdLista` | Pendências |

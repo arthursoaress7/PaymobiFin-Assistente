@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { funcoesDoScript } from './apoio.mjs';
 
-const { rnDadosTermo, rnDadosErro, rnDadosPropostas, cpfValido } = funcoesDoScript('rnDadosTermo', 'rnDadosErro', 'rnDadosPropostas', 'cpfValido');
+const { rnDadosTermo, rnDadosErro, rnDadosPropostas, rnDadosMontar, rnDadosVendedor, rnDadosImei, cpfValido, fmtCpf } = funcoesDoScript('rnDadosTermo', 'rnDadosErro', 'rnDadosPropostas', 'rnDadosMontar', 'rnDadosVendedor', 'rnDadosImei', 'cpfValido', 'fmtCpf');
 const termo = (tipo, valor, fones = []) => rnDadosTermo(tipo, valor, fones, cpfValido);
 
 test('termo aceito em cada tipo de busca', () => {
@@ -48,4 +48,26 @@ test('ordem, destaque e repetidas', () => {
   assert.equal(rnDadosPropostas([linha('1', 'Cancelada', '')], 'CPF', 'x').sugerida, '');
   assert.deepEqual(rnDadosPropostas(linhas, 'Proposta', '3').itens.map(i => i.proposta), ['3']);
   assert.deepEqual(rnDadosPropostas(linhas, 'Proposta', '9').itens, []);
+});
+
+test('vendedor e IMEI lidos do detalhe', () => {
+  assert.equal(rnDadosVendedor('0000000000 VENDEDOR EXEMPLO - LOJA EXEMPLO'), 'VENDEDOR EXEMPLO');
+  assert.equal(rnDadosVendedor(''), '');
+  assert.equal(rnDadosImei('000000000000000'), '000000000000000');
+  for (const t of ['', '123', '(11) 900000000', 'não informado']) assert.equal(rnDadosImei(t), '', t);
+});
+
+const P = { proposta: '10101', situacao: 'Efetivada', data: '10/08/2026', nome: 'CLIENTE EXEMPLO', filial: 'Loja' }, DET = { vendedor: 'VENDEDOR', imei: '000000000000000', falhou: false };
+test('ficha: campos, CPF de outra pessoa e dados que faltam', () => {
+  const m = (cad, det = DET, cpf = '12345678909', p = P) => rnDadosMontar(p, cad, det, cpf, fmtCpf);
+  const { consultadoEm, ...c } = m({ nome: 'Cliente Exemplo', cpf: '12345678909' }).cliente;
+  assert.ok(Date.now() - consultadoEm < 1000);
+  assert.deepEqual(c, { fonte: 'ER', contrato: 'original', proposta: '10101', situacao: 'Efetivada', data: '10/08/2026', nome: 'Cliente Exemplo', cpf: '123.456.789-09', imei: '000000000000000', filial: 'Loja', vendedor: 'VENDEDOR', parcelas: null, avisos: [] });
+  assert.deepEqual(m({ nome: 'Cliente Exemplo', cpf: '11144477735' }), { erro: 'outroCpf' });
+  assert.equal(m({ nome: 'Cliente Exemplo', cpf: '11144477735' }, DET, '').cliente.cpf, '111.444.777-35');   // busca por proposta ou nome
+  assert.equal(m({ nome: 'Cliente Exemplo', cpf: '' }).cliente.cpf, '');
+  assert.match(m(null).cliente.avisos[0], /cadastro/);
+  assert.match(m({ nome: 'Outra Pessoa', cpf: '12345678909' }).cliente.avisos[0], /nome na Mesa/);
+  assert.deepEqual(m({ nome: 'Cliente Exemplo da Silva', cpf: '12345678909' }).cliente.avisos, []);   // a Mesa pode cortar o nome
+  assert.match(m({ nome: 'Cliente Exemplo', cpf: '12345678909' }, { vendedor: '', imei: '', falhou: true }).cliente.avisos[0], /não respondeu/);
 });

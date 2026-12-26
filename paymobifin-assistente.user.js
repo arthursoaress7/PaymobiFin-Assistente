@@ -11370,12 +11370,12 @@
     };
 
     // painel Parcela Já: separado daqui; se falhar, a análise e o encerramento continuam
-    try { rnTelaIniciar({ lista, nomeDoItem, cabecalho, nomeNoTopo, abertaE, telefonesAbertos, lerMensagens, cpfDe, propostaDe, cpfValido, erMesa }); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
+    try { rnTelaIniciar({ lista, nomeDoItem, cabecalho, nomeNoTopo, abertaE, telefonesAbertos, lerMensagens, cpfDe, propostaDe, cpfValido, fmtCpf, erMesa, erCadastro, erReq, erDoc, erTxt, erRotulo, erLogin }); } catch (e) { console.warn('[PaymobiFin] painel Parcela Já', e && e.message); }
   }
 
   /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
      Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
-     Lê a conversa, sugere o que buscar e procura a proposta no ER, só com GET e só no clique.
+     Lê a conversa, sugere o que buscar e mostra a ficha da proposta no ER, só com GET e só no clique.
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
@@ -11529,7 +11529,45 @@
     const efetivada = tipo === 'CPF' && itens.length > 1 && itens.find(l => rnDadosEfetivada(l.situacao));
     return { itens, sugerida: efetivada ? efetivada.proposta : '' };
   }
+  const rnDadosVendedor = t => t.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "000 NOME - LOJA" → "NOME", como em erVendedor
+  const rnDadosImei = t => { const n = t.replace(/\D/g, ''); return /^\d{14,16}$/.test(n) ? n : ''; };
+  // Junta a linha da Mesa (p), o cadastro (cad, ou null) e o detalhe. O que não veio fica em branco, com aviso (F5).
+  // CPF do cadastro diferente do buscado: não há ficha.
+  function rnDadosMontar(p, cad, det, cpfBuscado, fmtCpf) {
+    const cpf = cad ? fmtCpf(cad.cpf) : '', chave = t => String(t || '').normalize('NFD').replace(/[^A-Za-z ]/g, '').replace(/ +/g, ' ').trim().toLowerCase();
+    if (cpfBuscado && cpf && cpf.replace(/\D/g, '') !== cpfBuscado) return { erro: 'outroCpf' };
+    const nome = (cad && cad.nome) || p.nome, avisos = [], a = chave(nome), b = chave(p.nome);
+    if (a && b && !a.startsWith(b) && !b.startsWith(a)) avisos.push('O nome na Mesa de Crédito é outro: ' + p.nome + '. Confira antes de continuar.');
+    if (!cad) avisos.push('Não consegui ler o cadastro do cliente no ER.');
+    if (det.falhou && (!det.vendedor || !det.imei)) avisos.push('O ER não respondeu ao detalhe da proposta: IMEI e vendedor podem existir.');
+    return { cliente: { fonte: 'ER', contrato: 'original', consultadoEm: Date.now(), proposta: p.proposta, situacao: p.situacao, data: p.data, nome, cpf, imei: det.imei, filial: p.filial, vendedor: det.vendedor, parcelas: null, avisos } };
+  }
   /* rn:puro:fim */
+  // valor do rótulo. Rótulo presente e vazio (<dt>Digitador</dt><dd> </dd>) = sem dado: nunca lê o campo vizinho
+  function rnDadosRotulo(rd, doc, rotulo) {
+    const dts = [...doc.querySelectorAll('dt')].filter(x => rd.erTxt(x.textContent).replace(/\s*:$/, '').toLowerCase() === rotulo);
+    if (!dts.length) return rd.erRotulo(doc, rotulo);
+    return dts.map(x => x.nextElementSibling).map(d => (d && d.tagName === 'DD' ? rd.erTxt(d.textContent) : '')).find(Boolean) || '';
+  }
+  async function rnDadosDetalhe(rd, proposta) {
+    const d = { vendedor: '', imei: '', falhou: false };
+    for (const rota of ['/MesaCredito/DetalheProposta', '/MesaCredito/MesaAnaliseProposta']) {
+      const r = await rd.erReq(rota, { lngProposta: proposta });
+      if (!r.ok || !r.texto) { d.falhou = true; continue; }
+      if (rd.erLogin(r.texto)) return { erro: 'sessao' };
+      const doc = rd.erDoc(r.texto);
+      d.vendedor = d.vendedor || rnDadosVendedor(rnDadosRotulo(rd, doc, 'digitador'));
+      d.imei = d.imei || rnDadosImei(rnDadosRotulo(rd, doc, 'imei'));
+      if (d.vendedor && d.imei) break;
+    }
+    return d;
+  }
+  async function rnDadosFicha(rd, p, cpfBuscado) {
+    const [cad, det] = await Promise.all([rd.erCadastro(p.proposta), rnDadosDetalhe(rd, p.proposta)]);
+    if (det.erro) return det;
+    if (!cad && det.falhou && !det.vendedor && !det.imei) return { erro: 'resposta' };
+    return rnDadosMontar(p, cad, det, cpfBuscado, rd.fmtCpf);
+  }
   async function rnDadosBuscar(rd, tipo, termo) {
     const r = await rd.erMesa(termo);
     return r.erro ? { erro: rnDadosErro(r.erro) } : rnDadosPropostas(r.linhas, tipo, termo);
@@ -11672,6 +11710,7 @@
       ok: '<path d="M20 6 9 17l-5-5"/>',
       alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
       info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+      copiar: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
       fechado: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     };
     const ic = n => `<svg class="pj-ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -11726,10 +11765,12 @@
       acesso: ['perigo', 'Esta conta não consulta a Mesa de Crédito', 'Entre no ER com uma conta que tenha acesso.'],
       resposta: ['perigo', 'O ER não respondeu', 'Aguarde um pouco e tente de novo.', 'Tentar de novo'],
       formato: ['perigo', 'O ER respondeu sem a lista de propostas', 'Confira no ER se a Mesa de Crédito abre e tente de novo.', 'Tentar de novo'],
+      outroCpf: ['perigo', 'O CPF do cadastro é diferente do buscado', 'A ficha não foi aberta. Confira a proposta no ER.'],
       nada: ['informacao', 'Nenhuma proposta encontrada', 'Confira o dado com o cliente.'],
     };
     const aviso = (v, titulo, texto, botao, acao = 'buscar') => `<div class="pj-aviso pj-aviso--${v}" role="${v === 'perigo' ? 'alert' : 'status'}">${ic(v === 'informacao' ? 'info' : 'alerta')}
       <div><strong>${titulo}</strong>${texto}${botao ? `<br><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="${acao}">${botao}</button>` : ''}</div></div>`;
+    const copiar = (rotulo, valor) => `<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copiar="${esc(valor)}" data-rotulo="${rotulo}" aria-label="Copiar ${rotulo}" title="Copiar ${rotulo}">${ic('copiar')}</button>`;
     const selo = s => !s ? '' : rnDadosEfetivada(s) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}${esc(s)}</span>` : `<span class="pj-selo">${ic('fechado')}${esc(s)}</span>`;
     const sugerido = tipo => { const s = (conversa && conversa.sugestao) || {}; return (tipo === 'CPF' ? s.cpf : tipo === 'Proposta' ? s.proposta : '') || ''; };
     function limpo() {
@@ -11739,7 +11780,7 @@
 
     function htmlBusca() {
       const n = (conversa && conversa.sugestao && conversa.sugestao.cpfs) || 0;
-      const ocupado = e.fase === 'buscando', ajuda = ocupado ? 'Buscando no ER…' : e.erroCampo || (!e.sugerido ? 'Busque por CPF, proposta ou nome.' : e.tipo === 'Proposta' ? 'Proposta citada na conversa: confira.'
+      const ocupado = e.fase === 'buscando' || e.fase === 'abrindo', ajuda = e.fase === 'abrindo' ? 'Abrindo a ficha…' : ocupado ? 'Buscando no ER…' : e.erroCampo || (!e.sugerido ? 'Busque por CPF, proposta ou nome.' : e.tipo === 'Proposta' ? 'Proposta citada na conversa: confira.'
         : n > 1 ? `A conversa tem ${n} CPFs. Este é o primeiro: confira.` : 'CPF sugerido pela conversa: confira.');
       return `<form class="rn-busca" novalidate>
         <div class="pj-campo"><label for="rn-tipo">Buscar por</label><select class="pj-entrada" id="rn-tipo">${['CPF', 'Proposta', 'Nome'].map(t => `<option${t === e.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -11756,11 +11797,14 @@
         ${n > vistos.length ? `<span class="pj-ajuda">Mostrando as ${vistos.length} mais recentes. Busque pelo nome completo, CPF ou proposta.</span>` : ''}</div>`;
     }
     function htmlFicha() {
-      const c = e.cliente;
+      const c = e.cliente, linhas = [['CPF', c.cpf, 1], ['Proposta', c.proposta, 1], ['Data', c.data, 1], ['IMEI', c.imei, 1], ['Filial', c.filial], ['Vendedor', c.vendedor]];
+      const faltam = linhas.filter(l => !l[1]).map(l => (l[0] === 'CPF' || l[0] === 'IMEI' ? l[0] : l[0].toLowerCase()));
       return `<div class="rn-linha"><span class="pj-ajuda">Busca: ${e.tipo} ${esc(e.valor)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="nova">Nova busca</button></div>
         ${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
-        <div class="rn-bloco"><h4 tabindex="-1">${esc(c.nome)}</h4><div>${selo(c.situacao)}</div>
-        <dl class="rn-dados">${[['Proposta', c.proposta], ['Data', c.data], ['Filial', c.filial]].map(([r, v]) => `<div><dt>${r}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>${htmlContato()}
+        ${c.cpf ? '' : aviso('alerta', 'CPF não conferido', 'O cadastro do ER não trouxe o CPF. Confirme quem é o cliente antes de continuar.')}
+        <div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1">${esc(c.nome) || 'Nome não informado'}</h4>${c.nome ? copiar('nome', c.nome) : ''}</div><div>${selo(c.situacao)}</div>
+        <dl class="rn-dados">${linhas.map(([r, v, n]) => `<div><dt>${r}</dt><dd class="${n ? 'pj-num' : ''}">${esc(v) || '<span class="rn-so-leitor">Não informado</span>'}</dd>${v ? copiar(r, v) : ''}</div>`).join('')}</dl>
+        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlContato()}
         <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>`;
     }
     function ajudaContato() {
@@ -11801,7 +11845,7 @@
 
     /* ---- busca e escolha: só no clique (ou Enter) ---- */
     async function buscar() {
-      if (e.fase === 'buscando') return;
+      if (e.fase === 'buscando' || e.fase === 'abrindo') return;
       const t = rnDadosTermo(e.tipo, e.valor, [conversa && conversa.tel, e.contato], rd.cpfValido);
       Object.assign(e, { fase: 'busca', mexeu: true, erroCampo: t.erro, erro: '', lista: [], sugerida: '' });
       if (t.erro) return desenhar('#rn-valor');
@@ -11816,10 +11860,24 @@
       if (r.itens.length === 1 && e.tipo !== 'Nome') return escolher(r.itens[0]);
       Object.assign(e, { fase: 'lista', lista: r.itens, sugerida: r.sugerida }); desenhar('.rn-bloco h4');
     }
-    function escolher(p) {
-      seq++;
-      Object.assign(e, { fase: 'ficha', cliente: p, hora: agora() });
+    // a ficha só aparece depois de conferir o CPF do cadastro
+    async function escolher(p) {
+      const minha = ++seq, volta = e.lista.length ? 'lista' : 'busca', t = e.tipo === 'CPF' ? e.valor.replace(/\D/g, '') : '';
+      Object.assign(e, { fase: 'abrindo', erro: '' }); desenhar('#rn-buscar'); falar('Abrindo a ficha');
+      let r;
+      try { r = await rnDadosFicha(rd, p, t); }
+      catch (x) { console.warn('[PaymobiFin] painel Parcela Já: ficha', x && x.message); r = { erro: 'resposta' }; }
+      if (minha !== seq) return;
+      falar('');
+      if (r.erro) { Object.assign(e, { fase: volta, erro: r.erro }); return desenhar('#rn-valor'); }
+      Object.assign(e, { fase: 'ficha', cliente: r.cliente, hora: agora() });
       desenhar('.rn-bloco h4'); corpo.scrollTop = 0;
+    }
+    function copiarValor(b) {
+      let ok = true;
+      try { GM_setClipboard(b.dataset.copiar, 'text'); } catch (_) { ok = false; }
+      b.innerHTML = ic(ok ? 'ok' : 'alerta'); falar(ok ? b.dataset.rotulo + ' copiado' : 'Não foi possível copiar. Selecione o texto e copie.');
+      setTimeout(() => { b.innerHTML = ic('copiar'); }, 1500);
     }
     function novaBusca() {
       seq++; e = { ...limpo(), valor: '', sugerido: false, mexeu: true, contato: e.contato, contatoMao: e.contatoMao }; desenhar('#rn-valor');
@@ -11843,6 +11901,7 @@
     raiz.addEventListener('click', ev => {
       const b = ev.target.closest('button');
       if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      if (b.dataset.copiar) return copiarValor(b);
       if (b.dataset.escolher) { const p = e.lista.find(c => c.proposta === b.dataset.escolher); return p && escolher(p); }
       const acao = ACOES[b.dataset.acao]; if (acao) acao(b);
     });

@@ -239,6 +239,8 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 **Pronto quando:** os campos batem com o ER em três clientes conferidos por você na tela, sem registrar os dados.
 
+**Situação:** implementada em 26/12/2026, só em commit local, e testada em página simulada. Falta conferir os três clientes no ER real.
+
 ### T7 — Parcelas e atraso
 
 Dois PRs:

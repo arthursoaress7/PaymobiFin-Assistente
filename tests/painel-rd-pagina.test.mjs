@@ -176,4 +176,52 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       assert.deepEqual(await p.na(() => [document.activeElement.id, !!teste.um('img')]), ['escrever', false]);
     }));
   });
+
+  describe('ficha', () => {
+    const buscar = p => p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, CPF.a);
+    const FALTA = ['MesaAnaliseCliente', 'DetalheProposta', 'MesaAnaliseProposta'];
+
+    test('mostra os campos, a fonte e a hora, e copia cada um', () => com({ clientes: [cliente('10101')] }, async p => {
+      await buscar(p); await p.vejo('Fonte: ER, contrato original. Consultado às ');
+      assert.equal(await p.na(() => teste.texto('.rn-dados')), 'CPF 123.456.789-09 Proposta 10101 Data 10/08/2026 IMEI 000000000000000 Filial Loja Exemplo Vendedor VENDEDOR EXEMPLO');
+      await p.na(() => teste.um('.rn-corpo').querySelectorAll('[data-copiar]').forEach(b => b.click()));
+      assert.deepEqual(await p.na(() => teste.copiados), ['Cliente Exemplo A', CPF.a, '10101', '10/08/2026', '000000000000000', 'Loja Exemplo', 'VENDEDOR EXEMPLO']);
+      assert.deepEqual((await pedidos(p)).sort(), ['DetalheProposta', 'MesaAnaliseCliente', 'MesaCreditoLista']);   // nada do CAC
+    }));
+
+    test('sem acesso à cópia, avisa', () => com({ clientes: [cliente('10101')], cenario: { semCopia: true } }, async p => {
+      await buscar(p); await p.vejo('Fonte: ER'); await p.na(() => teste.clicar('[data-copiar]'));
+      assert.match(await p.na(() => teste.texto('#rn-fala')), /Não foi possível copiar/);
+    }));
+
+    test('campo que o ER não trouxe fica em branco, com aviso, sem pegar o vizinho', () => com({ clientes: [cliente('10101', { vendedor: '', imei: '' })] }, async p => {
+      await buscar(p); await p.vejo('O ER não informou: IMEI, vendedor.');
+      assert.match(await p.na(() => teste.texto('.rn-dados')), /IMEI Não informado .* Vendedor Não informado$/);
+    }));
+
+    test('CPF do cadastro diferente do buscado: não abre a ficha', () => com({ clientes: [cliente('10101', { cpfCadastro: CPF.b })] }, async p => {
+      await buscar(p); await p.vejo('O CPF do cadastro é diferente do buscado');
+      assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|111\.444/);
+    }));
+
+    test('cadastro sem CPF: ficha com alerta', () => com({ clientes: [cliente('10101', { cpfCadastro: '' })] }, async p => {
+      await buscar(p); await p.vejo('CPF não conferido');
+    }));
+
+    test('sessão que expira ao abrir a ficha, ER fora e volta à lista', () => com({ clientes: [cliente('10101'), cliente('10102')], cenario: { rotas: Object.fromEntries(FALTA.map(r => [r, 'login'])) } }, async p => {
+      await buscar(p); await p.vejo('2 propostas'); await p.na(() => teste.clicar('[data-escolher="10101"]'));
+      await p.vejo('Sessão do ER expirada'); await p.vejo('2 propostas');
+      await p.mudarCenario({ rotas: Object.fromEntries(FALTA.map(r => [r, { status: 500, texto: '' }])) });
+      await p.na(() => teste.clicar('[data-escolher="10101"]')); await p.vejo('O ER não respondeu');
+      await p.mudarCenario({ rotas: { DetalheProposta: { status: 500, texto: '' }, MesaAnaliseProposta: { status: 500, texto: '' } } });
+      await p.na(() => teste.clicar('[data-escolher="10101"]')); await p.vejo('IMEI e vendedor podem existir');
+    }));
+
+    test('troca de conversa enquanto a ficha abre: nada aparece na outra', () => com({ clientes: [cliente('10101')], cenario: { atrasos: { MesaAnaliseCliente: 700 } } }, async p => {
+      await abrir(p, 0); await p.ate(cpf => teste.valor('#rn-valor') === cpf, CPF.a);
+      await p.na(() => teste.clicar('#rn-buscar')); await p.vejo('Abrindo a ficha');
+      await abrir(p, 1); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000002'); await p.dormir(1200);
+      assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101|Fonte/);
+    }));
+  });
 });
