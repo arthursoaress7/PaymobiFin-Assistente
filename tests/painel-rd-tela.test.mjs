@@ -1,12 +1,9 @@
 // Contas da moldura do painel no RD: posição, tamanho e valores salvos. Rodar com: node --test
-// Lê as funções puras do script, entre os marcadores rn:puro.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { funcoesDoScript } from './apoio.mjs';
 
-const script = fs.readFileSync(new URL('../paymobifin-assistente.user.js', import.meta.url), 'utf8');
-const puro = script.match(/\/\* rn:puro:inicio[\s\S]*?\/\* rn:puro:fim \*\//)[0];
-const R = new Function(puro + '\nreturn { rnTelaPosSalva, rnTelaTamSalvo, rnTelaCaber, rnTelaPuxar };')();
+const R = funcoesDoScript('rnTelaPosSalva', 'rnTelaTamSalvo', 'rnTelaCaber', 'rnTelaPuxar');
 
 const janela = { w: 1366, h: 768 };
 const caixa = { left: 500, top: 100, right: 860, bottom: 400, width: 360, height: 300 };

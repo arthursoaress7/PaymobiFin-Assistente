@@ -21,7 +21,7 @@ Valem acima da autonomia de Categoria A do `instructions.md`, por decisão do re
 6. **Dados reais nunca** em código, teste, log, commit, PR ou print. O repositório é público. Testes automáticos usam dados fictícios.
 7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini.
 8. Se algo do plano não bater com o código, **parar e perguntar**.
-9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceção:** a T3 foi publicada em 26/12/2026, a pedido do responsável, em PR para a `feature/painel-rd`.
+9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceção:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`.
 
 ### Nome Parcela Já
 
@@ -185,6 +185,8 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 - Não alterar `.github/workflows/`. Incluir os testes no CI é outra autorização.
 
 **Pronto quando:** o teste passa, falha ao quebrar a função de propósito e `node --check` passa.
+
+**Situação:** implementada em 26/12/2026. Testa `fmtCpf` e `cpfValido`, as mesmas funções da análise com IA. Aguarda a avaliação do PR.
 
 ### T3 — Painel vazio no RD
 

@@ -58,7 +58,7 @@ Ficam fora do script, que nunca depende deles:
 | Diretório | Para quê |
 |---|---|
 | `prototipos/` | Telas para ver e aprovar antes do código. Uma pasta por protótipo, só com dados fictícios. Regras e situação de cada um em `prototipos/README.md` |
-| `tests/` | Testes automáticos, com o executor nativo do Node. Será criado na T2 do painel no RD (`docs/painel-rd/plano.md`) |
+| `tests/` | Testes automáticos, com o executor nativo do Node. Rodar com `node --test`. Funções do script são testadas entre os marcadores `/* rn:puro:inicio */` e `/* rn:puro:fim */`, lidos por `tests/apoio.mjs` |
 
 ---
 
