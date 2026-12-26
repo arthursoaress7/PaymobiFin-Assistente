@@ -94,6 +94,28 @@ Ao abrir a proposta, consulta o cadastro (`MesaAnaliseCliente`) e o detalhe (`De
 
 ---
 
+## Parcelas e atraso
+
+Só no clique em “Ver parcelas”, sempre pelo CPF do cadastro. Quatro consultas, todas por GET:
+
+```
+CentralPesquisaCliente → BuscaCartao (abre o protocolo) → CentralCompras → DetalheCompra (até 5 contratos)
+```
+
+- **Um clique abre no máximo um protocolo**, que o painel não encerra. O clique repetido é ignorado e o resultado vale enquanto a ficha estiver aberta.
+- Não usa a Posição Geral, que é POST.
+- **Trocou de conversa no meio:** a sequência para. Se ainda não tinha chegado ao `BuscaCartao`, nenhum protocolo é aberto.
+- **CPF com mais de uma conta:** a pessoa escolhe qual abrir, um protocolo por conta.
+- **Mais de um contrato:** mostra o primeiro e um seletor com número, data e quantidade de parcelas. Nunca troca sozinho. O painel do ER escolhe o mais atrasado; este, não.
+- Contrato de outro CPF fica de fora, com aviso.
+- O resumo usa `cacCalcular` e a lista usa `cacParcelas`, os mesmos do painel do ER.
+- Sem a tabela de parcelas: aviso, sem estimar.
+- Sem o CPF do cadastro: botão bloqueado.
+
+**A confirmar no ER real:** se cada clique abre só um protocolo e se `CentralCompras` traz todos os contratos sem a Posição Geral.
+
+---
+
 ## Testes
 
 `node --test tests/*.test.mjs`, só com dados fictícios.

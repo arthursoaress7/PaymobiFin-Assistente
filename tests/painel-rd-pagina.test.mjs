@@ -224,4 +224,64 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101|Fonte/);
     }));
   });
+
+  describe('parcelas', () => {
+    const CAC = ['CentralPesquisaCliente', 'BuscaCartao', 'CentralCompras', 'DetalheCompra'], cac = async p => (await pedidos(p)).filter(r => CAC.includes(r));
+    const ficha = async p => { await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, CPF.a); await p.vejo('Fonte: ER'); };
+    const ver = p => p.na(() => teste.clicar('[data-acao=parcelas]'));
+    const com1 = (...contratos) => [cliente('10101', { contas: [{ conta: '9001', contratos }] })];
+    const resumo = p => p.na(() => teste.texto('.rn-valores'));
+
+    test('só no clique; repetido abre um protocolo; o resultado é reaproveitado', () => com({ clientes: com1(contrato('70001', { pagas: 1 })), cenario: { atrasos: { BuscaCartao: 300 } } }, async p => {
+      await ficha(p); await p.vejo('A consulta abre um protocolo no ER.'); await p.dormir(500);
+      assert.deepEqual(await cac(p), []);
+      await p.na(() => { for (let i = 0; i < 5; i++) teste.clicar('[data-acao=parcelas]'); });
+      await p.vejo('Em atraso'); assert.deepEqual(await cac(p), CAC);
+      assert.match(await resumo(p), /^Valor da parcela R\$ 100,00 Parcelas em atraso 3 Dias de atraso 65 Vencimento mais antigo \d\d\/\d\d\/\d{4}$/);
+      await p.na(() => { teste.um('.rn-valores').querySelector('[data-copiar]').click(); teste.digitar('#rn-contato', '(11) 900000009'); });
+      await p.dormir(300); assert.deepEqual(await cac(p), CAC);
+      assert.deepEqual(await p.na(() => teste.copiados), ['R$ 100,00']);
+    }));
+
+    test('sem atraso, paga no meio e saldo parcial', () => com({ clientes: com1(contrato('70001', { pagas: 4 }), contrato('70002', { pagas: 2, parciais: [4000], valor: 128450 })) }, async p => {
+      await ficha(p); await ver(p); await p.vejo('Em dia');
+      assert.equal(await resumo(p), 'Valor da parcela R$ 100,00 Parcelas em atraso 0 Dias de atraso 0 Vencimento mais antigo —');
+      await p.vejo('O cliente tem 2 contratos. Confira qual está em negociação.');
+      assert.deepEqual(await p.na(() => [...teste.um('#rn-contrato').options].map(o => o.text)), ['70001, de 10/08/2026, 12 parcelas', '70002, de 10/08/2026, 12 parcelas']);
+      await p.na(() => teste.digitar('#rn-contrato', '1')); await p.vejo('Em atraso');
+      assert.match(await resumo(p), /R\$ 1\.284,50 Parcelas em atraso 2 Dias de atraso 35/);
+      const l = await p.na(() => [...teste.um('.rn-tabela tbody').rows].slice(0, 4).map(r => [...r.cells].map(c => c.textContent)));
+      assert.deepEqual(l.map(x => [x[0], x[2], x[4]]), [['1', '1.284,50', '1.284,50'], ['2', '1.284,50', '1.284,50'], ['3', '1.284,50', '40,00'], ['4', '1.284,50', '—Sem pagamento']]);
+      assert.equal((await cac(p)).filter(r => r === 'BuscaCartao').length, 1);   // trocar de contrato não consulta de novo
+    }));
+
+    test('tabela ausente: avisa e não estima', () => com({ clientes: com1(contrato('70001', { semTabela: true })) }, async p => {
+      await ficha(p); await ver(p); await p.vejo('O ER não trouxe a lista de parcelas');
+      assert.deepEqual(await p.na(() => [teste.um('.rn-valores'), teste.um('.rn-tabela')]), [null, null]);
+    }));
+
+    test('duas contas: escolhe qual abrir, um protocolo por clique', () => com({ clientes: [cliente('10101', { contas: [{ conta: '9001', contratos: [contrato('70001')] }, { conta: '9002', contratos: [contrato('70002')] }] })] }, async p => {
+      await ficha(p); await ver(p); await p.vejo('Este CPF tem 2 contas no CAC.'); assert.deepEqual(await cac(p), CAC.slice(0, 1));
+      await p.na(() => teste.clicar('[data-conta="1"]')); await p.vejo('Contrato 70002'); assert.deepEqual(await cac(p), CAC);
+      await p.na(() => teste.clicar('[data-acao=contas]')); await p.vejo('Este CPF tem 2 contas'); assert.deepEqual(await cac(p), CAC);
+      await p.na(() => teste.clicar('[data-conta="0"]')); await p.vejo('Contrato 70001');
+      assert.equal((await cac(p)).filter(r => r === 'BuscaCartao').length, 2);
+    }));
+
+    test('contrato de outro CPF fica de fora', () => com({ clientes: com1(contrato('70001'), contrato('70002', { cpf: CPF.b })) }, async p => {
+      await ficha(p); await ver(p); await p.vejo('Deixei de fora um contrato de outro CPF.'); await p.vejo('Contrato 70001');
+    }));
+
+    test('sem o CPF do cadastro, o botão fica bloqueado', () => com({ clientes: [cliente('10101', { cpfCadastro: '' })] }, async p => {
+      await ficha(p); await ver(p); await p.dormir(200); assert.deepEqual(await cac(p), []);
+    }));
+
+    test('troca de conversa: para antes do protocolo, e a resposta atrasada não aparece', () => com({ clientes: com1(contrato('70001')), cenario: { atrasos: { CentralPesquisaCliente: 700, CentralCompras: 900 } } }, async p => {
+      const daA = async () => { await abrir(p, 0); await p.ate(cpf => teste.valor('#rn-valor') === cpf, CPF.a); await p.na(() => teste.clicar('#rn-buscar')); await p.vejo('Fonte: ER'); await ver(p); };
+      const naB = async () => { await abrir(p, 1); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000002'); await p.dormir(1300); assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|Parcelas|70001/); };
+      await daA(); await naB(); assert.deepEqual(await cac(p), ['CentralPesquisaCliente']);
+      await daA(); await p.ate(() => teste.pedidos.some(x => x.rota === 'CentralCompras')); await naB();
+      assert.equal((await cac(p)).includes('DetalheCompra'), false);
+    }));
+  });
 });

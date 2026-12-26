@@ -441,7 +441,7 @@ else if (window.top === window) iniciarPainel();
 | → Analisar proposta (`an`) | Conferência de uma proposta: política de faixa, Receita, documentos, contato, MobFacil, itens da análise e KYC da BMP (somente leitura; ver docs/script/14) |
 | → Impeditivos BMP (`ib`) | Fila de Propostas (ícone 🚫 do KYC da BMP) + Histórico da Mesa (somente leitura) |
 | → RD Atendimento (`rd`) | Análise com Gemini e encerramento do dia |
-| Painel Parcela Já no RD (`rn`, `rnTelaIniciar`, chamado no fim de `iniciarRD()`) | Painel de negociação sobre o RD, em Shadow DOM. Em desenvolvimento: lê a conversa, sugere o que buscar e mostra a ficha da proposta, só com GET (ver docs/script/16-painel-parcela-ja.md) |
+| Painel Parcela Já no RD (`rn`, `rnTelaIniciar`, chamado no fim de `iniciarRD()`) | Painel de negociação sobre o RD, em Shadow DOM. Em desenvolvimento: lê a conversa, sugere o que buscar e mostra a ficha e as parcelas, só com GET (ver docs/script/16-painel-parcela-ja.md) |
 | Boleto+ (`bp`, `iniciarBoletoPlus`, em `paymobi.com.br`) | Responde ao ER o primeiro acesso no app do Boleto+ por CPF (Acesso ao APP das Efetivadas; somente leitura) |
 
 ### Variáveis globais compartilhadas

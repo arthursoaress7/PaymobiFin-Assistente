@@ -11380,7 +11380,7 @@
 
   /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
      Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
-     Lê a conversa, sugere o que buscar e mostra a ficha da proposta no ER, só com GET e só no clique.
+     Lê a conversa, sugere o que buscar e mostra a ficha e as parcelas do ER, só com GET e só no clique.
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
@@ -11572,6 +11572,53 @@
     if (det.erro) return det;
     if (!cad && det.falhou && !det.vendedor && !det.imei) return { erro: 'resposta' };
     return rnDadosMontar(p, cad, det, cpfBuscado, rd.fmtCpf);
+  }
+  /* Parcelas pelo CAC, sempre pelo CPF do cadastro. Mesmas rotas do painel do ER, sem a Posição Geral (que é POST):
+     CentralPesquisaCliente → BuscaCartao (abre um protocolo no ER, que o painel não encerra) → CentralCompras → DetalheCompra.
+     "vale" diz se a consulta ainda interessa: trocou de conversa, para antes de pedir a próxima. */
+  const RN_CONTRATOS_MAX = 5;
+  const rnDadosFalha = (rd, r) => rd.erLogin(r.texto) ? 'sessao' : r.ok ? '' : r.status === 401 || r.status === 403 ? 'acesso' : 'resposta';
+  async function rnDadosContas(rd, cpf) {
+    const r = await rd.erReq('/CentralAtendimento/CentralPesquisaCliente', { strCliente: cpf }), falha = rnDadosFalha(rd, r);
+    if (falha) return { erro: falha };
+    const doc = cacDoc(r.texto), tab = doc.querySelector('#tabCentralClientes'), texto = limpoTxt(doc.body && doc.body.textContent);
+    if (!tab) return /nenhum registro/i.test(texto) ? { erro: 'semCac' } : /informe corretamente/i.test(texto) ? { erro: 'avisoEr', texto } : { erro: 'acesso' };
+    const contas = [...tab.querySelectorAll('tbody tr[onclick*="Atendimento("]')].map(tr => {
+      const m = tr.getAttribute('onclick').match(/Atendimento\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]/) || [], td = [...tr.children].map(x => limpoTxt(x.textContent));
+      return { produto: m[1] || '', conta: m[2] || '', cpf: (td[0] || '').replace(/\D/g, ''), texto: [td[2], td[4], td[5]].filter(Boolean).join(', ') };
+    }).filter(x => x.produto && x.conta && x.cpf.startsWith(cpf));
+    return contas.length ? { contas } : { erro: 'semCac' };
+  }
+  async function rnDadosParcelas(rd, conta, cpf, vale) {
+    const q = { strProduto: conta.produto, strCartao: conta.conta };
+    const b = await rd.erReq('/CentralAtendimento/BuscaCartao', q), falha = rnDadosFalha(rd, b);
+    if (falha) return { erro: falha };
+    let js = null; try { js = JSON.parse(b.texto); } catch (_) {}
+    const c = Array.isArray(js) ? js[0] : js;
+    if (!c) return { erro: 'resposta' };
+    if (c.strResultado) return { erro: 'avisoEr', texto: limpoTxt(cacDoc(String(c.strResultado)).body.textContent) };
+    if (c.strValidarDadosCliente === 'S') return { erro: 'identidade' };
+    if (!vale()) return null;
+    const l = await rd.erReq('/CentralAtendimento/CentralCompras', q), falhaL = rnDadosFalha(rd, l);
+    if (falhaL) return { erro: falhaL };
+    const ids = cacContratos(cacDoc(l.texto)), contratos = [], avisos = [];
+    if (!ids.length) return { erro: 'semContrato' };
+    let semLer = 0, outroCpf = 0;
+    for (const id of ids.slice(0, RN_CONTRATOS_MAX)) {
+      if (!vale()) return null;
+      const d = await rd.erReq('/CentralAtendimento/DetalheCompra', { strAutorizacao: id });
+      if (rd.erLogin(d.texto)) return { erro: 'sessao' };
+      if (!d.ok || !d.texto) { semLer++; continue; }
+      const doc = cacDoc(d.texto), dl = cacDl(doc), cpfDet = (dl.cpf || '').replace(/\D/g, '');
+      if (cpfDet && cpfDet !== cpf) { outroCpf++; continue; }   // o contrato tem que ser do mesmo CPF
+      const ps = (cacParcelas(doc) || []).sort((x, y) => x.num - y.num);
+      contratos.push({ id, data: (String(dl['data contrato']).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0], parcelas: ps.length ? ps : null, resumo: cacCalcular({ nome: '', cpf }, null, dl, ps).campos });
+    }
+    if (!contratos.length) return { erro: outroCpf ? 'outroCpf' : 'resposta' };
+    if (semLer) avisos.push('O ER não respondeu a ' + (semLer === 1 ? 'um contrato' : semLer + ' contratos') + ': confira no CAC.');
+    if (outroCpf) avisos.push('Deixei de fora ' + (outroCpf === 1 ? 'um contrato' : outroCpf + ' contratos') + ' de outro CPF.');
+    if (ids.length > RN_CONTRATOS_MAX) avisos.push('O cliente tem ' + ids.length + ' contratos. Li os ' + RN_CONTRATOS_MAX + ' primeiros: confira os outros no CAC.');
+    return { conta: conta.conta, contratos, avisos };
   }
   async function rnDadosBuscar(rd, tipo, termo) {
     const r = await rd.erMesa(termo);
@@ -11773,6 +11820,17 @@
       outroCpf: ['perigo', 'O CPF do cadastro é diferente do buscado', 'A ficha não foi aberta. Confira a proposta no ER.'],
       nada: ['informacao', 'Nenhuma proposta encontrada', 'Confira o dado com o cliente.'],
     };
+    // as das parcelas, na ficha. Tentar de novo refaz a consulta desde o começo
+    const ERROS_PARC = {
+      sessao: ['perigo', 'Sessão do ER expirada', 'Entre no ER e clique em “Ver parcelas” de novo.'],
+      acesso: ['perigo', 'Esta conta não consulta o CAC', 'Entre no ER com uma conta que tenha acesso.'],
+      resposta: ['perigo', 'O ER não respondeu', 'Tentar de novo pode abrir outro protocolo no ER.', 'Tentar de novo'],
+      identidade: ['alerta', 'O CAC pede para confirmar a identidade', 'Consulte este cliente pela tela do CAC.'],
+      avisoEr: ['alerta', 'O CAC não abriu este cliente', ''],
+      outroCpf: ['perigo', 'Os contratos do CAC são de outro CPF', 'Nada foi mostrado. Confira no ER.'],
+      semCac: ['informacao', 'O CAC não encontrou este CPF', 'Confira no ER.'],
+      semContrato: ['informacao', 'Nenhum contrato no CAC', 'Confira no ER.'],
+    };
     const aviso = (v, titulo, texto, botao, acao = 'buscar') => `<div class="pj-aviso pj-aviso--${v}" role="${v === 'perigo' ? 'alert' : 'status'}">${ic(v === 'informacao' ? 'info' : 'alerta')}
       <div><strong>${titulo}</strong>${texto}${botao ? `<br><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="${acao}">${botao}</button>` : ''}</div></div>`;
     const copiar = (rotulo, valor) => `<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copiar="${esc(valor)}" data-rotulo="${rotulo}" aria-label="Copiar ${rotulo}" title="Copiar ${rotulo}">${ic('copiar')}</button>`;
@@ -11801,6 +11859,34 @@
           <div>${selo(c.situacao)}</div>${c.proposta === e.sugerida ? '<span class="pj-ajuda" style="grid-column:1/-1">Efetivada mais recente</span>' : ''}</li>`).join('')}</ul>
         ${n > vistos.length ? `<span class="pj-ajuda">Mostrando as ${vistos.length} mais recentes. Busque pelo nome completo, CPF ou proposta.</span>` : ''}</div>`;
     }
+    const semCifra = c => ngReais(c).slice(3);
+    function htmlTabela(ps) {
+      const nada = t => `<span aria-hidden="true">—</span><span class="rn-so-leitor">${t}</span>`, pagou = p => p.valorPg != null && (p.valorPg > 0 || p.dataPg);
+      const cel = (rotulo, v, dir) => `<td role="cell" data-rotulo="${rotulo}"${dir ? ' class="rn-dir"' : ''}>${v}</td>`;
+      return `<div class="rn-tabela-caixa"><table class="rn-tabela" role="table"><caption class="rn-so-leitor">Lista de parcelas</caption>
+        <thead role="rowgroup"><tr role="row"><th role="columnheader">Nº</th><th role="columnheader">Vencimento</th><th role="columnheader" class="rn-dir">Valor original (R$)</th><th role="columnheader">Data pagto.</th><th role="columnheader" class="rn-dir">Valor pago (R$)</th></tr></thead>
+        <tbody role="rowgroup">${ps.map(p => `<tr role="row"><th role="rowheader">${p.num}</th>${cel('Vencimento', ngData(p.venc) || nada('Não informado'))}${cel('Valor original (R$)', p.valor == null ? nada('Não informado') : semCifra(p.valor), 1)}${cel('Data pagto.', ngData(p.dataPg) || nada('Sem data'))}${cel('Valor pago (R$)', pagou(p) ? semCifra(p.valorPg) : nada('Sem pagamento'), 1)}</tr>`).join('')}</tbody></table></div>`;
+    }
+    function htmlParcelas() {
+      const r = e.cliente.parcelas, ocupado = e.parc === 'buscando', protocolo = 'A consulta abre um protocolo no ER.';
+      if (e.parc === 'contas') return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4><span class="pj-ajuda">Este CPF tem ${e.contas.length} contas no CAC. Cada conta aberta gera um protocolo no ER.</span>
+        <ul class="rn-lista">${e.contas.map((c, i) => `<li><div><strong>Conta ${esc(c.conta)}</strong><br><span class="pj-ajuda">${esc(c.texto)}</span></div><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-conta="${i}" aria-label="Abrir conta ${esc(c.conta)}">Abrir</button></li>`).join('')}</ul></div>`;
+      if (!r) {
+        const erro = e.erroParc && ERROS_PARC[e.erroParc], repetir = erro && erro[3];
+        return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${erro ? aviso(erro[0], erro[1], e.erroParc === 'avisoEr' ? esc(e.textoParc) : erro[2], repetir, 'parcelas') : ''}
+          ${repetir ? '' : `<button type="button" class="pj-botao pj-botao--secundario" data-acao="parcelas"${ocupado || !e.cliente.cpf ? ' aria-disabled="true"' : ''} aria-describedby="rn-protocolo">${ocupado ? 'Consultando parcelas…' : 'Ver parcelas'}</button>
+          <span class="pj-ajuda" id="rn-protocolo">${e.cliente.cpf ? protocolo : 'Sem o CPF do cadastro, não dá para consultar as parcelas.'}</span>`}</div>`;
+      }
+      const k = r.contratos[e.contrato], n = r.contratos.length, s = k.resumo, atraso = +s.parcelasAtraso > 0;
+      const v = (rotulo, valor) => `<div><dt>${rotulo}</dt><dd>${valor || '—'}</dd>${valor ? copiar(rotulo.toLowerCase(), valor) : ''}</div>`;
+      return `<div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${!k.parcelas ? '' : atraso ? `<span class="pj-selo pj-selo--perigo">${ic('alerta')}Em atraso</span>` : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Em dia</span>`}</div>
+        ${n > 1 ? `<div class="pj-campo"><label for="rn-contrato">Contrato na tela</label><select class="pj-entrada" id="rn-contrato">${r.contratos.map((x, i) => `<option value="${i}"${i === e.contrato ? ' selected' : ''}>${esc(x.id)}${x.data ? ', de ' + x.data : ''}${x.parcelas ? ', ' + x.parcelas.length + ' parcelas' : ''}</option>`).join('')}</select><span class="pj-ajuda">O cliente tem ${n} contratos. Confira qual está em negociação.</span></div>`
+          : `<span class="pj-ajuda">Contrato ${esc(k.id)}${k.data ? ', de ' + k.data : ''}</span>`}
+        ${r.avisos.map(t => `<span class="pj-ajuda">${t}</span>`).join('')}
+        ${k.parcelas ? `<dl class="rn-valores">${v('Valor da parcela', s.valorParcela)}${v('Parcelas em atraso', s.parcelasAtraso)}${v('Dias de atraso', s.diasAtraso)}${v('Vencimento mais antigo', s.vencMaisAntigo)}</dl>${htmlTabela(k.parcelas)}`
+          : aviso('alerta', 'O ER não trouxe a lista de parcelas', 'Valor e atraso ficam em branco. Confira este contrato no CAC.')}
+        <span class="pj-ajuda">Parcelas consultadas às ${e.horaParc}.</span>${e.contas.length > 1 ? `<div class="rn-linha"><span class="pj-ajuda">Conta ${esc(r.conta)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="contas">Ver outra conta</button></div>` : ''}</div>`;
+    }
     function htmlFicha() {
       const c = e.cliente, linhas = [['CPF', c.cpf, 1], ['Proposta', c.proposta, 1], ['Data', c.data, 1], ['IMEI', c.imei, 1], ['Filial', c.filial], ['Vendedor', c.vendedor]];
       const faltam = linhas.filter(l => !l[1]).map(l => (l[0] === 'CPF' || l[0] === 'IMEI' ? l[0] : l[0].toLowerCase()));
@@ -11809,7 +11895,7 @@
         ${c.cpf ? '' : aviso('alerta', 'CPF não conferido', 'O cadastro do ER não trouxe o CPF. Confirme quem é o cliente antes de continuar.')}
         <div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1">${esc(c.nome) || 'Nome não informado'}</h4>${c.nome ? copiar('nome', c.nome) : ''}</div><div>${selo(c.situacao)}</div>
         <dl class="rn-dados">${linhas.map(([r, v, n]) => `<div><dt>${r}</dt><dd class="${n ? 'pj-num' : ''}">${esc(v) || '<span class="rn-so-leitor">Não informado</span>'}</dd>${v ? copiar(r, v) : ''}</div>`).join('')}</dl>
-        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlContato()}
+        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlParcelas()}${htmlContato()}
         <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>`;
     }
     function ajudaContato() {
@@ -11875,8 +11961,29 @@
       if (minha !== seq) return;
       falar('');
       if (r.erro) { Object.assign(e, { fase: volta, erro: r.erro }); return desenhar('#rn-valor'); }
-      Object.assign(e, { fase: 'ficha', cliente: r.cliente, hora: agora() });
+      Object.assign(e, { fase: 'ficha', cliente: r.cliente, hora: agora(), parc: '', erroParc: '', contas: [], contrato: 0 });
       desenhar('.rn-bloco h4'); corpo.scrollTop = 0;
+    }
+    /* ---- parcelas: um clique abre no máximo um protocolo; o resultado fica enquanto a ficha estiver aberta ---- */
+    async function verParcelas(conta) {
+      if (e.fase !== 'ficha' || e.parc === 'buscando' || !e.cliente.cpf || (e.cliente.parcelas && !conta)) return;
+      const minha = ++seq, vale = () => minha === seq, cpf = e.cliente.cpf.replace(/\D/g, '');
+      Object.assign(e, { parc: 'buscando', erroParc: '', contrato: 0 }); e.cliente.parcelas = null; desenhar('#rn-parcelas'); falar('Consultando parcelas');
+      let r;
+      try {
+        if (!conta) {
+          r = await rnDadosContas(rd, cpf);
+          if (vale() && r.contas) { e.contas = r.contas; if (r.contas.length > 1) r = null; else conta = r.contas[0]; }
+        }
+        if (conta && vale()) r = await rnDadosParcelas(rd, conta, cpf, vale);
+      } catch (x) { console.warn('[PaymobiFin] painel Parcela Já: parcelas', x && x.message); r = { erro: 'resposta' }; }
+      if (!vale()) return;
+      falar('');
+      if (!r) e.parc = 'contas';
+      else if (r.erro) Object.assign(e, { parc: '', erroParc: r.erro, textoParc: r.texto || '' });
+      else { e.parc = 'ok'; e.horaParc = agora(); e.cliente.parcelas = r; }
+      desenhar('#rn-parcelas');
+      const v = $('.rn-valores'); if (v) v.scrollIntoView({ block: 'nearest' });
     }
     function copiarValor(b) {
       let ok = true;
@@ -11899,6 +12006,7 @@
       }
     });
     raiz.addEventListener('change', ev => {
+      if (ev.target.id === 'rn-contrato') { e.contrato = +ev.target.value; return desenhar('#rn-contrato'); }
       if (ev.target.id !== 'rn-tipo') return;
       const tipo = ev.target.value, valor = sugerido(tipo);
       seq++; falar(''); Object.assign(e, { tipo, valor, sugerido: !!valor, mexeu: true, fase: 'busca', erro: '', erroCampo: '', lista: [] }); desenhar('#rn-tipo');
@@ -11907,10 +12015,12 @@
       const b = ev.target.closest('button');
       if (!b || b.getAttribute('aria-disabled') === 'true') return;
       if (b.dataset.copiar) return copiarValor(b);
+      if (b.dataset.conta) return verParcelas(e.contas[b.dataset.conta]);
       if (b.dataset.escolher) { const p = e.lista.find(c => c.proposta === b.dataset.escolher); return p && escolher(p); }
       const acao = ACOES[b.dataset.acao]; if (acao) acao(b);
     });
-    const ACOES = { minimizar: () => minimizar(true, true), reabrir: () => minimizar(false, true), buscar, nova: novaBusca };
+    const ACOES = { minimizar: () => minimizar(true, true), reabrir: () => minimizar(false, true), buscar, nova: novaBusca, parcelas: () => verParcelas(),
+      contas() { e.parc = 'contas'; e.cliente.parcelas = null; desenhar('#rn-parcelas'); } };
     // o que se digita ou cola no painel não chega aos atalhos do RD
     ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'copy', 'cut', 'paste'].forEach(t => casa.addEventListener(t, ev => ev.stopPropagation()));
 
