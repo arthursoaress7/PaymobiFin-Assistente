@@ -176,9 +176,9 @@ Função = onde a rota aparece (pode ser uma função interna).
 
 | Rota do ER | Resposta | Funções | Módulo |
 |---|---|---|---|
-| `/MesaCredito/MesaCreditoLista` | HTML | `erGuardarBase`, `erMesa`, busca (`pg`), `bsMesa` (também pela lista PEFIN) | Base / RD / Busca / PEFIN |
-| `/MesaCredito/MesaAnaliseCliente` | HTML | `buscarDetalhe`, `dadosCliente`, `erCadastro`, `pfMontar` (cadastro e endereço) | Diário / Aba Cliente / RD / PEFIN |
-| `/MesaCredito/MesaAnaliseProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor` | Diário / RD |
+| `/MesaCredito/MesaCreditoLista` | HTML | `erGuardarBase`, `erMesa` (também pelo painel Parcela Já, `rnDadosBuscar`), busca (`pg`), `bsMesa` (também pela lista PEFIN) | Base / RD / Busca / PEFIN |
+| `/MesaCredito/MesaAnaliseCliente` | HTML | `buscarDetalhe`, `dadosCliente`, `erCadastro` (também pelo painel Parcela Já), `pfMontar` (cadastro e endereço) | Diário / Aba Cliente / RD / PEFIN |
+| `/MesaCredito/MesaAnaliseProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor`, `rnDadosDetalhe` | Diário / RD |
 | `/MesaCredito/DetalheProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor` | Diário / RD |
 | `/MesaCredito/MesaAnaliseMobFacil` | HTML (iframe do motor) | `coletarEtapas` | Coleta |
 | `/FilaPendencias/FilaPendenciasLista` | HTML | `pdLista` | Pendências |
@@ -187,11 +187,11 @@ Função = onde a rota aparece (pode ser uma função interna).
 | `/FilaPropostas/DetalhePropostaCadastro` | HTML | CCBs | CCBs |
 | `/FilaPropostas/DetalhePropostaDocumentos` | HTML | CCBs (pela página no download; direto, `ccbContarCcbs`, `lngProposta`, na visualização) | CCBs |
 | `/Documentos/BaixaDocumento` | Arquivo | CCBs | CCBs |
-| `/CentralAtendimento/CentralPesquisaCliente` | HTML | `cacConsultar`, `pfCac` | CAC / PEFIN |
-| `/CentralAtendimento/BuscaCartao` | **JSON** | `cacAbrir`, `pfCac` | CAC / PEFIN |
+| `/CentralAtendimento/CentralPesquisaCliente` | HTML | `cacConsultar`, `pfCac`, `rnDadosContas` | CAC / PEFIN / RD |
+| `/CentralAtendimento/BuscaCartao` | **JSON** | `cacAbrir`, `pfCac`, `rnDadosParcelas` | CAC / PEFIN / RD |
 | `/CentralAtendimento/CentralInicio` | HTML | `cacAbrir` | CAC |
-| `/CentralAtendimento/CentralCompras` | HTML | `cacAbrir`, `pfCac` | CAC / PEFIN |
-| `/CentralAtendimento/DetalheCompra` | HTML | `cacAbrir`, `pfCac` | CAC / PEFIN |
+| `/CentralAtendimento/CentralCompras` | HTML | `cacAbrir`, `pfCac`, `rnDadosParcelas` | CAC / PEFIN / RD |
+| `/CentralAtendimento/DetalheCompra` | HTML | `cacAbrir`, `pfCac`, `rnDadosParcelas` | CAC / PEFIN / RD |
 | `/FilaPropostas/FilaPropostasLista` (direto, `erFilaReq`; até a v13.54.0 pelo modelo aprendido `filaReqModelo`) | HTML | `bsFila` | Busca |
 
 **Dependências da tela ao vivo:** árvore React do motor MobFacil (`arvoreReact`, `listaReact`, cliques), `PAGINA.eval` nos CCBs, login/troca de conta, navegação automática, "Ler da tela".
