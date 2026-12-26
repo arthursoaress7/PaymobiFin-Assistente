@@ -115,3 +115,4 @@ Documentação completa das chaves: ver [README principal](../../README.md#9-arm
 - [12 - Desbloqueios](./12-desbloqueios.md)
 - [14 - Analisar proposta](./14-analisar-proposta.md)
 - [15 - Fluxo da renegociação](./15-fluxo-renegociacao.md)
+- [16 - Painel Parcela Já no RD](./16-painel-parcela-ja.md)

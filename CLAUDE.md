@@ -9,6 +9,7 @@
 1. **`instructions.md`** — regras de desenvolvimento, autonomia, Git e arquitetura
 2. **`docs/script/<módulo>.md`** — documentação do módulo que será alterado
 3. **Bloco correspondente em `paymobifin-assistente.user.js`** — o código é a fonte de verdade
+4. **`memory.md`** — Ler o memory.md ao iniciar. Ao concluir uma tarefa, atualizar o Estado atual em vez de acumular histórico.
 
 ---
 
@@ -36,11 +37,27 @@
 - **Não sobrescreva dados de armazenamento existentes** — siga o padrão de `salvar()`
 - **Dentro do painel, use `$()`, não `document.querySelector()`**
 - **Timeouts apenas em `CONFIG`** — nunca valores hard-coded fora dele
-- **Use o prefixo correto** para novas funções (`ng`, `at`, `lb`, `tm`, `cac`, `eq`, `hs`, `bs`, `pd`, `ib`, `bp`, `an`, `pf`, `rd`, `er`)
+- **Use o prefixo correto** para novas funções (`ng`, `at`, `lb`, `tm`, `cac`, `eq`, `hs`, `bs`, `pd`, `ib`, `bp`, `an`, `pf`, `rd`, `er`, `rn`)
 - **Alterações críticas (arquitetura, armazenamento, segurança, workflows) exigem autorização explícita**
 - **Foco atual (P0, 04/12/2026):** melhorar as ferramentas existentes e manter a documentação sempre igual ao estado do projeto (incluindo os documentos de fluxo, como `docs/script/15-fluxo-renegociacao.md`). Logs temporários em espera. Ver `PRIORIDADES.md`
 - **Fora do escopo:** API/camada de acesso ao ER, API oficial do fornecedor e site próprio. Não propor nem retomar sem nova decisão do responsável
 - **Documentação acompanha o código:** todo PR que muda comportamento atualiza no mesmo PR o `docs/script/<módulo>.md` (e `instructions.md`/`PRIORIDADES.md` quando aplicável)
+
+---
+
+## Painel de negociação no RD (Parcela Já)
+
+Consulta e acordo (entregas 1 e 2) já estão no script, com o prefixo `rn`, testados **só em página simulada**. Falta o teste no RD e no ER reais e o piloto (T10). Até lá, **não integrar o PR de release**: ele levaria o painel para a produção. Branch de integração: `feature/painel-rd` (P4.19 do `PRIORIDADES.md`). Antes de qualquer tarefa dele, leia `docs/painel-rd/plano.md`, `docs/painel-rd/especificacao.md`, `docs/script/16-painel-parcela-ja.md` e `DESIGN.md`.
+
+A seção 1 do plano **prevalece sobre a autonomia da Categoria A** e sobre o ciclo de trabalho abaixo:
+
+- **Pedir aprovação antes de** cada commit, push e PR. Nada de merge automático
+- **Uma tarefa por sessão:** apresentar o plano, esperar o ok, implementar, mostrar o resultado e parar
+- **PR em rascunho, com o rótulo `sem-auto-merge`**, da branch `feature/painel-rd-t<n>-...` para `feature/painel-rd`
+- **Não mexer** na análise e no encerramento com IA do RD, no painel do ER nem nos dados salvos, fora do que a tarefa disser
+- **Só consulta ao ER:** nada que altere dados nem encerre protocolo
+- **Dados reais nunca** em código, teste, log, commit, PR ou print. Dados do cliente só em memória
+- Se o plano não bater com o código, **parar e perguntar**
 
 ---
 
@@ -92,6 +109,11 @@ docs/script/12-desbloqueios.md
 docs/script/13-rotas-er.md         ← rotas do ER e do motor usadas pelo script
 docs/script/14-analisar-proposta.md
 docs/script/15-fluxo-renegociacao.md ← fluxo da renegociação (etapas, regras, pendências)
+docs/script/16-painel-parcela-ja.md ← painel Parcela Já no RD: como funciona
+docs/painel-rd/especificacao.md     ← painel no RD: o que fazer
+docs/painel-rd/plano.md             ← painel no RD: tarefas, regras e decisões
+DESIGN.md                           ← visual do painel no RD (Parcela Já)
+memory.md                           ← estado atual, decisões e problemas conhecidos
 PRIORIDADES.md                      ← prioridades funcionais
 README.md
 .github/SETUP.md                    ← configurações para o proprietário

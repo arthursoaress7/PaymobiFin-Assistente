@@ -17,6 +17,7 @@ Userscript Tampermonkey que adiciona um painel flutuante ao sistema ER da Paymob
 - Lista de clientes para a negativação PEFIN (Serasa): cadastro da Mesa de Crédito e dívida do CAC, prontos para copiar (texto ou CSV, legível ou no formato do arquivo)
 - Relatório das propostas com pendência em aberto (Fila de Pendências da conta master)
 - Análise de atendimentos com IA (Gemini) no painel do RD Station
+- Painel Parcela Já no RD: consulta do cliente e preparo do acordo sem sair da conversa (em teste, ainda fora da produção)
 
 ---
 
@@ -64,13 +65,18 @@ PaymobiFin-Assistente/
 ├── README.md                       ← este arquivo
 ├── instructions.md                 ← manual operacional para IAs e desenvolvedores
 ├── CLAUDE.md                       ← entrada rápida para o Claude Code
+├── DESIGN.md                       ← visual do painel Parcela Já no RD
+├── memory.md                       ← estado atual, decisões e problemas conhecidos
 ├── .github/
 │   ├── SETUP.md                    ← configurações necessárias pelo proprietário
 │   └── workflows/
 │       ├── validate-pr.yml         ← valida todo PR antes do merge
 │       ├── release-pr.yml          ← abre/atualiza o PR de release (development → main)
 │       └── release.yml             ← cria tag e release; sincroniza main na development só após hotfix
+├── tests/                          ← testes automáticos (`node --test tests/*.test.mjs`), só com dados fictícios
+├── prototipos/                     ← telas para aprovar antes do código, só com dados fictícios
 └── docs/
+    ├── painel-rd/                  ← painel Parcela Já no RD: especificação e plano
     └── script/
         ├── 01-visao-geral.md
         ├── 02-motor-coleta.md
@@ -86,7 +92,8 @@ PaymobiFin-Assistente/
         ├── 12-desbloqueios.md
         ├── 13-rotas-er.md
         ├── 14-analisar-proposta.md
-        └── 15-fluxo-renegociacao.md
+        ├── 15-fluxo-renegociacao.md
+        └── 16-painel-parcela-ja.md
 ```
 
 Documentação técnica de cada módulo em [`docs/script/`](./docs/script/).
