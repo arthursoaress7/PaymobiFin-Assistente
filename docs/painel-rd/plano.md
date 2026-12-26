@@ -1,6 +1,6 @@
 # Plano — Painel de negociação no RD (Parcela Já)
 
-**Status:** decisões da entrega 1 aprovadas em 26/12/2026 (D5 pendente). Cada tarefa ainda exige aprovação do plano dela
+**Status:** decisões da entrega 1 aprovadas em 26/12/2026 (D5 adiada). T1 e protótipo do fluxo do acordo aprovados em 26/12/2026. Cada tarefa ainda exige aprovação do plano dela
 **Data:** 2026-12-26
 **Base analisada:** `paymobifin-assistente.user.js` 13.55.0 (`development`). Análise por leitura do código, sem execução no RD ou no ER.
 **Documentos:** `docs/painel-rd/especificacao.md` (PRD, com os códigos B, F, R e P) e `DESIGN.md`.
@@ -16,11 +16,12 @@ Valem acima da autonomia de Categoria A do `instructions.md`, por decisão do re
 1. **Pedir aprovação antes de** cada commit, push e PR. Nada de merge automático.
 2. **Uma tarefa por sessão.** Apresentar o plano da tarefa, esperar o ok, implementar, mostrar o resultado e parar.
 3. **PR sempre como rascunho e com o rótulo `sem-auto-merge`.** O `validate-pr.yml` faz merge automático de PR de Categoria A que não esteja assim.
-4. **Não mexer** na análise e no encerramento com IA do RD, no painel do ER nem nos dados salvos, fora do que a tarefa disser.
+4. **Não mexer** na análise e no encerramento com IA do RD, no painel atual do script na tela do ER nem nos dados salvos, fora do que a tarefa disser.
 5. **Só consulta ao ER.** Nenhuma requisição que altere dados. Não encerrar protocolo.
 6. **Dados reais nunca** em código, teste, log, commit, PR ou print. O repositório é público. Testes automáticos usam dados fictícios.
 7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini.
 8. Se algo do plano não bater com o código, **parar e perguntar**.
+9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10.
 
 ### Nome Parcela Já
 
@@ -41,13 +42,15 @@ O painel novo já nasce como **Parcela Já**. O nome antigo permanece no resto a
 | # | Decisão | Libera | Recomendação | Resposta |
 |---|---|---|---|---|
 | D1 | Criar as chaves `rnPos` e `rnMin` (posição e minimizado) | T3 | Autorizar | Aprovado em 26/12/2026 |
-| D2 | Aceitar que cada "Ver parcelas" abra um protocolo no ER, como o painel do ER já faz | T7 | Aceitar, só por clique | Aprovado em 26/12/2026 |
+| D2 | Aceitar que cada "Ver parcelas" abra um protocolo no ER, como o painel atual já faz | T7 | Aceitar, só por clique | Aprovado em 26/12/2026 |
 | D3 | Mover as funções puras do CAC para um escopo comum, no mesmo arquivo | T7 | Autorizar, em PR separado e sem mudar comportamento | Aprovado em 26/12/2026 |
 | D4 | Criar pasta `tests/` com testes em Node, sem dependências | T2 | Autorizar | Aprovado em 26/12/2026 |
-| D5 | Guardar os números das propostas renegociadas, colados do planilhão | T9 | Decidir depois do T8 | Pendente |
+| D5 | Guardar os números das propostas renegociadas, colados do planilhão | Funcionalidade futura | Retomar com a detecção de renegociados | Adiada em 26/12/2026 |
 | D6 | Usar a branch de integração `feature/painel-rd` | T0 | Autorizar | Aprovado em 26/12/2026 |
+| D7 | Criar a chave `rnTam` (tamanho do painel) | T3 | Autorizar | Aprovado em 26/12/2026 |
+| D8 | Criar uma chave nova para o limite de dias da entrada (1 a 60, padrão 20) | Entrega 2 | Autorizar, por navegador, como as demais do painel | **Pendente** |
 
-D1, D3 e D5 são Categoria B (armazenamento e estrutura). As aprovações acima são do responsável por esta tarefa. Antes do PR da T3 e da T7, confirmar também com o dono do repositório (`arthursoaress7`).
+D1, D3, D5, D7 e D8 são Categoria B (armazenamento e estrutura). As aprovações acima são do responsável por esta tarefa. Antes do PR da T3 e da T7, confirmar também com o dono do repositório (`arthursoaress7`).
 
 ---
 
@@ -92,13 +95,12 @@ Na troca para a VSOmnia, muda **Conversa**. Quando a régua entrar, muda **Dados
   contrato: 'original',
   consultadoEm: 0,
   proposta: '', situacao: '', data: '', nome: '', cpf: '', imei: '', filial: '', vendedor: '',
-  renegociado: null,   // true, false ou null (não verificado)
   parcelas: null,      // null = ainda não consultadas
   avisos: []
 }
 ```
 
-`renegociado` só vale `false` se houver uma verificação de verdade. Sem ela, fica `null`.
+O objeto não diz se o contrato foi renegociado: a entrega 1 não detecta isso (ver seção 7).
 
 ### O que reaproveitar
 
@@ -137,13 +139,12 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 | T0 | Documentos e demanda registrados | D6 |
 | T1 | Protótipo isolado | T0 |
 | T2 | Base de testes | T0, D4 |
-| T3 | Painel vazio no RD | T1 aprovado, D1 |
+| T3 | Painel vazio no RD | T1 aprovado, D1, D7 |
 | T4 | Leitura da conversa | T3 |
 | T5 | Busca e escolha do cliente | T4 |
 | T6 | Ficha do cliente | T5 |
 | T7 | Parcelas e atraso | T6, D2, D3 |
 | T8 | Avisos e erros | T7 |
-| T9 | Verificação de renegociados (opcional) | T8, D5 |
 | T10 | Homologação e documentação | T8 |
 
 ### T0 — Preparar o repositório
@@ -161,10 +162,20 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 - Levar para dentro do arquivo só os tokens e classes usados. Não copiar o zip do design system para o repositório.
 - A página imita uma conversa genérica, sem copiar a tela do RD, com o painel por cima.
 - Dados fictícios e nenhum acesso a ER, RD ou internet.
-- Estados: vazio, CPF sugerido, buscando, lista de escolha, ficha, parcelas, renegociado, não verificado, sessão expirada, nenhum resultado e minimizado.
+- Estados: vazio, CPF sugerido, buscando, lista de escolha, ficha, parcelas, sessão expirada, nenhum resultado e minimizado.
 - Um seletor fora do painel para trocar de estado.
+- Responsividade, conforme o `DESIGN.md`:
+  - layout interno pela largura do painel (`@container`); viewport só para limitar o painel à janela;
+  - 360px de largura, máximos de `calc(100vw - 16px)` e `calc(100vh - 16px)`, rolagem interna e topo sempre visível;
+  - busca em uma linha; abaixo de 340px, campos e botões empilhados;
+  - nome e filial quebram linha; CPF, valores e datas não;
+  - o painel volta para dentro da tela ao reduzir a janela; texto de no mínimo 13px e sem rolagem horizontal.
+- Redimensionar pelas bordas (P6), conforme o `DESIGN.md`, com o tamanho guardado só em memória. Testar cada alça no mínimo, no máximo e perto das quatro bordas da tela, com a lista de parcelas aberta.
+- Testar em 1920x1080, 1366x768, 1024x768, 683x768 e 320x568, com zoom de 100%, 125% e 150%, usando nome longo, 48 parcelas e avisos abertos.
 
-**Pronto quando:** todos os estados foram vistos em tela cheia e em janela de 1024px, o teclado funciona, o painel segue o `DESIGN.md` e **você aprovou o visual**.
+**Pronto quando:** todos os estados foram vistos nos tamanhos e zooms acima, o teclado funciona, o painel segue o `DESIGN.md` e **você aprovou o visual**.
+
+**Situação:** concluída. Visual aprovado em 26/12/2026.
 
 ### T2 — Base de testes
 
@@ -180,6 +191,12 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 - Criar o painel em Shadow DOM, só na janela principal de `app.tallos.com.br`.
 - Arrastar, mover com as setas, minimizar, reabrir e lembrar a posição (P1, P2, P4, P5).
 - Reposicionar se a janela diminuir.
+- Redimensionar pelas bordas (P6), como no protótipo:
+  - salvar em `rnTam` só ao soltar a alça ou a tecla, nunca durante o arraste; formato `{ w, h }`, com `null` na medida que estiver no padrão;
+  - duplo clique na alça apaga a chave; Esc não salva nada;
+  - puxar pela esquerda muda também a posição: salvar `rnPos` no mesmo momento;
+  - janela menor ajusta só a exibição, sem alterar a chave.
+- Usar o redimensionamento do painel atual (`tamPainel`) só como referência, sem alterá-lo.
 - Não criar o painel duas vezes.
 
 **Pronto quando:** funciona no RD, a página não muda de aparência com ou sem o painel e o `#mf-rd` continua igual.
@@ -218,8 +235,8 @@ As funções da faixa 10461 a 11000 estão dentro de `iniciarRD()`. As do CAC es
 
 Dois PRs:
 
-1. **Mover, sem mudar.** Levar `cacParcelas`, `cacCalcular` e as funções puras de que dependem para um escopo comum do mesmo arquivo. Escrever os testes antes e provar que o resultado é igual. O CAC do painel do ER tem que continuar idêntico.
-2. **Usar no RD.** Botão "Ver parcelas" com o caminho somente GET: `CentralPesquisaCliente`, `BuscaCartao`, `CentralCompras` e `DetalheCompra` (F2, F3, F7).
+1. **Mover, sem mudar.** Levar `cacParcelas`, `cacCalcular` e as funções puras de que dependem para um escopo comum do mesmo arquivo. Escrever os testes antes e provar que o resultado é igual. O CAC do painel atual tem que continuar idêntico.
+2. **Usar no RD.** Botão "Ver parcelas" com o caminho somente GET: `CentralPesquisaCliente`, `BuscaCartao`, `CentralCompras` e `DetalheCompra` (F2, F3, F7, F9). A lista de parcelas (F9) usa o que `cacParcelas` já devolve, sem outra consulta.
 
 - Avisar no botão que a consulta abre um protocolo no ER.
 - Bloquear clique repetido e reaproveitar o resultado enquanto a ficha estiver aberta.
@@ -231,22 +248,19 @@ Dois PRs:
 ### T8 — Avisos e erros
 
 - Mensagens de erro da especificação.
-- "Renegociação não verificada" em toda ficha, enquanto não houver verificação (R2).
-- Com `renegociado: true`, não oferecer os valores para um novo acordo (R1, R3). Testar com dado fictício.
+- Aviso único em toda ficha (R2): "Dados do contrato original (ER). Se o contrato já foi renegociado, estes valores não valem: consulte a régua."
+- Não detectar renegociação nem deduzi-la do histórico de negociações, do Pusher, das mensagens ou da aba `Negociação`.
 
-**Pronto quando:** cada mensagem foi provocada e vista, e nenhum cliente aparece como "não renegociado" sem verificação.
+**Pronto quando:** cada mensagem foi provocada e vista, toda ficha tem o aviso e nenhuma diz se o contrato foi renegociado.
 
-### T9 — Renegociados pelo planilhão (opcional)
+### T9 — Retirada da entrega 1
 
-- Colar a aba `Renegociação` e guardar **só os números das propostas** e a data da colagem.
-- Proposta na lista: `renegociado: true`. Fora da lista: continua `null`, porque a colagem pode estar desatualizada.
-
-**Pronto quando:** CPF, nome e telefone colados não ficam em nenhum armazenamento.
+A verificação de renegociados virou funcionalidade futura (seção 7). O número não será reutilizado.
 
 ### T10 — Homologação
 
 - Passar todos os critérios de aceite da entrega 1 da especificação.
-- Conferir se a análise e o encerramento com IA e o painel do ER continuam funcionando.
+- Conferir se a análise e o encerramento com IA e o painel atual continuam funcionando.
 - Atualizar `docs/script/` (novo documento do módulo `rn`), a tabela de prefixos e chaves do `instructions.md`, o `README.md` e o `PRIORIDADES.md`.
 - Atualizar a situação do protótipo em `prototipos/README.md` (aprovado ou descartado).
 - PR de `feature/painel-rd` para `development`, em rascunho.
@@ -294,12 +308,48 @@ escopo. Só aponte os problemas; não corrija.
 
 ## 7. Entregas seguintes
 
-**Entrega 2, acordo no RD.** O ponto difícil é que `atLinhas()` (linha 8004) depende de campos e variáveis do painel do ER. O planejamento começa por separar as regras (parcelas, textos e colunas) da tela, com testes que comparem as linhas geradas antes e depois. Depende da validação da regra de vencimento.
+**Entrega 2, acordo no RD.** O ponto difícil é que `atLinhas()` (linha 8004) depende de campos e variáveis do painel atual. O planejamento começa por separar as regras (parcelas, textos e colunas) da tela, com testes que comparem as linhas geradas antes e depois.
+
+- **Protótipo do fluxo** em `prototipos/painel-rd/index.html`, com as regras da Renegociação consolidadas em 26/12/2026 (A1 a A7, V1 a V8, S1 a S11, G1 a G7, L1 a L4 e E1 a E7 da especificação). Aprovado em 26/12/2026. Sem PIX semanal/automático.
+- **Testes das regras** em `tests/painel-rd-simulador.test.mjs`, só com o Node. A T2 continua a partir daí.
+- **D8 pendente:** a chave nova para o limite de dias. Até a resposta, o limite só existe em memória no protótipo.
+- **Diferenças decididas em relação ao painel atual.** A comparação das linhas geradas precisa considerá-las:
+
+| Ponto | Painel atual | Painel do RD |
+|---|---|---|
+| CPF | Opcional | Obrigatório, também no Fôlego |
+| FPD | Olha só o saldo da 1ª parcela | 1ª vencida e nenhum pagamento em nenhuma parcela |
+| Quantidade solicitada | Obrigatória | Opcional; a frase muda sem ela |
+| Uma parcela só | Aceita na Renegociação | Só no Fôlego |
+| Datas | Digitadas | Calculadas pela data escolhida e pelo limite, e editáveis |
+| Liberado vazio | Vale o solicitado | Nunca herda valor, quantidade nem entrada do pedido |
+| Dia 31 depois de mês curto | Fica no dia menor (28/02, 28/03) | Volta ao dia original (28/02, 31/03) |
+| “Parcelas específicas” | Nome atual | “Somente parcelas em atraso”; mesma chave e mesmo texto na planilha |
+| Excel | Sem conferência | Conferência opcional, com aviso |
+| Valor Pago da entrada | O valor previsto | O realmente pago |
+| Validade do PIX | Só o texto | “Válido até” e “Acordo vencido” |
+| Confirmação e pagamento ao cliente | Texto atual | Linhas novas, só na Renegociação |
+| Linhas da Renegociação | Sem exigir a entrada paga | Exigem data e valor da entrada paga |
+| Campo obrigatório vazio | Pede confirmação ao copiar | Bloqueia a cópia (Renegociação) |
+
+- **A conferência com o Excel é opcional enquanto a calculadora está em teste.** Nada trava por causa dela.
+- **O Fôlego depende da calculadora de débito**, que fica para a etapa seguinte. Até lá, o “Valor total com juros” é digitado à mão.
+- **Contrato já renegociado (R4):** as sugestões do acordo vêm do contrato original. Resolver antes de levar a entrega 2 ao script.
+- **Pendências P3.7-A a P3.7-F** continuam como no painel atual e não foram corrigidas no protótipo.
 
 **Entrega 3, gravação.** Lista do SharePoint e fluxo padrão do Power Automate, primeiro em uma cópia do planilhão. Depende da escolha do arquivo oficial e do aval sobre os dados.
 
+**Detecção de contratos renegociados (futura, sem data).** Depende da D5 ou da integração com a régua.
+
+- **Só a régua ou a aba `Renegociação` do planilhão provam** que um contrato foi renegociado. Histórico de negociações, Pusher, mensagens e aba `Negociação` não provam: nunca usar para isso.
+- **Acordo pedido sobre contrato renegociado se refere ao contrato renegociado**, nunca ao original do ER (R4 da especificação).
+- Se for pela aba `Renegociação` colada: guardar só os números das propostas e a data da colagem. Proposta fora da lista não prova que não houve renegociação, porque a colagem pode estar desatualizada.
+
 **Tarefas à parte:**
 
+- Remover a modalidade PIX semanal/automático do script, em outro PR, seguindo o padrão de `NG_MOD_REMOVIDAS` para os registros antigos continuarem legíveis. Manter a chave PIX e os dados de pagamento das mensagens.
+- **Guardar o acordo ao recarregar a página e lembrar o vencimento dos 5 dias úteis**, ligado aos Lembretes (P3.7-E e P3.7-F). **Exige autorização:** muda o armazenamento e envolve dados do cliente. Até lá, o acordo some ao recarregar, e “Acordo vencido” só aparece se a pessoa informar “PIX enviado em”.
+- **Levar os textos novos de confirmação e pagamento da Renegociação para o painel atual.** Até lá, os dois painéis mandam textos diferentes.
 - Troca do nome PaymobiFin para Parcela Já no restante do script.
 - Repositório privado: só depois de testar um novo endereço de atualização. A equipe e o `validate-pr.yml` dependem do endereço atual.
 - Integração com a régua.

@@ -2,7 +2,7 @@
 
 > Resumo do design system **Parcela Já** para o painel que roda sobre o RD.
 > Fonte completa: `C:\dev\Parcela Já.zip` (`README.md`, `tokens.css`, `components/`). Em caso de dúvida, vale o design system.
-> Este arquivo vale só para o painel novo. O painel atual do ER continua com o visual dele.
+> Este arquivo vale só para o painel novo. O painel atual, na tela do ER, continua com o visual dele.
 
 ## Atmosfera
 
@@ -76,7 +76,7 @@ Usar sempre `var(--nome)`. Nunca escrever cor solta.
 | Buscar | `Botao`: `pj-botao` |
 | Ver parcelas, copiar | `pj-botao--secundario`, `pj-botao--texto` |
 | Situação da proposta, atraso | `Selo`: `pj-selo` com variação |
-| Renegociado, não verificado, erro do ER | `Aviso`: `pj-aviso` com variação |
+| Contrato original, erro do ER | `Aviso`: `pj-aviso` com variação |
 
 Comportamento do painel:
 
@@ -84,17 +84,55 @@ Comportamento do painel:
 - Nunca sair da tela, inclusive ao reduzir a janela.
 - Ter rolagem interna quando o conteúdo não couber.
 - Minimizar esconde, não apaga. Sempre há um botão para reabrir.
-- Não abrir em cima do campo de mensagem do RD nem do painel atual (`#mf-rd`, canto inferior esquerdo).
-- Largura de 360px, com máximo de `calc(100vw - 16px)`. O padrão do design system é 320px; aqui há mais campos. Conferir no protótipo.
+- Não abrir em cima do campo de mensagem do RD nem do painel atual (`#mf-rd`, canto inferior esquerdo), sempre que a janela permitir. Com a ficha aberta, o painel pode crescer sobre o campo; a pessoa arrasta ou minimiza.
+- Largura de 360px. O padrão do design system é 320px; aqui há mais campos.
+
+Responsividade:
+
+- O layout interno se adapta à **largura do painel** (`container-type: inline-size` e `@container`), não à da página. Media queries e unidades de viewport só para limitar o painel à janela.
+- Painel a partir de 560px: ficha em duas colunas e resumo das parcelas em quatro.
+- Largura padrão de 360px, máximo de `calc(100vw - 16px)` e altura máxima de `calc(100vh - 16px)`.
+- Conteúdo maior que a altura: rolagem interna, com o topo sempre visível.
+- Painel normal: tipo de busca, valor e "Buscar" na mesma linha. Painel com menos de 340px: campos e botões empilhados, e cada parcela da lista vira um bloco com rótulos.
+- Nome e filial longos quebram linha. CPF, proposta, IMEI, valores e datas não quebram.
+- Ao reduzir a janela, o painel volta para dentro da tela.
+- Texto nunca abaixo de 13px e nenhuma rolagem horizontal.
+
+Redimensionar:
+
+- Alças nas bordas esquerda, direita e inferior e nos dois cantos de baixo. O topo só move.
+- Largura de 300 a 720px e altura mínima de 240px, sempre dentro da tela. Se a janela for menor que o mínimo, a tela vence, só na exibição. A borda oposta à puxada fica parada.
+- Faixa de 8px por fora do contorno, com cursor de redimensionar. Não cobre botões nem a barra de rolagem.
+- Durante o arraste, não seleciona texto nem clica no RD. Esc cancela e volta ao tamanho anterior.
+- Duplo clique na alça volta a 360px e altura automática.
+- Com a alça em foco, a seta move a borda 16px.
+- Minimizado não redimensiona. Ao reabrir, volta ao último tamanho.
+- Se a janela diminuir, o ajuste é só na exibição: o tamanho escolhido não se perde.
 
 Avisos:
 
 | Situação | Variação | `role` |
 |---|---|---|
-| Contrato renegociado: consulte a régua | `--alerta` | `status` |
-| Renegociação não verificada | `--informacao` | `status` |
+| Dados do contrato original (ER), em toda ficha | `--informacao` | `status` |
 | Sessão expirada, ER sem resposta | `--perigo` | `alert` |
 | Nenhuma proposta encontrada | `--informacao` | `status` |
+| Falta preencher, acordo mudou, acordo não copiado | `--alerta` | `status` |
+| Cálculo manual, datas a conferir, entrada paga diferente do liberado, acordo vencido | `--alerta` | `status` |
+| Prestação diferente do Excel | `--alerta` | `status` |
+
+Acordo:
+
+- Etapas em uma linha de botões: número abaixo de 560px, nome a partir de 560px. Etapa que não se aplica fica tracejada e sem ação, com o motivo no nome acessível.
+- Campos em duas colunas; três a partir de 560px; uma abaixo de 340px. Rótulos e campos alinhados por linha (`subgrid`).
+- Parcelas: um bloco por linha; a partir de 560px, uma linha por parcela com o rótulo só na primeira.
+- Liberado: o valor solicitado aparece como texto de ajuda, sem alerta.
+- Aviso discreto (`rn-discreto`): uma linha de 13px em `--alerta`, com ícone e sem caixa. Usar no “Valor não conferido no Excel”, uma vez por etapa.
+- Campo de exceção fica recolhido; com valor, o título mostra qual é.
+- Escolha sem opção padrão (`rn-escolha`): botões com contorno, e a escolhida em `--acao`. Empilham quando não cabem lado a lado.
+- “Copiar assim mesmo” substitui o texto do botão quando há aviso que não bloqueia.
+- Botão bloqueado usa `aria-disabled` e vem perto do motivo.
+- Simulador: a conta em uma frase; os campos; o resultado em destaque sobre `--superficie-alta`; detalhes e conferência em seções que abrem. Um só botão principal no rodapé.
+- Configurações: botão só com ícone no topo, antes do minimizar. Abre no lugar do conteúdo e “Fechar” volta para onde a pessoa estava.
 
 Ícones: Lucide em SVG embutido, traço de 2px, 18px ao lado de texto e 14px em selo. Ícone sem texto precisa de `aria-label`.
 
@@ -122,4 +160,6 @@ Avisos:
 |---|---|---|
 | 2026-12-26 | Visual da Parcela Já no painel novo | A PaymobiFin passou a se chamar Parcela Já |
 | 2026-12-26 | Shadow DOM | Evitar conflito com o CSS do RD |
+| 2026-12-26 | Responsivo pela largura do painel | O painel flutua: a largura da página não diz quanto espaço ele tem |
+| 2026-12-26 | Redimensionar pelas bordas | Quem consulta a lista de parcelas precisa de mais espaço; quem conversa, de menos |
 | 2026-12-26 | Sem mascote e sem fonte embutida na primeira versão | Peso do script e regra de uso do Parcelito |

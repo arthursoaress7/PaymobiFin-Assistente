@@ -16,4 +16,4 @@ Cada protótipo entra na tabela quando é criado. Situações: **em teste**, **a
 
 | Nome | Objetivo | Data | Situação |
 |---|---|---|---|
-| _Nenhum ainda_ | | | |
+| [`painel-rd`](./painel-rd/index.html) | Aprovar o visual do painel de negociação no RD: consulta (entrega 1) e fluxo do acordo (entrega 2) | 26/12/2026 | Aprovado em 26/12/2026 |

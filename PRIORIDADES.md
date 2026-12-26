@@ -557,7 +557,7 @@ O módulo de geração de acordos (`at*`) já possui:
   **Escopo da entrega 1:** painel móvel, busca do cliente e ficha com parcelas e atraso. Só consulta ao ER; as entregas 2 (acordo) e 3 (gravação) dependem da aprovação da anterior em uso real.  
   **Regras próprias:** a seção 1 do plano prevalece sobre a autonomia da Categoria A (commit, push e PR só com aprovação; PR em rascunho com `sem-auto-merge`).  
   **Critérios de aceite:** os da entrega 1 da especificação.  
-  **Decisão pendente:** D5 do plano (como identificar contratos renegociados).  
+  **Adiado:** detecção de contratos renegociados (D5 do plano), para uma funcionalidade futura.  
   **Relacionado:** P4.12 (protocolos abertos pelo CAC) e P4.13 (testes automatizados).
 
 ---

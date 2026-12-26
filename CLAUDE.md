@@ -9,6 +9,7 @@
 1. **`instructions.md`** — regras de desenvolvimento, autonomia, Git e arquitetura
 2. **`docs/script/<módulo>.md`** — documentação do módulo que será alterado
 3. **Bloco correspondente em `paymobifin-assistente.user.js`** — o código é a fonte de verdade
+4. **`memory.md`** — Ler o memory.md ao iniciar. Ao concluir uma tarefa, atualizar o Estado atual em vez de acumular histórico.
 
 ---
 
@@ -111,6 +112,7 @@ docs/script/15-fluxo-renegociacao.md ← fluxo da renegociação (etapas, regras
 docs/painel-rd/especificacao.md     ← painel no RD: o que fazer
 docs/painel-rd/plano.md             ← painel no RD: tarefas, regras e decisões
 DESIGN.md                           ← visual do painel no RD (Parcela Já)
+memory.md                           ← estado atual, decisões e problemas conhecidos
 PRIORIDADES.md                      ← prioridades funcionais
 README.md
 .github/SETUP.md                    ← configurações para o proprietário
