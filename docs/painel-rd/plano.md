@@ -255,6 +255,8 @@ Dois PRs:
 
 **Pronto quando:** valor, atraso e vencimento batem com o CAC em três clientes, e um clique abre no máximo um protocolo.
 
+**Situação:** passo 1 (mover) feito em 26/12/2026, só em commit local: 13 funções, texto igual, com a versão antiga e a nova comparadas em 20.000 casos gerados e em 4 consultas do painel do ER em página simulada.
+
 ### T8 — Avisos e erros
 
 - Mensagens de erro da especificação.

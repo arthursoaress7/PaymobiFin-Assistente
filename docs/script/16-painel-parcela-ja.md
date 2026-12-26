@@ -104,6 +104,7 @@ Ao abrir a proposta, consulta o cadastro (`MesaAnaliseCliente`) e o detalhe (`De
 | `tests/painel-rd-cpf.test.mjs` | Formatação e validação de CPF |
 | `tests/painel-rd-conversa.test.mjs` | Sugestões e troca de conversa |
 | `tests/painel-rd-dados.test.mjs` | O que é enviado ao ER e como as respostas são organizadas |
+| `tests/cac.test.mjs` | Leitura do CAC e contas de parcela, usadas também pelo painel do ER |
 | `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, no Chrome ou Edge instalado. Sem navegador, é pulado |
 
 A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD e ER falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada além da moldura foi gravado.

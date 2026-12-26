@@ -1,4 +1,5 @@
 // Página simulada do RD para testar o painel Parcela Já no Chrome (ou Edge) instalado, sem pacotes.
+// Com { er: true }, simula a página do ER, onde roda o painel atual: serve para provar que ele continua igual.
 // Nada sai do computador: o navegador roda sem DNS (host-resolver-rules), a página do RD é a daqui e o ER é falso.
 // Só dados fictícios. As respostas do ER são montadas a partir do que o script já lê, não de uma captura real.
 import fs from 'node:fs';
@@ -6,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-const script = fs.readFileSync(new URL('../paymobifin-assistente.user.js', import.meta.url), 'utf8');
+const RD = 'https://app.tallos.com.br/', ER = 'https://paymobi-app.ercard.com.br/ErCardWeb/';
+const scriptAtual = fs.readFileSync(new URL('../paymobifin-assistente.user.js', import.meta.url), 'utf8');
 export const navegador = [process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -32,6 +34,15 @@ function dentroDaPagina() {
       if (r.semTempo) return o.ontimeout({});
       o.onload({ status: r.status || 200, responseText: r.texto || '', finalUrl: r.urlFinal || o.url });
     }, r.atraso ?? 20);
+  };
+
+  // o painel do ER consulta pela própria página
+  window.fetch = async (url, o = {}) => {
+    const u = new URL(url, location.href), rota = u.pathname.split('/').pop(), metodo = o.method || 'GET', p = Object.fromEntries(metodo === 'GET' ? u.searchParams : new URLSearchParams(o.body));
+    t.pedidos.push({ metodo, rota, p, corpo: o.body || null });
+    const r = t.responder(rota, p) || { status: 404, texto: '' };
+    await new Promise(ok => setTimeout(ok, r.atraso ?? 20));
+    return new Response(r.texto || '', { status: r.status || 200 });
   };
 
   /* ER falso */
@@ -135,7 +146,8 @@ export async function abrirNavegador() {
   const mandar = (method, params = {}, sessionId) => new Promise((ok, erro) => { espera.set(++n, { ok, erro }); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
 
   // cada página nova começa do zero. `ajuste` roda antes do script: cenário, conversas e clientes.
-  async function pagina({ conversas = [], clientes = [], cenario = {}, dados = {}, largura = 1366, altura = 768 } = {}) {
+  async function pagina({ conversas = [], clientes = [], cenario = {}, dados = {}, largura = 1366, altura = 768, er = false, script = scriptAtual } = {}) {
+    const endereco = er ? ER : RD;
     const { targetId } = await mandar('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await mandar('Target.attachToTarget', { targetId, flatten: true });
     const cdp = (m, p) => mandar(m, p, sessionId), rede = [];
@@ -144,13 +156,13 @@ export async function abrirNavegador() {
       if (m.method === 'Page.loadEventFired') ok();
       if (m.method !== 'Fetch.requestPaused') return;
       const { requestId, request } = m.params;
-      if (request.url === 'https://app.tallos.com.br/') return cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!DOCTYPE html><link rel="icon" href="data:,"><title>RD simulado</title><body></body>').toString('base64') });
+      if (request.url === endereco) return cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!DOCTYPE html><link rel="icon" href="data:,"><title>Página simulada</title><body></body>').toString('base64') });
       rede.push(request.url); cdp('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
     }));
     await cdp('Page.enable'); await cdp('Runtime.enable');
     await cdp('Fetch.enable', { patterns: [{ urlPattern: 'http*' }] });
     await cdp('Emulation.setDeviceMetricsOverride', { width: largura, height: altura, deviceScaleFactor: 1, mobile: false });
-    await cdp('Page.navigate', { url: 'https://app.tallos.com.br/' }); await carregou;
+    await cdp('Page.navigate', { url: endereco }); await carregou;
     const rodar = async expressao => {
       const r = await cdp('Runtime.evaluate', { expression: expressao, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception || {}).description || r.exceptionDetails.text);
@@ -159,7 +171,7 @@ export async function abrirNavegador() {
     // dá para passar uma função com argumentos simples
     const na = (f, ...args) => rodar(`(${f})(${args.map(x => JSON.stringify(x)).join(',')})`);
     await na(dentroDaPagina);
-    await na((c, k, d) => { Object.assign(teste, { conversas: c, clientes: k }); Object.assign(teste.dados, d); teste.montarRD(); }, conversas, clientes, dados);
+    await na((c, k, d, rd) => { Object.assign(teste, { conversas: c, clientes: k }); Object.assign(teste.dados, d); if (rd) teste.montarRD(); }, conversas, clientes, dados, !er);
     await rodar(`teste.cenario = ${texto(cenario)}`);
     await rodar(script + '\n;0');
     const ate = async (f, ...args) => { // espera a condição ficar verdadeira
@@ -189,11 +201,11 @@ export async function abrirNavegador() {
 /* ---- dados fictícios ---- */
 export const br = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
 const moeda = c => (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-// Contrato com a 1ª parcela há `mesesAtras` meses: `pagas` quitadas e, depois delas, um pagamento parcial por valor em `parciais`.
+// Contrato com `mesesAtras` + 1 parcelas vencidas, a última há 5 dias (não depende do dia em que o teste roda): `pagas` quitadas e, depois delas, um pagamento parcial por valor em `parciais`.
 export function contrato(id, { valor = 10000, total = 12, pagas = 0, parciais = [], mesesAtras = 3, ...resto } = {}) {
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   const parcelas = Array.from({ length: total }, (_, i) => {
-    const venc = new Date(hoje.getFullYear(), hoje.getMonth() - mesesAtras + i, 10), paga = i < pagas, parte = parciais[i - pagas] || 0;
+    const venc = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 5 - (mesesAtras - i) * 30), paga = i < pagas, parte = parciais[i - pagas] || 0;
     const saldo = paga ? 0 : valor - parte, dias = saldo && venc < hoje ? Math.round((hoje - venc) / 864e5) : 0;
     return { num: i + 1, venc: br(venc), valor: moeda(valor), saldo: moeda(saldo), dias, dataPg: paga || parte ? br(venc) : '', valorPg: paga ? moeda(valor) : parte ? moeda(parte) : '', situacao: paga ? 'Liquidada' : 'Aberta' };
   });

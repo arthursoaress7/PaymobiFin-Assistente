@@ -214,6 +214,92 @@
   const erSemSessao = t => /id=["']?frmLogin|id=["']?txtSenha|function\s+ReiniciaSistema|refa\S{1,8}a seu login/i.test(t || '');
   const SESSAO_EXPIRADA = 'sessão do ER expirada';
 
+  /* ---- Leitura do CAC e contas de parcela: usadas pelo painel do ER e pelo painel Parcela Já no RD ----
+     Só recebem texto ou documento e devolvem dados: não fazem requisição nem tocam na tela. */
+  /* rn:puro:inicio (testadas em tests/cac.test.mjs) */
+  const ngCentavos = t => {
+    let s = String(t == null ? '' : t).replace(/R\$|\s/g, '');
+    if (!s) return null;
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    return Math.round(parseFloat(s) * 100);
+  };
+  const ngReais = c => 'R$ ' + (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const ngData = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  const lbHoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const limpoTxt = t => String(t || '').replace(/[\s ]+/g, ' ').trim();
+  const cacDoc = t => new DOMParser().parseFromString(t, 'text/html');
+  // pares <dt>rótulo</dt><dd>valor</dd> de um fragmento
+  const cacDl = doc => {
+    const o = {};
+    doc.querySelectorAll('dt').forEach(dt => {
+      const dd = dt.nextElementSibling;
+      const k = limpoTxt(dt.textContent).toLowerCase();
+      if (dd && dd.tagName === 'DD' && !(k in o)) o[k] = limpoTxt(dd.textContent);
+    });
+    return o;
+  };
+  const cacContratos = doc => [...new Set([...doc.querySelectorAll('[onclick*="CentralDetalheCompra"]')]
+    .map(el => (el.getAttribute('onclick').match(/CentralDetalheCompra\(\s*['"]?(\d+)/) || [])[1]).filter(Boolean))];
+  const cacNum = t => { const c = ngCentavos(limpoTxt(t)); return c == null ? null : c; };
+  const cacIsoDe = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+  const cacCpfFmt = d => (d && d.length >= 11 ? d.slice(0, 11).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '');
+  // tabela de parcelas do "Detalhes da Transação" (colunas achadas pelo cabeçalho)
+  function cacParcelas(doc) {
+    const tab = [...doc.querySelectorAll('table')].find(t => { const h = limpoTxt(t.querySelector('thead') && t.querySelector('thead').textContent).toLowerCase(); return /parcela/.test(h) && /dias atraso/.test(h) && /saldo/.test(h); });
+    if (!tab) return null;
+    const ths = [...tab.querySelectorAll('thead th')].map(th => limpoTxt(th.textContent).toLowerCase());
+    const ix = n => ths.findIndex(h => h === n || h.startsWith(n));
+    const c = { parc: ix('parcela'), venc: ix('vencimento'), valor: ix('valor'), saldo: ix('saldo'), dias: ix('dias atraso'), dpg: ix('data pagto'), vpg: ix('vlr pg'), sit: ix('situação') };
+    return [...tab.querySelectorAll('tbody tr')].map(tr => {
+      const td = [...tr.children].map(x => limpoTxt(x.textContent));
+      const num = parseInt((td[c.parc] || '').match(/\d+/) || ['0'], 10);
+      return { num, venc: cacIsoDe(td[c.venc]), valor: cacNum(td[c.valor]), saldo: cacNum(td[c.saldo]), dias: parseInt(td[c.dias], 10) || 0,
+        dataPg: cacIsoDe(td[c.dpg]), valorPg: cacNum(td[c.vpg]), situacao: td[c.sit] || '' };
+    }).filter(p => p.num > 0);
+  }
+  // campos da aba Negociação a partir do que veio do CAC (cada um com a origem)
+  function cacCalcular(row, posicao, det, parcelas) {
+    const f = {}, src = {};
+    const put = (k, v, s) => { if (v != null && v !== '' && f[k] == null) { f[k] = v; src[k] = s; } };
+    put('nome', det && det['nome do cliente'], 'Detalhe do contrato');
+    put('nome', posicao && (posicao['cliente'] || '').replace(/\s*\([\d.\-/]+\)\s*$/, ''), 'Posição Geral');
+    put('nome', row.nome, 'Pesquisa');
+    put('cpf', det && det['cpf'], 'Detalhe do contrato');
+    put('cpf', cacCpfFmt(row.cpf), 'Pesquisa');
+    put('dataProposta', det && (det['data contrato'] || '').match(/\d{2}\/\d{2}\/\d{4}/) && det['data contrato'].match(/\d{2}\/\d{2}\/\d{4}/)[0], 'Detalhe do contrato (Data Contrato)');
+    put('dataProposta', posicao && posicao['data de adesão'], 'Posição Geral (Data de Adesão)');
+    put('filial', posicao && (posicao['origem'] || '').replace(/\s*\(\d+\)\s*$/, ''), 'Posição Geral (Origem)');
+    put('totalParcelas', det && ((det['prazo'] || '').match(/\d+/) || [])[0], 'Detalhe do contrato (Prazo)');
+    if (parcelas && parcelas.length) put('totalParcelas', String(Math.max(...parcelas.map(p => p.num))), 'Parcelas (quantidade na tabela)');
+    if (parcelas && parcelas.length) {
+      const hoje = lbHoje();
+      const p1 = parcelas.find(p => p.num === 1) || parcelas[0];
+      if (p1.valor != null) put('valorParcela', ngReais(p1.valor), 'Parcelas (valor da parcela ' + p1.num + ')');
+      const atraso = parcelas.filter(p => p.dias > 0 && (p.saldo == null || p.saldo > 0));
+      put('parcelasAtraso', String(atraso.length), 'Parcelas (dias de atraso > 0 e saldo em aberto)');
+      put('diasAtraso', String(atraso.length ? Math.max(...atraso.map(p => p.dias)) : 0), 'Parcelas (maior "Dias Atraso")');
+      const antigo = atraso.map(p => p.venc).filter(Boolean).sort()[0];
+      if (antigo) put('vencMaisAntigo', ngData(antigo), 'Parcelas (vencimento mais antigo em atraso)');
+      // parcela atual = a de menor número ainda em aberto (saldo > 0); total = Prazo do contrato
+      const aberta = parcelas.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0).sort((a, b) => a.num - b.num)[0];
+      if (aberta) put('parcelaAtual', String(aberta.num), 'Parcelas (1ª parcela com saldo em aberto)');
+      if (aberta && aberta.venc) put('vencParcelaAtual', ngData(aberta.venc), 'Parcelas (vencimento da parcela ' + aberta.num + ')');
+      // última parcela vencida = a de MAIOR número já vencida e não paga (dias de atraso > 0 e saldo em aberto); vai para "A partir da parcela"
+      const vencs = parcelas.map(p => p.venc).filter(Boolean).sort();
+      if (vencs.length) put('periodoVenc', ngData(vencs[0]) + ' a ' + ngData(vencs[vencs.length - 1]), 'Parcelas (vencimento da 1ª à última)');
+      if (atraso.length) put('ultimaVencida', String(Math.max(...atraso.map(p => p.num))), 'Parcelas (maior número com dias de atraso > 0 e saldo em aberto)');
+      // FPD: a 1ª parcela venceu e não foi paga integralmente
+      if (p1.num === 1 && p1.venc) {
+        const naoPaga = p1.saldo == null ? !/liquid/i.test(p1.situacao) : p1.saldo > 0;
+        put('fpd', p1.venc < hoje && naoPaga ? 'SIM' : 'NÃO', 'Parcela 1 (' + (p1.situacao || 'sem situação') + ', saldo ' + (p1.saldo != null ? ngReais(p1.saldo) : '?') + ')');
+      }
+    }
+    return { campos: f, origem: src };
+  }
+  /* rn:puro:fim */
+
   // sleep via Web Worker: abas em segundo plano deixam setTimeout lento (até 1 minuto por tick); o worker não.
   // Se o site bloquear o worker (CSP), cai no setTimeout normal. O setTimeout reserva (ms + 1,5 s) evita travar se o worker falhar.
   const sleep = (() => {
@@ -5191,16 +5277,6 @@
     const ngModelosSalvos = () => GM_getValue('negModelos', {}) || {};
     const ngTextoModelo = k => (typeof ngModelosSalvos()[k] === 'string' ? ngModelosSalvos()[k] : NG_ALL[k].texto);
     const ngPagamento = () => GM_getValue('negPagamento', {}) || {};
-    const ngCentavos = t => {
-      let s = String(t == null ? '' : t).replace(/R\$|\s/g, '');
-      if (!s) return null;
-      if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-      else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
-      if (!/^\d+(\.\d+)?$/.test(s)) return null;
-      return Math.round(parseFloat(s) * 100);
-    };
-    const ngReais = c => 'R$ ' + (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const ngData = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
     // valor de cada variável já formatado ('' = vazio)
     function ngValor(k) {
       if (k in NG_VARS_PAGAMENTO) {
@@ -5580,7 +5656,6 @@
          (equipe). Telefones achados nas observações são COPIADOS para o campo (1 telefone) ou sugeridos (vários);
          as observações não são alteradas. Lembretes que já existiam continuam só neste navegador até alguém compartilhar. */
     const LB_VERSAO = 2, LB_CHAVE = 'mfLembretes';
-    const lbHoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const lbDataOk = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
     const lbNovoId = () => 'lb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const lbItemValido = x => x && typeof x === 'object' && typeof x.id === 'string' && Number.isFinite(x.total) && Array.isArray(x.pagamentos);
@@ -5999,7 +6074,6 @@
     setTimeout(erGuardarBase, CONFIG.ER_BASE_RECONFERIR * 1000);
     let cacOcupado = false;
     const cacStatus = t => { $('#mf-cac-st').textContent = t; };
-    const limpoTxt = t => String(t || '').replace(/[\s ]+/g, ' ').trim();
     async function cacReq(caminho, params, metodo) {
       const ctl = new AbortController();
       const tm = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_REDE * 1000);
@@ -6014,78 +6088,9 @@
         return { ok: false, status: 0, texto: '', erro: ctl.signal.aborted ? 'tempo esgotado' : 'erro de rede' };
       } finally { clearTimeout(tm); }
     }
-    const cacDoc = t => new DOMParser().parseFromString(t, 'text/html');
     const ehLogin = erSemSessao;   // tela de login ou aviso de sessão expirada (ver erSemSessao)
-    // pares <dt>rótulo</dt><dd>valor</dd> de um fragmento
-    const cacDl = doc => {
-      const o = {};
-      doc.querySelectorAll('dt').forEach(dt => {
-        const dd = dt.nextElementSibling;
-        const k = limpoTxt(dt.textContent).toLowerCase();
-        if (dd && dd.tagName === 'DD' && !(k in o)) o[k] = limpoTxt(dd.textContent);
-      });
-      return o;
-    };
-    const cacContratos = doc => [...new Set([...doc.querySelectorAll('[onclick*="CentralDetalheCompra"]')]
-      .map(el => (el.getAttribute('onclick').match(/CentralDetalheCompra\(\s*['"]?(\d+)/) || [])[1]).filter(Boolean))];
-    const cacNum = t => { const c = ngCentavos(limpoTxt(t)); return c == null ? null : c; };
-    const cacIsoDe = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
-    const cacCpfFmt = d => (d && d.length >= 11 ? d.slice(0, 11).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '');
 
-    // tabela de parcelas do "Detalhes da Transação" (colunas achadas pelo cabeçalho)
-    function cacParcelas(doc) {
-      const tab = [...doc.querySelectorAll('table')].find(t => { const h = limpoTxt(t.querySelector('thead') && t.querySelector('thead').textContent).toLowerCase(); return /parcela/.test(h) && /dias atraso/.test(h) && /saldo/.test(h); });
-      if (!tab) return null;
-      const ths = [...tab.querySelectorAll('thead th')].map(th => limpoTxt(th.textContent).toLowerCase());
-      const ix = n => ths.findIndex(h => h === n || h.startsWith(n));
-      const c = { parc: ix('parcela'), venc: ix('vencimento'), valor: ix('valor'), saldo: ix('saldo'), dias: ix('dias atraso'), dpg: ix('data pagto'), vpg: ix('vlr pg'), sit: ix('situação') };
-      return [...tab.querySelectorAll('tbody tr')].map(tr => {
-        const td = [...tr.children].map(x => limpoTxt(x.textContent));
-        const num = parseInt((td[c.parc] || '').match(/\d+/) || ['0'], 10);
-        return { num, venc: cacIsoDe(td[c.venc]), valor: cacNum(td[c.valor]), saldo: cacNum(td[c.saldo]), dias: parseInt(td[c.dias], 10) || 0,
-          dataPg: cacIsoDe(td[c.dpg]), valorPg: cacNum(td[c.vpg]), situacao: td[c.sit] || '' };
-      }).filter(p => p.num > 0);
-    }
 
-    // campos da aba Negociação a partir do que veio do CAC (cada um com a origem)
-    function cacCalcular(row, posicao, det, parcelas) {
-      const f = {}, src = {};
-      const put = (k, v, s) => { if (v != null && v !== '' && f[k] == null) { f[k] = v; src[k] = s; } };
-      put('nome', det && det['nome do cliente'], 'Detalhe do contrato');
-      put('nome', posicao && (posicao['cliente'] || '').replace(/\s*\([\d.\-/]+\)\s*$/, ''), 'Posição Geral');
-      put('nome', row.nome, 'Pesquisa');
-      put('cpf', det && det['cpf'], 'Detalhe do contrato');
-      put('cpf', cacCpfFmt(row.cpf), 'Pesquisa');
-      put('dataProposta', det && (det['data contrato'] || '').match(/\d{2}\/\d{2}\/\d{4}/) && det['data contrato'].match(/\d{2}\/\d{2}\/\d{4}/)[0], 'Detalhe do contrato (Data Contrato)');
-      put('dataProposta', posicao && posicao['data de adesão'], 'Posição Geral (Data de Adesão)');
-      put('filial', posicao && (posicao['origem'] || '').replace(/\s*\(\d+\)\s*$/, ''), 'Posição Geral (Origem)');
-      put('totalParcelas', det && ((det['prazo'] || '').match(/\d+/) || [])[0], 'Detalhe do contrato (Prazo)');
-      if (parcelas && parcelas.length) put('totalParcelas', String(Math.max(...parcelas.map(p => p.num))), 'Parcelas (quantidade na tabela)');
-      if (parcelas && parcelas.length) {
-        const hoje = lbHoje();
-        const p1 = parcelas.find(p => p.num === 1) || parcelas[0];
-        if (p1.valor != null) put('valorParcela', ngReais(p1.valor), 'Parcelas (valor da parcela ' + p1.num + ')');
-        const atraso = parcelas.filter(p => p.dias > 0 && (p.saldo == null || p.saldo > 0));
-        put('parcelasAtraso', String(atraso.length), 'Parcelas (dias de atraso > 0 e saldo em aberto)');
-        put('diasAtraso', String(atraso.length ? Math.max(...atraso.map(p => p.dias)) : 0), 'Parcelas (maior "Dias Atraso")');
-        const antigo = atraso.map(p => p.venc).filter(Boolean).sort()[0];
-        if (antigo) put('vencMaisAntigo', ngData(antigo), 'Parcelas (vencimento mais antigo em atraso)');
-        // parcela atual = a de menor número ainda em aberto (saldo > 0); total = Prazo do contrato
-        const aberta = parcelas.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0).sort((a, b) => a.num - b.num)[0];
-        if (aberta) put('parcelaAtual', String(aberta.num), 'Parcelas (1ª parcela com saldo em aberto)');
-        if (aberta && aberta.venc) put('vencParcelaAtual', ngData(aberta.venc), 'Parcelas (vencimento da parcela ' + aberta.num + ')');
-        // última parcela vencida = a de MAIOR número já vencida e não paga (dias de atraso > 0 e saldo em aberto); vai para "A partir da parcela"
-        const vencs = parcelas.map(p => p.venc).filter(Boolean).sort();
-        if (vencs.length) put('periodoVenc', ngData(vencs[0]) + ' a ' + ngData(vencs[vencs.length - 1]), 'Parcelas (vencimento da 1ª à última)');
-        if (atraso.length) put('ultimaVencida', String(Math.max(...atraso.map(p => p.num))), 'Parcelas (maior número com dias de atraso > 0 e saldo em aberto)');
-        // FPD: a 1ª parcela venceu e não foi paga integralmente
-        if (p1.num === 1 && p1.venc) {
-          const naoPaga = p1.saldo == null ? !/liquid/i.test(p1.situacao) : p1.saldo > 0;
-          put('fpd', p1.venc < hoje && naoPaga ? 'SIM' : 'NÃO', 'Parcela 1 (' + (p1.situacao || 'sem situação') + ', saldo ' + (p1.saldo != null ? ngReais(p1.saldo) : '?') + ')');
-        }
-      }
-      return { campos: f, origem: src };
-    }
 
     async function cacConsultar(termo, extra) {
       extra = extra || {};
