@@ -37,7 +37,7 @@
 - **Não sobrescreva dados de armazenamento existentes** — siga o padrão de `salvar()`
 - **Dentro do painel, use `$()`, não `document.querySelector()`**
 - **Timeouts apenas em `CONFIG`** — nunca valores hard-coded fora dele
-- **Use o prefixo correto** para novas funções (`ng`, `at`, `lb`, `tm`, `cac`, `eq`, `hs`, `bs`, `pd`, `ib`, `bp`, `an`, `pf`, `rd`, `er`)
+- **Use o prefixo correto** para novas funções (`ng`, `at`, `lb`, `tm`, `cac`, `eq`, `hs`, `bs`, `pd`, `ib`, `bp`, `an`, `pf`, `rd`, `er`, `rn`)
 - **Alterações críticas (arquitetura, armazenamento, segurança, workflows) exigem autorização explícita**
 - **Foco atual (P0, 04/12/2026):** melhorar as ferramentas existentes e manter a documentação sempre igual ao estado do projeto (incluindo os documentos de fluxo, como `docs/script/15-fluxo-renegociacao.md`). Logs temporários em espera. Ver `PRIORIDADES.md`
 - **Fora do escopo:** API/camada de acesso ao ER, API oficial do fornecedor e site próprio. Não propor nem retomar sem nova decisão do responsável
@@ -47,7 +47,7 @@
 
 ## Painel de negociação no RD (Parcela Já)
 
-Trabalho em andamento na branch de integração `feature/painel-rd` (P4.19 do `PRIORIDADES.md`). Antes de qualquer tarefa dele, leia `docs/painel-rd/plano.md`, `docs/painel-rd/especificacao.md` e `DESIGN.md`.
+Consulta e acordo (entregas 1 e 2) já estão no script, com o prefixo `rn`, testados **só em página simulada**. Falta o teste no RD e no ER reais e o piloto (T10). Até lá, **não integrar o PR de release**: ele levaria o painel para a produção. Branch de integração: `feature/painel-rd` (P4.19 do `PRIORIDADES.md`). Antes de qualquer tarefa dele, leia `docs/painel-rd/plano.md`, `docs/painel-rd/especificacao.md`, `docs/script/16-painel-parcela-ja.md` e `DESIGN.md`.
 
 A seção 1 do plano **prevalece sobre a autonomia da Categoria A** e sobre o ciclo de trabalho abaixo:
 
