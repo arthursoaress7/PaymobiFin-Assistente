@@ -322,11 +322,15 @@ escopo. Só aponte os problemas; não corrija.
 
 ## 7. Entregas seguintes
 
-**Entrega 2, acordo no RD.** O ponto difícil é que `atLinhas()` (linha 8004) depende de campos e variáveis do painel atual. O planejamento começa por separar as regras (parcelas, textos e colunas) da tela, com testes que comparem as linhas geradas antes e depois.
+**Entrega 2, acordo no RD.** O ponto difícil é que `atLinhas()` depende de campos e variáveis do painel atual. O planejamento começa por separar as regras (parcelas, textos e colunas) da tela, com testes que comparem as linhas geradas antes e depois.
 
+**Situação:** acordo levado do protótipo ao script em 26/12/2026, a pedido do responsável, só em commit local. Testado em página simulada; falta conferir no RD e no ER reais. O uso real da entrega 1 ainda não foi avaliado.
+
+- **Duplicação temporária das regras.** As do acordo ficam em `rnAcordo`, copiadas do protótipo sem mudar uma linha. As do painel atual (`atLinhas()`, `atMontarPlano()`, `NG_MODALIDADES`) não foram alteradas. Enquanto as duas existirem, mudança de regra ou de coluna vale nos dois lugares. `tests/painel-rd-colunas.test.mjs` compara as colunas e as linhas copiadas pelos dois painéis e falha se elas se separarem.
+- **Unificar depois:** separar as regras do painel atual da tela é outra tarefa, com autorização própria.
 - **Protótipo do fluxo** em `prototipos/painel-rd/index.html`, com as regras da Renegociação consolidadas em 26/12/2026 (A1 a A7, V1 a V8, S1 a S11, G1 a G7, L1 a L4 e E1 a E7 da especificação). Aprovado em 26/12/2026. Sem PIX semanal/automático.
-- **Testes das regras** em `tests/painel-rd-simulador.test.mjs`, só com o Node. A T2 continua a partir daí.
-- **D8 pendente:** a chave nova para o limite de dias. Até a resposta, o limite só existe em memória no protótipo.
+- **Testes das regras** em `tests/painel-rd-simulador.test.mjs`, só com o Node. Leem as funções do script, não mais as do protótipo.
+- **D8 pendente:** a chave nova para o limite de dias. Até a resposta, o limite de 20 dias só muda em memória, no protótipo e no script: volta ao padrão ao recarregar.
 - **Diferenças decididas em relação ao painel atual.** A comparação das linhas geradas precisa considerá-las:
 
 | Ponto | Painel atual | Painel do RD |
@@ -345,10 +349,12 @@ escopo. Só aponte os problemas; não corrija.
 | Confirmação e pagamento ao cliente | Texto atual | Linhas novas, só na Renegociação |
 | Linhas da Renegociação | Sem exigir a entrada paga | Exigem data e valor da entrada paga |
 | Campo obrigatório vazio | Pede confirmação ao copiar | Bloqueia a cópia (Renegociação) |
+| Textos personalizados em Configurações | Usa | Ainda não usa: vale o texto padrão |
+| Copiar no Fôlego fechado | Registra no histórico | Só copia |
 
 - **A conferência com o Excel é opcional enquanto a calculadora está em teste.** Nada trava por causa dela.
 - **O Fôlego depende da calculadora de débito**, que fica para a etapa seguinte. Até lá, o “Valor total com juros” é digitado à mão.
-- **Contrato já renegociado (R4):** as sugestões do acordo vêm do contrato original. Resolver antes de levar a entrega 2 ao script.
+- **Contrato já renegociado (R4):** as sugestões do acordo vêm do contrato original. O script só avisa e deixa os campos editáveis: a detecção continua adiada (D5).
 - **Pendências P3.7-A a P3.7-F** continuam como no painel atual e não foram corrigidas no protótipo.
 
 **Entrega 3, gravação.** Lista do SharePoint e fluxo padrão do Power Automate, primeiro em uma cópia do planilhão. Depende da escolha do arquivo oficial e do aval sobre os dados.

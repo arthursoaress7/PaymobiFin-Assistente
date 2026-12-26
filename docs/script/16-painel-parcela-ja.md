@@ -8,12 +8,13 @@
 
 ## Responsabilidade
 
-Consultar o cliente sem sair da conversa. O painel fica em Shadow DOM: o CSS do RD não o altera, e o dele não altera o RD. Se ele falhar ao abrir, a análise e o encerramento com IA continuam.
+Consultar o cliente e preparar o acordo sem sair da conversa. O painel fica em Shadow DOM: o CSS do RD não o altera, e o dele não altera o RD. Se ele falhar ao abrir, a análise e o encerramento com IA continuam.
 
 | Parte | Faz | Não faz |
 |---|---|---|
 | Conversa (`rnConversa*`) | Lê contato, telefone, CPF e proposta citados | Consultar o ER |
 | Dados (`rnDados*`) | Consulta o ER e devolve objetos simples | Tocar na tela |
+| Acordo (`rnAcordo`) | Regras: datas, simulação, parcelas, textos e colunas | Tocar na tela, no ER ou no armazenamento |
 | Tela (`rnTela*`) | Desenha o painel e trata os cliques | Ler HTML do ER ou do RD |
 
 ---
@@ -130,6 +131,41 @@ Cada aviso é provocado em um teste de `tests/painel-rd-pagina.test.mjs`.
 
 ---
 
+## Acordo
+
+Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedido, Simulador, Liberado, Mensagens, Parcelas e Planilha. No Fôlego, Simulador e Liberado não se aplicam. As regras estão na [especificação](../painel-rd/especificacao.md); o fluxo, em [15-fluxo-renegociacao](./15-fluxo-renegociacao.md).
+
+- **Valores do ER são sugestão:** todos os campos são editáveis, e o Pedido mostra o aviso do contrato original.
+- **O que o cliente pediu nunca vem preenchido:** valor, quantidade e entrada ficam em branco.
+- **Liberado não herda** valor, quantidade nem entrada do pedido. Só as datas seguem a regra do limite, até serem alteradas.
+- **Limite de dias para a entrada:** 20, em Configurações. Só em memória (D8 pendente).
+- **Pagamento parcial:** a pessoa escolhe descartar o valor ou considerar a parcela paga antes do cálculo.
+- **Fôlego:** “Valor total com juros” é digitado à mão.
+- **Excel:** conferência opcional. Só avisa.
+- **Lido do armazenamento, sem gravar:** `negPagamento` (chave PIX e conta) e `equipeNome` (responsável). Sem a chave PIX, a mensagem de pagamento fica bloqueada e diz onde cadastrar.
+- **Copiar só copia.** Não registra no histórico, não avisa a equipe e não envia nada.
+
+| Planilha | Linhas | Colunas |
+|---|---|---|
+| Negociação | 1 | 30 |
+| Renegociação | 1 por parcela | 27 |
+
+**Falta algo para copiar:** o painel lista o que falta e não copia. A Renegociação exige também a entrada paga, com data e valor.
+
+| Situação | O que o painel faz |
+|---|---|
+| Contrato sem a lista de parcelas | O acordo começa com FPD em branco; a pessoa preenche |
+| Prazo do contrato diferente da quantidade de parcelas listadas | Avisa no Simulador |
+| Trocou de conversa com acordo não copiado | Pergunta se continua ou descarta. Nada da conversa nova entra no acordo |
+| Voltou à conversa do acordo (nome e telefone iguais) | Retoma sozinho |
+| Continuou o acordo em outra conversa | Aviso fixo com o contato de origem |
+| Outra busca ou outro contrato com acordo não copiado | Pergunta antes |
+| Recarregou a página | O acordo se perde: nada é gravado |
+
+**Duplicação temporária:** as regras do painel atual (`atLinhas()` e outras) não foram alteradas nem reaproveitadas. As diferenças decididas estão na seção 7 do [plano](../painel-rd/plano.md). Mudou uma regra ou coluna, mude nos dois painéis.
+
+---
+
 ## Testes
 
 `node --test tests/*.test.mjs`, só com dados fictícios.
@@ -141,6 +177,8 @@ Cada aviso é provocado em um teste de `tests/painel-rd-pagina.test.mjs`.
 | `tests/painel-rd-conversa.test.mjs` | Sugestões e troca de conversa |
 | `tests/painel-rd-dados.test.mjs` | O que é enviado ao ER e como as respostas são organizadas |
 | `tests/cac.test.mjs` | Leitura do CAC e contas de parcela, usadas também pelo painel do ER |
-| `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, no Chrome ou Edge instalado. Sem navegador, é pulado |
+| `tests/painel-rd-simulador.test.mjs` | Regras do acordo: datas, simulação, parcelas, bloqueios e textos |
+| `tests/painel-rd-colunas.test.mjs` | Colunas e linhas copiadas iguais às do painel atual, com os mesmos dados nos dois |
+| `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, da busca à cópia do acordo |
 
-A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD e ER falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada além da moldura foi gravado.
+Os dois últimos usam o Chrome ou Edge instalado; sem navegador, são pulados. A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD e ER falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada além da moldura foi gravado.
