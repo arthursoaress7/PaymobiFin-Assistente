@@ -30,7 +30,7 @@ Encerra os atendimentos com cadeado da lista "Meus atendimentos" (ícone com tí
 - na análise (`telefoneDaConversa`), o telefone só é aceito quando não é o da conversa anterior nem o de outra conversa já analisada (espera até `RD_ESPERA_TELEFONE` s; se não trocar, fica o do topo com aviso para conferir);
 - no encerramento, espera o telefone analisado aparecer no topo (até `RD_ESPERA`) antes de dizer que a conversa aberta não é a analisada. O erro mostra os 4 últimos dígitos dos dois.
 - Com mais de um topo montado na página, vale o visível que tem o botão Encerrar (`cabecalho`).
-4. **Copiar linhas da planilha** — copia (TSV) as linhas A–M dos encerrados do dia. Cada célula sai sem tab, quebra de linha e aspas duplas (`celulaTsv`): uma célula começando com `"` (ex.: nome de contato `" Abençoada`) fazia a planilha abrir um campo entre aspas e jogar todas as linhas seguintes numa coluna só.
+4. **Copiar linhas da planilha** — copia (TSV) as linhas A–N dos encerrados que ainda não foram copiados. Elas ficam guardadas até o "Limpar lista", mesmo virando o dia. Cada célula sai sem tab, quebra de linha e aspas duplas (`celulaTsv`): uma célula começando com `"` (ex.: nome de contato `" Abençoada`) fazia a planilha abrir um campo entre aspas e jogar todas as linhas seguintes numa coluna só.
 
 ## Aba Negociação do planilhão (número de terceiro / lojista)
 
@@ -47,12 +47,12 @@ Cliente que chama por número de outra pessoa, ou lojista que chama por vários 
 
 Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `responseSchema`; resposta fora da lista é recusada). **"PaymobiFin - Teste" fica de fora.**
 
-## Planilha de encerramento (A–M)
+## Planilha de encerramento (A–N)
 
 | Coluna | Origem |
 |---|---|
 | A Número do Cliente | telefone do cabeçalho, sem o 55 |
-| B Data Contato | data da última mensagem |
+| B Data Contato | dia em que o cliente chamou neste contato (a mesma mensagem da M); sem mensagem do cliente, a data da última mensagem |
 | C Etiqueta | etiqueta de loja do item (`xpanse ...` / `mundo amarelo ...`) ou N/A |
 | D Solicitação | Gemini |
 | E Proposta | ER: a proposta efetivada do CPF (Mesa de Crédito); senão a citada na conversa ("proposta 1234") |
@@ -63,7 +63,12 @@ Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `re
 | J Canal | RD |
 | K Observações | Gemini |
 | L Tabulação | categoria usada no encerramento |
-| M Tipo de atendimento | Lojista pelo setor do RD ou pelo nome do contato; senão Gemini (Cliente / Lojista); editável na revisão |
+| M Horário | hora (HH:MM) em que o cliente chamou neste contato; N/A sem mensagem do cliente com data (ver abaixo) |
+| N Tipo de atendimento | Lojista pelo setor do RD ou pelo nome do contato; senão Gemini (Cliente / Lojista); editável na revisão |
+
+**Data Contato (B) e Horário (M).** Saem da mesma mensagem e servem para ver os dias e os horários de pico. Até a v13.54.1, a B era a data da última mensagem: encerrar com atraso jogava o contato para outro dia. A conversa do RD mostra também os contatos antigos do cliente, então a primeira mensagem da tela não serve. `contatoDe` parte da última mensagem do cliente e volta até achar uma pausa de `RD_HORAS_JANELA` (24 h) sem mensagem de nenhum lado; a hora é a da primeira mensagem do cliente depois dessa pausa. Avisos do RD não contam. O cartão da revisão mostra “chamou em DD/MM/AAAA às HH:MM”.
+- **Só conta o que o RD carregou na tela:** em contato muito longo, sem pausa de 24 h, o dia e a hora podem sair mais tarde que os reais.
+- **Linhas gravadas antes desta coluna** (13 colunas) são copiadas com N/A na M, para o Tipo cair na N.
 
 ## Privacidade
 
@@ -76,9 +81,22 @@ CPF (nos mesmos formatos aceitos na busca do CPF), telefone e e-mail saem do tex
 | `rdNegociacao` | Aba Negociação colada: `{ em, regs: [{ tel, proposta, cpf, nome, data }] }` (só neste navegador) |
 | `geminiChave` | Chave da API do Gemini (só neste navegador, sem criptografia). É a mesma do painel Parcela Já |
 | (modelo) | Sempre automático, sem campo no painel: primeiro os **Flash-Lite** estáveis, depois os Flash cheios estáveis, preview/experimental por último; troca sozinho quando um não responde ou fica sem cota. As chaves antigas `geminiModelo`/`geminiModeloManual` são apagadas ao abrir |
-| `rdAnalises` | `{ dia, itens: [...] }` — análises do dia |
-| `rdLinhas` | `{ dia, linhas: [{ cols: [A..M], copiada }] }` — linhas da planilha dos encerrados do dia. "Copiar linhas da planilha" leva só as ainda não copiadas (o botão mostra quantas são novas); sem nenhuma nova, pergunta antes de copiar de novo as do dia. "Limpar lista" apaga as análises **e** as linhas, avisando se houver linha ainda não copiada. Linhas no formato antigo contam como já copiadas |
+| `rdAnalises` | `{ dia, itens: [{ dia, ultimaCliente, ... }] }` — análises, até o "Limpar lista" (ver [A virada do dia](#a-virada-do-dia)). `ultimaCliente`: hora (ms) da última mensagem do cliente na análise |
+| `rdLinhas` | `{ dia, linhas: [{ cols: [A..N], copiada, dia }] }` — linhas da planilha dos encerrados, até o "Limpar lista". Linha ou análise sem `dia` próprio (versão anterior) usa o do conjunto. "Copiar linhas da planilha" leva só as ainda não copiadas (o botão mostra quantas são novas); sem nenhuma nova, pergunta antes de copiar de novo todas as guardadas, dizendo quantas são e de que dias. "Limpar lista" apaga as análises **e** as linhas, avisando se houver linha ainda não copiada. Linhas no formato antigo contam como já copiadas |
 | `erBase` | Endereço completo do ER, gravado pelo painel do ER ao abrir (e de novo após `ER_BASE_RECONFERIR` s), mesmo quando o campo do sistema vem relativo |
+
+## A virada do dia
+
+Nada some à meia-noite: as linhas e a lista de conversas ficam até a pessoa clicar em "Limpar lista". Nomes, CPFs e telefones ficam salvos neste navegador até lá. Em cada conversa da lista:
+
+| Situação da conversa de outro dia | O que acontece |
+|---|---|
+| Encerrada | Vira uma linha só na lista. Se o contato voltar a "Meus atendimentos", é analisado de novo, como atendimento novo; a linha da planilha continua guardada |
+| Analisada e não encerrada | Continua pronta, com "analisada em DD/MM/AAAA" no cartão. Antes de encerrar, o script confere se o cliente escreveu depois da análise (`ultimaCliente`). Se escreveu, não encerra e pede outra análise |
+| Com erro | Volta para a fila do "1. Analisar" só se estiver vencida agora |
+| Saiu da lista do RD | O cartão continua com os dois botões. Se ela aparecer vencida de novo, é analisada de novo |
+
+Cada conversa (nome do contato) tem uma análise só: a nova troca a anterior (`juntarAnalise`).
 
 ## Configuração (`CONFIG`)
 
@@ -124,7 +142,7 @@ Além das com cadeado ("Janela de 24 horas fechada"), o "1. Analisar" pega as **
 
 ## Identificação de lojista
 
-Ordem de decisão do tipo (coluna M), mostrada na revisão ("pelo setor…", "pelo nome do contato", "pela conversa (IA)") e editável lá:
+Ordem de decisão do tipo (coluna N), mostrada na revisão ("pelo setor…", "pelo nome do contato", "pela conversa (IA)") e editável lá:
 
 1. **Setor do atendimento** no pé do item da lista (`setorDoItem`): contém "Lojista" → Lojista.
 2. **Nome do contato** com cara de loja (`RD_NOME_LOJA`: loja, xpanse, mundo amarelo, shop, celulares, ltda, realme, samsung…) → Lojista. "iPhone"/"Apple" ficam de fora (clientes usam "iPhone de Fulano").
@@ -143,7 +161,7 @@ Os estilos são aplicados pelo CSSOM (`el.style.cssText`), sem `<style>` na pág
 - **Tema claro/escuro:** botão no topo, ao lado do ✕. O ícone mostra o modo atual: sol = claro, lua = escuro; o clique troca. A preferência fica em GM `rdTema` (padrão claro). Trocar reaplica as cores de todos os elementos (`repintar`), preservando o mostrar/esconder do painel, e redesenha a lista. As cores ficam em `RD_TEMAS` (claro e escuro desenhados separadamente). **A página do RD não muda.** (Na 13.23 e na 13.24 havia a opção de escurecer também a página do RD invertendo as cores; saiu na 13.25 porque o resultado ficou feio: o topo e a barra lateral do RD, que já são escuros, ficavam claros, e o resto ficava preto puro. Um tema escuro de verdade para o RD exigiria estilos para cada parte da tela, que quebrariam a cada atualização do RD.)
 - **Configuração do Gemini:** recolhível. O título mostra o estado da chave ("● Chave salva · …1234" ou "● Sem chave"). Campo mascarado e botão Salvar na mesma linha; o mecanismo de salvar não mudou.
 - **Ações:** "1. Analisar conversas vencidas" e "+ Analisar a conversa aberta" lado a lado; "2. Encerrar marcados" embaixo, na largura toda, em vermelho. A opção das paradas sem cadeado fica logo abaixo. As auxiliares ficam numa faixa menor: Copiar linhas da planilha, Parar e Limpar lista (texto vermelho).
-- **Lista:** título "Conversas de hoje" com contadores (analisadas, marcadas, encerradas, com erro).
+- **Lista:** título "Conversas analisadas" com contadores (analisadas, marcadas, encerradas, com erro).
 - **Cartão de cada conversa:**
   - **Topo:** seleção, nome e telefone. À direita, a situação e o motivo (🔒 cadeado, ⏱ parada, ✋ escolhida).
   - **Situação:** "Analisado · dados conferidos" (verde), "Revise antes de encerrar" (atenção), "Divergência: revise", "Erro na análise", "Não encerrado" ou "Encerrado". A situação **não autoriza o encerramento**: só entra no encerramento o que está marcado e for confirmado no "2. Encerrar marcados".
@@ -173,7 +191,7 @@ Ao lado de Transferir / Encerrar aparece **"✨ Analisar (IA)"**. Ele analisa a 
 
 - **Leitura (uma por vez, `rdLendo`)**: mensagens, telefone e Perfil. Enquanto isso o botão mostra "⏳ Lendo a conversa…" e é preciso esperar. Se a conversa for trocada no meio, a análise para com o erro "a conversa foi trocada…", em vez de misturar dados de dois contatos.
 - **Depois da leitura**: a IA e o ER terminam sozinhos. Dá para abrir outra conversa e analisar, e várias podem estar em análise ao mesmo tempo (`rdAbertas`, `emAnalise`).
-- **Texto do botão**: mostra a situação da conversa aberta: "⏳ Analisando…", "✓ Na lista", "✓ Encerrada hoje", "⚠ Analisar de novo" (deu erro) ou "✨ Analisar (IA)". Com outras em análise, aparece "· ⏳N". O clique confere a situação na hora, porque o texto pode estar atrasado alguns instantes depois de trocar de conversa.
+- **Texto do botão**: mostra a situação da conversa aberta: "⏳ Analisando…", "✓ Na lista", "✓ Na lista (DD/MM)" (analisada em outro dia; o clique analisa de novo), "✓ Encerrada hoje", "⚠ Analisar de novo" (deu erro) ou "✨ Analisar (IA)". Com outras em análise, aparece "· ⏳N". O clique confere a situação na hora, porque o texto pode estar atrasado alguns instantes depois de trocar de conversa.
 - **Botão "🔒" do canto**: com o painel fechado, mostra o andamento e o resultado da última análise.
 - **Bloqueios**: "1. Analisar", "2. Encerrar marcados" e "Limpar lista" esperam terminar as análises em andamento.
 

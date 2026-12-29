@@ -2,7 +2,7 @@
 
 Userscript Tampermonkey que adiciona um painel flutuante ao sistema ER da Paymobi, automatizando tarefas operacionais da equipe de cobrança e crédito.
 
-**Versão atual:** 13.57.0
+**Versão atual:** 13.58.0
 
 ---
 
@@ -77,6 +77,7 @@ PaymobiFin-Assistente/
 ├── prototipos/                     ← telas para aprovar antes do código, só com dados fictícios
 └── docs/
     ├── painel-rd/                  ← painel Parcela Já no RD: especificação e plano
+    ├── renegociacao-tabulacoes/    ← renegociação e tabulações do fechamento: especificação (P4.20)
     └── script/
         ├── 01-visao-geral.md
         ├── 02-motor-coleta.md

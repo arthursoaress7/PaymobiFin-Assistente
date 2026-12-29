@@ -1,5 +1,15 @@
 # Changelog
 
+## [v13.58.0] — 2026-12-29
+
+### ✨ Novas funcionalidades
+
+- feat: planilha de encerramento com o dia e a hora do contato, guardada até limpar a lista (#239) (a851bf3)
+
+### 🔧 Outros
+
+- docs: especificação da renegociação e das tabulações (86c127c)
+
 ## [v13.57.0] — 2026-12-29
 
 ### ✨ Novas funcionalidades
