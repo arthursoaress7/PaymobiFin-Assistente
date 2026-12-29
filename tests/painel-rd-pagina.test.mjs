@@ -432,6 +432,45 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       await ir(p, 'simulador'); await p.vejo('Escolha o que foi renegociado');
     }));
 
+    test('lista sem a 1ª parcela: FPD em branco e editável, com o motivo', () => {
+      const clientes = de10({}); const c = clientes[0].contas[0].contratos[0] = contrato('70001', { valor: 28105, total: 10 }); c.parcelas.shift();
+      return com({ ...base, clientes }, async p => {
+        await comecar(p); assert.deepEqual(await p.na(() => [teste.valor('#ac-fpd'), teste.um('#ac-fpd').tagName]), ['', 'SELECT']);
+        await p.na(() => { teste.um('[data-dobra=cliente]').open = true; }); await p.vejo('O ER não trouxe a 1ª parcela ou o vencimento dela: preencha.');
+      });
+    });
+
+    // acordo com o Liberado completo, na etapa pedida
+    const liberado = async (p, etapa) => {
+      await comecar(p); await por(p, { abrangencia_tipo: 'inteiro', valor_parcela_acordo: '200,00', quantidade_parcelas: '12' }); await ir(p, 'simulador'); await clicar(p, '[data-acao=usar]'); await ir(p, etapa);
+    };
+
+    test('tratamento sem opção marcada: a confirmação espera a escolha', () => com(base, async p => {
+      await liberado(p, 'mensagens'); await clicar(p, '[data-seg="msg:confirmacao"]'); await p.vejo('Para a mensagem, preencha Tratamento');
+      await clicar(p, '[data-acao=copiar-msg]'); assert.deepEqual(await p.na(() => [teste.copiados.length, teste.valor('#rn-msg')]), [0, '']);
+      await clicar(p, '[data-acao="tratar:Senhora"]'); await clicar(p, '[data-acao=copiar-msg]'); assert.match(await copiado(p), /^Senhora Cliente, conforme sua solicitação/);
+      assert.deepEqual(await p.na(() => [...document.getElementById('parcela-ja').shadowRoot.querySelectorAll('[data-acao^=tratar]')].map(b => b.getAttribute('aria-pressed'))), ['false', 'true']);
+    }));
+
+    test('entrada paga: preenche a data da renegociação e avisa que a operação ainda é a do pedido', () => com(base, async p => {
+      await liberado(p, 'parcelas'); await por(p, { paga_data: hoje(-1), paga_valor: '200,01' }); await p.vejo('A entrada está paga, mas a operação é “Cliente solicitou”');
+      await ir(p, 'mensagens'); await p.vejo('A entrada está paga'); await clicar(p, '[data-acao=fechou]'); assert.match(await p.na(() => teste.valor('#rn-msg')), /^\*RENEGOCIAÇÃO — ACORDO REALIZADO\*/);
+      assert.doesNotMatch(await p.na(() => teste.texto()), /A entrada está paga/); await ir(p, 'pedido'); assert.equal(await p.na(() => teste.valor('#ac-res')), 'fechou');
+      const reneg = async () => { await ir(p, 'planilha'); await clicar(p, '[data-seg="aba:ren"]'); return p.na(() => teste.valor('#ac-data_reneg')); }, paga = async d => { await ir(p, 'parcelas'); await por(p, { paga_data: d }); };
+      assert.equal(await reneg(), hoje(-1)); await p.vejo('Vem com a data da entrada paga: confira.');
+      await paga(hoje()); assert.equal(await reneg(), hoje());   // acompanha
+      await por(p, { data_reneg: hoje(-3) }); await paga(hoje(-1)); assert.equal(await reneg(), hoje(-3));   // o que a pessoa digitou fica
+      await por(p, { data_reneg: '' }); await paga(hoje()); assert.equal(await reneg(), '');
+    }));
+
+    test('texto da planilha apagado vai em branco, como na tela; "Gerar textos" traz de volta', () => com(base, async p => {
+      await liberado(p, 'planilha'); const acordo = async () => { await clicar(p, '[data-acao=copiar-planilha]'); return (await copiado(p)).split('\t')[17]; };
+      assert.match(await acordo(), /^Prosseguimos com 12 parcelas/);
+      await p.na(() => teste.digitar('#tx-acordo', '')); await p.vejo('Você apagou, e vai em branco: Acordo Realizado.'); assert.equal(await acordo(), ''); assert.equal(await p.na(() => teste.valor('#tx-acordo')), '');
+      await p.na(() => teste.digitar('#tx-pedido', '')); await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Os textos estão em branco Você apagou os dois.');
+      await clicar(p, '[data-acao=textos]'); assert.match(await acordo(), /^Prosseguimos com 12 parcelas/);
+    }));
+
     test('prazo do contrato diferente da lista: avisa no simulador', () => com({ ...base, clientes: de10({ prazo: 12 }) }, async p => {
       await comecar(p); await por(p, { abrangencia_tipo: 'inteiro' }); await ir(p, 'simulador'); await p.vejo('O contrato diz 12 e a lista do ER traz 10.');
     }));

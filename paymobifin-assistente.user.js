@@ -11723,8 +11723,14 @@
       const prestacao = calcularPrestacao(saldo, quantidade), valorEntrada = entrada == null ? prestacao : entrada;
       return { ...conta, taxa: TAXA, quantidade, prestacao, entrada: valorEntrada, semEntrada: entrada == null, entradaMenor: valorEntrada < prestacao, total: valorEntrada + (quantidade - 1) * prestacao };
     }
-    // FPD: 1ª parcela vencida e nenhum pagamento em nenhuma, nem parcial. Sem a lista, fica em branco. (O painel atual olha só o saldo da 1ª.)
-    const calcularFpd = (parcelas, hoje) => !parcelas || !parcelas.length ? '' : parcelas[0].venc < hoje && !parcelas.some(p => p.pago > 0) ? 'SIM' : 'NÃO';
+    // FPD: 1ª parcela vencida e nenhum pagamento em nenhuma, nem parcial. (O painel atual olha só o saldo da 1ª.)
+    // Fica em branco quando não dá para saber: sem a lista ou, sem pagamento nenhum, sem a 1ª parcela ou o vencimento dela.
+    function calcularFpd(parcelas, hoje) {
+      if (!parcelas || !parcelas.length) return '';
+      if (parcelas.some(p => p.pago > 0)) return 'NÃO';
+      const primeira = parcelas.find(p => p.num === 1);
+      return !primeira || !ehData(primeira.venc) ? '' : primeira.venc < hoje ? 'SIM' : 'NÃO';
+    }
     // Conferência com o Excel: só a prestação, aos centavos.
     function conferirExcel(prestacao, digitado) {
       if (!String(digitado || '').trim()) return { situacao: 'vazio' };
@@ -11761,7 +11767,7 @@
       parcela_negociada: ['Parcela(s) negociada(s) (nº: 3 ou 8, 9 e 10)', 'texto'], vencimento: ['Vencimento', 'data'], valor_pago_parcial: ['Valor pago agora (parcial)', 'moeda'],
       data_pagamento: ['Data de pagamento', 'data'], valor_total_juros: ['Valor total com juros', 'moeda'], valor_restante: ['Valor restante', 'moeda'], data_restante: ['Data do valor restante', 'data'],
       quebra_acordo: ['Houve quebra de acordo', 'check'], valor_pago_anterior: ['Pago anteriormente sobre a parcela', 'moeda'], data_pago_anterior: ['Data do pagamento anterior', 'data'],
-      tratamento: ['Tratamento', 'select', [['Senhor', 'Senhor'], ['Senhora', 'Senhora']]], prazo_dias_uteis: ['Validade (dias úteis)', 'num'], incluir_ted: ['Incluir conta TED', 'check'],
+      tratamento: ['Tratamento', 'select', [['', '(escolha)'], ['Senhor', 'Senhor'], ['Senhora', 'Senhora']]], prazo_dias_uteis: ['Validade (dias úteis)', 'num'], incluir_ted: ['Incluir conta TED', 'check'],
       data_envio: ['Data do envio da proposta', 'data'], data_1pag: ['Data 1° pagamento', 'data'], vencimentos: ['Vencimento(s)', 'data'], parcelas_negociadas: ['Parcela(s) negociadas', 'texto'],
       qtd_parcelas_neg: ['Quantidade de parcelas', 'num'], pag_entrada: ['Pagamento da entrada', 'select', SNN], boleto_disp: ['Boleto disponibilizado', 'select', SNN],
       contrato_novo: ['Número contrato novo', 'texto'], data_reneg: ['Data renegociação', 'data'], regua: ['Procedimento na régua', 'select', [['', '(em branco)'], ['SIM', 'SIM'], ['Não foi necessário', 'Não foi necessário']]],
@@ -12041,7 +12047,7 @@
 .pj-botao--icone.pj-botao--p{width:32px;padding:0}
 .pj-botao[aria-disabled=true]{background:var(--superficie-alta);color:var(--tinta-suave);border-color:transparent;cursor:not-allowed}
 .pj-campo{display:grid;gap:4px;min-width:0;align-content:start}
-.pj-campo>label{font:600 13px/18px var(--font-sans)}
+.pj-campo>label,.rn-rotulo{font:600 13px/18px var(--font-sans)}
 .pj-entrada{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--borda-controle);border-radius:var(--raio-m);background:var(--superficie);color:var(--tinta);font:400 15px/22px var(--font-sans)}
 .pj-entrada::placeholder{color:var(--tinta-suave);opacity:1}
 .pj-entrada[aria-invalid=true]{border-color:var(--perigo);box-shadow:inset 0 0 0 1px var(--perigo)}
@@ -12410,15 +12416,15 @@ textarea.pj-entrada{display:block;resize:vertical}
       const aberta = p => (p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0), pago = p => p.valorPg || (aberta(p) && p.valor != null && p.saldo != null ? Math.max(0, p.valor - p.saldo) : aberta(p) ? 0 : p.valor || 0);
       const total = num(s.totalParcelas), pg = dadosPagamento(), inicial = num(s.ultimaVencida || s.parcelaAtual);
       const v = { proposta: c.proposta, nome: c.nome, cpf: c.cpf, imei: c.imei, data_proposta: isoBr(c.data), filial: c.filial, atendente: c.vendedor, contato: e.contato, quem_negociou: 'Paymobi', data_contato: hoje,
-        valor_parcela: String(s.valorParcela || '').replace('R$ ', ''), fpd: calcularFpd(ps.map(p => ({ venc: p.venc, pago: pago(p) })), hoje), parcelas_atraso: num(s.parcelasAtraso), parcelas_atraso_lista: faixas(ps.filter(p => p.dias > 0 && aberta(p)).map(p => p.num)), dias_atraso: num(s.diasAtraso), vencimento_antigo: isoBr(s.vencMaisAntigo),
+        valor_parcela: String(s.valorParcela || '').replace('R$ ', ''), fpd: calcularFpd(ps.map(p => ({ num: p.num, venc: p.venc, pago: pago(p) })), hoje), parcelas_atraso: num(s.parcelasAtraso), parcelas_atraso_lista: faixas(ps.filter(p => p.dias > 0 && aberta(p)).map(p => p.num)), dias_atraso: num(s.diasAtraso), vencimento_antigo: isoBr(s.vencMaisAntigo),
         vencimento_contrato: s.periodoVenc || '', parcela_atual: num(s.parcelaAtual), parcela_inicial: inicial, abrangencia_tipo: inicial ? 'apartir' : '', parcela_negociada: num(s.parcelaAtual), vencimento: isoBr(s.vencParcelaAtual),
         data_acordo: hoje, data_escolhida: hoje, data_pagamento: hoje, // a pessoa confere
-        responsavel: String(GM_getValue('equipeNome', '') || '').trim(), formalizou: 'SIM', tratamento: 'Senhor', prazo_dias_uteis: '5', incluir_ted: !!(pg.banco || pg.conta), pix_enviado: '' };
+        responsavel: String(GM_getValue('equipeNome', '') || '').trim(), formalizou: 'SIM', tratamento: '', prazo_dias_uteis: '5', incluir_ted: !!(pg.banco || pg.conta), pix_enviado: '' };
       a = { mod: 'entrada', res: 'solicitou', v, total: +total || 0,
         limite: config.limite, get pagamento() { return dadosPagamento(); },
         doEr: new Set(['data_proposta', 'filial', 'atendente', 'fpd'].filter(x => v[x])), corrigir: false, tx: {}, plano: [], base: '',
         cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
-        listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
+        semLista: !ps.length, renegAuto: '', listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
         dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '',
           abertas: ps.filter(aberta).map(({ num, valor }) => ({ num, valor })), valorParcela: v.valor_parcela } };
       aplicarDatas();
@@ -12492,6 +12498,12 @@ textarea.pj-entrada{display:block;resize:vertical}
       const c = calculada(); if (c == null) return;
       a.v.aceita_valor_parcela = semCifrao(c); a.valorMao = false;
     }
+    // "Data renegociação" é a do comprovante: acompanha a data da entrada paga, até ser alterada
+    function aplicarReneg() {
+      const nova = a.mod === 'entrada' && ehData(a.v.paga_data) ? a.v.paga_data : '';
+      if (bruto(a, 'data_reneg') === a.renegAuto) a.v.data_reneg = nova;
+      a.renegAuto = nova;
+    }
     function atualizarPago() { // "Valor Pago" da 1ª linha acompanha a entrada paga, se não foi alterado na linha
       const l = a.plano[0], novo = pagoEntrada(a);
       if (a.mod !== 'entrada' || !l) return;
@@ -12518,7 +12530,7 @@ textarea.pj-entrada{display:block;resize:vertical}
     }
     function campo(k, rot, obrig, depois = '') {
       const [r, tipoCampo, op] = CAMPOS[k], id = 'ac-' + k, fixo = a.doEr.has(k), tipo = fixo && tipoCampo === 'select' ? 'texto' : tipoCampo;
-      const ajuda = { parcela_inicial: 'Vai para a planilha. Não muda o cálculo.', data_acordo: 'Vem com hoje: confira. Não vai para a planilha.', data_escolhida: 'Vem com hoje: confira.', data_pagamento: 'Vem com hoje: confira.', pix_enviado: 'Hoje, ao copiar. Pode ser alterado.', fpd: fixo ? 'Calculado pelas parcelas.' : 'Sem a lista de parcelas: preencha.' }[k];
+      const ajuda = { parcela_inicial: 'Vai para a planilha. Não muda o cálculo.', data_acordo: 'Vem com hoje: confira. Não vai para a planilha.', data_escolhida: 'Vem com hoje: confira.', data_pagamento: 'Vem com hoje: confira.', pix_enviado: 'Hoje, ao copiar. Pode ser alterado.', fpd: fixo ? 'Calculado pelas parcelas.' : a.semLista ? 'Sem a lista de parcelas: preencha.' : 'O ER não trouxe a 1ª parcela ou o vencimento dela: preencha.', data_reneg: a.renegAuto && 'Vem com a data da entrada paga: confira.' }[k];
       if (ajuda) depois += `<span class="pj-ajuda">${ajuda}</span>`;
       else if (!fixo && ['data_proposta', 'filial', 'atendente'].includes(k)) depois += '<span class="pj-ajuda">O ER não trouxe: preencha.</span>';
       if (tipo === 'check') return `<label class="rn-marcar rn-cheia"><input type="checkbox" id="${id}" data-v="${k}"${a.v[k] ? ' checked' : ''}>${rot || r}</label>`;
@@ -12530,7 +12542,7 @@ textarea.pj-entrada{display:block;resize:vertical}
     const dobraEntrada = (campoHtml, v) => dobra('entrada', `Entrada diferente da parcela${v ? ': ' + esc(v) : ' (opcional)'}`, campoHtml, !!v);
     // Uma parcela só: não é renegociação
     const umaParcela = q => +q === 1 ? aviso('alerta', 'Uma parcela só não é renegociação', 'Use a Campanha do Fôlego.', 'Mudar para o Fôlego', 'folego') : '';
-    function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; } // como no painel atual: limpa as parcelas e os textos
+    function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; aplicarReneg(); } // como no painel atual: limpa as parcelas e os textos
     const vivo = k => `<div data-vivo="${k}">${VIVO[k]()}</div>`;
     const faltaCliente = () => [...['proposta', 'nome', 'cpf'].filter(k => !valor(a, k)).map(k => CAMPOS[k][0]), ...(bruto(a, 'contato') && !telefone(a.v.contato) ? ['Número de contato válido (DDD + número) ou deixe em branco'] : [])];
 
@@ -12620,6 +12632,8 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (pago !== prev) f.push(`Valor: liberado ${emReais(prev)}, pago ${emReais(pago)}`);
         return f.length ? faltaHtml('Pagamento diferente do liberado. Nada foi recalculado', f) : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Entrada paga como liberado</span>`;
       },
+      operacao: () => a.mod === 'entrada' && a.res === 'solicitou' && entradaPaga(a) && (a.etapa !== 'mensagens' || a.msg === 'grupo')
+        ? aviso('alerta', 'A entrada está paga, mas a operação é “Cliente solicitou”', 'A mensagem do grupo sai como acordo solicitado.', 'Mudar para “Cliente fechou”', 'fechou') : '',
       avisoMensagem() {
         const m = mensagem(a, a.msg), ed = a.editadas[a.msg];
         if (m.faltam.length) return faltaHtml('Para a mensagem, preencha', m.faltam) + (m.faltam.includes(PAGAMENTO.chave_pix) ? '<span class="pj-ajuda">A chave PIX é cadastrada no painel do ER: Configurações > Gerador de negociações.</span>' : '');
@@ -12646,6 +12660,10 @@ textarea.pj-entrada{display:block;resize:vertical}
         const ix = k => cols.findIndex(c => c[1] === 'p:' + k), d = (l, k) => `<div><dt>${ix(k) + 1}. ${cols[ix(k)][0]}</dt><dd class="pj-num">${esc(l[ix(k)]) || vz}</dd></div>`;
         return `<h5>Por parcela</h5><ol class="rn-conferir">${ls.map(l => `<li><strong>${esc(l[ix('acao')])}</strong><dl>${['valor', 'pago', 'venc', 'situacao'].map(k => d(l, k)).join('')}</dl></li>`).join('')}</ol>
           <span class="pj-ajuda">Baixa Parcela ER (${ix('baixa') + 1}) e Quebra de Acordo (${ix('quebra') + 1}) vão em branco.</span><h5>Iguais em todas as linhas</h5>${fixas}`;
+      },
+      textosApagados() {
+        const f = frases(a), l = [['pedido', a.aba === 'neg' ? 'Pedido do cliente' : 'Acordo Solicitado'], ['acordo', 'Acordo Realizado'], ...(a.aba === 'neg' ? [['parcela', 'A partir de qual parcela']] : [])].filter(([k]) => a.tx[k] != null && !a.tx[k].trim() && f[k]);
+        return l.length ? `<span class="pj-ajuda">Você apagou, e vai em branco: ${l.map(x => x[1]).join(', ')}. “Gerar textos” traz de volta.</span>` : '';
       },
       copiarPlanilha: () => `<button type="button" class="pj-botao rn-larga" data-acao="copiar-planilha"${semAcao(bloqueios().length, 'Veja o que falta para copiar')}>${avisosCopia().length && !bloqueios().length ? 'Copiar assim mesmo' : a.aba === 'neg' ? 'Copiar linha da Negociação' : 'Copiar linhas da Renegociação'}</button>`,
       situacaoCopia: () => a.copiado ? seloCopia(a) : ''
@@ -12725,13 +12743,13 @@ textarea.pj-entrada{display:block;resize:vertical}
       liberado: () => `${vivo('origemLiberado')}<div class="rn-grade">${['aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_data_entrada', 'aceita_proximo_vencimento'].map(k => campo(k, rotulo(a, k), true, solicitado(k))).join('')}</div>
         ${dobraEntrada(campo('aceita_valor_entrada', rotulo(a, 'aceita_valor_entrada'), false, solicitado('aceita_valor_entrada')), a.v.aceita_valor_entrada)}<span class="pj-ajuda">Vale para mensagens, parcelas e planilha.</span>`,
       mensagens() {
-        const nomes = [['grupo', 'Grupo'], ['confirmacao', 'Confirmação'], ['pagamento', 'Pagamento']], ed = a.editadas[a.msg], extras = { grupo: [], confirmacao: ['tratamento'], pagamento: ['prazo_dias_uteis', ...(a.mod === 'entrada' ? ['pix_enviado'] : []), 'incluir_ted'] }[a.msg];
+        const nomes = [['grupo', 'Grupo'], ['confirmacao', 'Confirmação'], ['pagamento', 'Pagamento']], ed = a.editadas[a.msg], extras = { grupo: [], confirmacao: [], pagamento: ['prazo_dias_uteis', ...(a.mod === 'entrada' ? ['pix_enviado'] : []), 'incluir_ted'] }[a.msg];
         const quando = { grupo: 'Para o grupo.', confirmacao: 'Para o cliente, depois que o grupo aceita e antes do pagamento.', pagamento: 'Para o cliente, depois que ele confirma, com os dados de pagamento.' }[a.msg];
-        return `${segmento('msg', nomes, a.msg, 'Mensagem')}<span class="pj-ajuda">${quando}</span>${extras.length ? grade(extras) : ''}${a.msg === 'pagamento' && a.mod === 'entrada' ? vivo('validade') : ''}${vivo('avisoMensagem')}
+        return `${segmento('msg', nomes, a.msg, 'Mensagem')}<span class="pj-ajuda">${quando}</span>${a.msg === 'confirmacao' ? htmlTratamento() : ''}${extras.length ? grade(extras) : ''}${a.msg === 'pagamento' && a.mod === 'entrada' ? vivo('validade') : ''}${vivo('operacao')}${vivo('avisoMensagem')}
           <div class="pj-campo"><label for="rn-msg">Revise antes de copiar</label><textarea class="pj-entrada" id="rn-msg" rows="12">${esc(ed ? ed.texto : mensagem(a, a.msg).texto)}</textarea></div>
           ${vivo('copiarMsg')}`;
       },
-      parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h4>Entrada paga</h4><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}</div><div class="rn-bloco"><h4>Plano</h4><span class="pj-ajuda">Valores e datas vêm do Liberado. A entrada é a 1ª parcela.</span></div>` : ''}
+      parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h4>Entrada paga</h4><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}${vivo('operacao')}</div><div class="rn-bloco"><h4>Plano</h4><span class="pj-ajuda">Valores e datas vêm do Liberado. A entrada é a 1ª parcela.</span></div>` : ''}
         <button type="button" class="pj-botao${a.plano.length ? ' pj-botao--secundario' : ''} rn-larga" data-acao="montar">${a.plano.length ? 'Montar de novo' : 'Montar parcelas'}</button>
         ${a.plano.length ? '<span class="pj-ajuda">Montar de novo descarta os ajustes feitos nas linhas.</span>' : ''}${vivo('situacaoPlano')}
         ${a.plano.length ? `<ol class="rn-plano">${a.plano.map((l, i) => { const c = (k, r, tipo, v, op) => `<div class="pj-campo"><label for="pl-${i}-${k}">${r}</label>${entradaHtml(`pl-${i}-${k}`, `data-pl="${i}:${k}"`, tipo, op, v, k === 'valor' && l.ruim ? 'aria-invalid="true"' : '')}</div>`;
@@ -12740,13 +12758,15 @@ textarea.pj-entrada{display:block;resize:vertical}
         const neg = a.aba === 'neg', f = frases(a), tx = (k, r) => `<div class="pj-campo"><label for="tx-${k}">${r}</label><textarea class="pj-entrada" id="tx-${k}" data-tx="${k}" rows="${k === 'parcela' ? 1 : 3}">${esc(a.tx[k] != null ? a.tx[k] : f[k])}</textarea></div>`;
         return `${segmento('aba', [['neg', 'Negociação'], ['ren', 'Renegociação']], a.aba, 'Aba da planilha')}<span class="pj-ajuda">${neg ? '1 linha, 30 colunas.' : '1 linha por parcela, 27 colunas. Use depois do pagamento da entrada.'}</span>
           ${neg ? '' : `<div class="rn-bloco"><h4>Formalização</h4>${grade(BLOCOS.reneg, ['responsavel'])}</div>`}
-          <div class="rn-bloco"><div class="rn-linha"><h4>Textos da planilha</h4><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}</div>
+          <div class="rn-bloco"><div class="rn-linha"><h4>Textos da planilha</h4><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}${vivo('textosApagados')}</div>
           ${neg ? dobra('acomp', 'Acompanhamento (opcional)', '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
           ${dobra('colunas', neg ? 'Conferir as 30 colunas' : 'Conferir as 27 colunas', vivo('colunas'), true)}
-          ${vivo('faltaPlanilha')}${vivo('copiarPlanilha')}${a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', 'Faltam dados do acordo.', 'Copiar assim mesmo', 'copiar-branco') : ''}${vivo('situacaoCopia')}
+          ${vivo('faltaPlanilha')}${vivo('copiarPlanilha')}${a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', frases(a).faltam.length ? 'Faltam dados do acordo.' : 'Você apagou os dois. “Gerar textos” traz de volta.', 'Copiar assim mesmo', 'copiar-branco') : ''}${vivo('situacaoCopia')}
           <button type="button" class="pj-botao pj-botao--texto" data-acao="novo">Novo atendimento</button>`;
       }
     };
+    // sem opção marcada: o painel não adivinha pelo nome. A mensagem espera a escolha
+    const htmlTratamento = () => `<div class="pj-campo"><span class="rn-rotulo" id="rn-tratamento">${CAMPOS.tratamento[0]}&nbsp;<span class="rn-obrig">*</span></span><div class="rn-segmento rn-escolha" role="group" aria-labelledby="rn-tratamento">${['Senhor', 'Senhora'].map(t => `<button type="button" data-acao="tratar:${t}" aria-pressed="${a.v.tratamento === t}">${t}</button>`).join('')}</div></div>`;
     const segmento = (dado, itens, atual, nome) => `<div class="rn-segmento" role="group" aria-label="${nome}">${itens.map(([k, t]) => `<button type="button" data-seg="${dado}:${k}" aria-pressed="${k === atual}">${t}</button>`).join('')}</div>`;
 
     function htmlAcordo() {
@@ -12845,6 +12865,7 @@ textarea.pj-entrada{display:block;resize:vertical}
       usar: usarNoLiberado,
       recalcular() { recalcularLiberado(); desenhar('#ac-aceita_valor_parcela'); },
       folego() { mudarModalidade('folego'); irEtapa('pedido'); },
+      fechou() { a.res = 'fechou'; desenhar('.rn-titulo'); falar('Operação: Cliente fechou'); },
       'simular-novamente': simularNovamente,
       'ver-negociacao'() { a.aba = 'neg'; irEtapa('planilha'); },
       corrigir() { a.corrigir = !a.corrigir; desenhar('[data-acao=corrigir]'); },
@@ -12869,6 +12890,7 @@ textarea.pj-entrada{display:block;resize:vertical}
       if (d.descartar) { descartarGuardado(guardados[d.descartar]); return true; }
       if (!d.acao) return false;
       if (d.acao.startsWith('parcial:')) { const [, n, k] = d.acao.split(':'); a.escolhas[n] = k; desenhar(`[data-acao="${d.acao}"]`); return true; }
+      if (d.acao.startsWith('tratar:')) { a.v.tratamento = d.acao.slice(7); desenhar(`[data-acao="${d.acao}"]`); return true; }
       if (d.acao.startsWith('qtd:')) { a.sim.quantidade = d.acao.slice(4); desenhar(`[data-acao="${d.acao}"]`); return true; }
       if (d.acao.startsWith('et:')) { irEtapa(d.acao.slice(3)); return true; }
       if (d.acao === 'copiar-msg') { const acordoDe = a, msgDe = a.msg; copiarTexto(b, $('#rn-msg').value, 'Mensagem copiada').then(ok => { if (!ok) return;
@@ -12885,7 +12907,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         a.v[d.v] = t.value;
         if (d.v === 'aceita_valor_parcela') { a.valorMao = !!t.value.trim(); a.qtdMao = bruto(a, 'aceita_quantidade_parcelas'); }
         if (d.v === 'aceita_quantidade_parcelas' && !a.valorMao) { recalcularLiberado(); const x = $('#ac-aceita_valor_parcela'); if (x) x.value = a.v.aceita_valor_parcela || ''; }
-        if (d.v === 'paga_data' || d.v === 'paga_valor') { a.pagaAntiga = false; atualizarPago(); }
+        if (d.v === 'paga_data' || d.v === 'paga_valor') { a.pagaAntiga = false; atualizarPago(); aplicarReneg(); }
         if (d.v === 'data_acordo' || d.v === 'data_escolhida') aplicarDatas();
         if (a.mod === 'folego' && (d.v === 'valor_total_juros' || d.v === 'valor_pago_parcial')) calcularRestante();
       } else if (d.sim) {
@@ -12896,7 +12918,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         const [i, k] = d.pl.split(':'), l = a.plano[i];
         if (k !== 'valor') l[k] = t.value;
         else { const c = centavos(t.value); l.ruim = c == null ? t.value || ' ' : undefined; if (c != null) l.valor = c; t.setAttribute('aria-invalid', c == null); }
-      } else if (d.tx) a.tx[d.tx] = t.value.trim() ? t.value : null;
+      } else if (d.tx) a.tx[d.tx] = t.value;   // apagou: vai em branco, como está na tela
       else if (t.id === 'rn-msg') a.editadas[a.msg] = { texto: t.value, base: a.editadas[a.msg] ? a.editadas[a.msg].base : mensagem(a, a.msg).texto };
       else if (t.id === 'rn-excel') { a.excel = t.value; a.excelDe = simRetrato(); }
       else return false;

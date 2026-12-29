@@ -135,13 +135,32 @@ test('dia 31 volta depois do mês curto, inclusive em ano bissexto', () => {
 });
 
 test('FPD', () => {
-  const p = (...x) => x.map(([venc, pago]) => ({ venc, pago })), hoje = '2026-12-26';
+  const p = (...x) => x.map(([venc, pago], i) => ({ num: i + 1, venc, pago })), hoje = '2026-12-26';
   assert.equal(R.calcularFpd(p(['2026-12-25', 0], ['2027-01-25', 0]), hoje), 'SIM');
   assert.equal(R.calcularFpd(p(['2026-12-25', 1], ['2027-01-25', 0]), hoje), 'NÃO');
   assert.equal(R.calcularFpd(p(['2026-12-25', 0], ['2027-01-25', 100]), hoje), 'NÃO');
   assert.equal(R.calcularFpd(p(['2026-12-26', 0]), hoje), 'NÃO');
   assert.equal(R.calcularFpd([], hoje), '');
   assert.equal(R.calcularFpd(null, hoje), '');
+  // o ER não trouxe a 1ª parcela, ou o vencimento dela: não dá para dizer SIM. Com qualquer pagamento, é NÃO
+  const semPrimeira = p(['2026-10-25', 0], ['2026-11-25', 0]).slice(1);
+  assert.equal(R.calcularFpd(semPrimeira, hoje), '');
+  assert.equal(R.calcularFpd([...semPrimeira, { num: 3, venc: '2026-12-25', pago: 1 }], hoje), 'NÃO');
+  for (const venc of ['', undefined]) assert.equal(R.calcularFpd(p([venc, 0], ['2026-11-25', 0]), hoje), '');
+});
+
+test('tratamento: começa sem escolha e trava só a confirmação', () => {
+  assert.equal(R.CAMPOS.tratamento[2][0][0], '');
+  const a = novo({ ...lib, tratamento: '' });
+  assert.deepEqual(['grupo', 'confirmacao', 'pagamento'].map(e => R.mensagem(a, e).faltam), [[], ['Tratamento'], []]);
+  a.v.tratamento = 'Senhora'; assert.match(R.mensagem(a, 'confirmacao').texto, /^Senhora Cliente, conforme/);
+});
+
+test('texto da planilha apagado vai em branco; sem mexer, vai o automático', () => {
+  const a = novo(lib), coluna = () => R.linhasPlanilha(a, 'neg', [])[0].slice(15, 18);
+  assert.match(coluna()[2], /^Prosseguimos com 24 parcelas/);
+  a.tx = { acordo: '' }; assert.deepEqual([coluna()[0], coluna()[2]], ['A partir da 3°', '']);
+  a.tx = { acordo: 'Texto da pessoa' }; assert.equal(coluna()[2], 'Texto da pessoa');
 });
 
 const novo = (v, extra) => ({ mod: 'entrada', res: 'solicitou', tx: {}, plano: [], total: 12, limite: 20, pagamento: { chave_pix: 'chave-pix-ficticia' }, ...extra,
