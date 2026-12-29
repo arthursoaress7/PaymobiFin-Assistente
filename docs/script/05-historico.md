@@ -35,7 +35,7 @@ Armazena e exibe os acordos registrados pela equipe. Funciona como um log local 
 
 ### Registrar
 
-Acionado pelo botão "Registrar no histórico" no Atendimento.
+Acionado pelo botão "Registrar no histórico" no Atendimento. O painel Parcela Já, no RD, registra só o Fôlego fechado, ao copiar: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md#histórico-fôlego-fechado).
 
 - Se o registro é idêntico ao existente → não cria duplicata
 - Se já existe registro da mesma proposta → pergunta: atualizar (vira revisão) ou criar novo
@@ -47,7 +47,7 @@ Passo a passo do acordo do Fôlego, com o que é manual e o que o script faz soz
 | # | Etapa | Onde | O que acontece | Histórico |
 |---|---|---|---|---|
 | 1 | Cliente solicita | Atendimento > **Negociação**, modalidade Campanha do Fôlego, Resultado **"Cliente solicitou (simulação)"** | **Mensagem p/ grupo** (título `*CAMPANHA DO FÔLEGO — ACORDO SOLICITADO*`, "Cliente solicita pagar parcialmente"). Depois da validação do grupo, **Confirmação p/ cliente** (texto de `NG_CONFIRMACOES.folego`) | Opcional e manual: "Registrar no histórico" grava como `pendente` (Solicitação pendente) |
-| 2 | Cliente fecha | Atendimento > **Renegociação**, mesma modalidade, Resultado **"Cliente fechou (acordo realizado)"** | Mensagem do grupo com "Cliente pagou parcialmente"; **Pagamento p/ cliente** (`retornoFolego`, dados de PIX/TED); linha da planilha | **Automático:** copiar a mensagem da etapa **grupo** ou a linha da planilha registra como `realizado` (`atFolegoAuto` → `atRegistrar(true)`). Se a etapa 1 foi registrada, pergunta se atualiza aquele registro (vira revisão `pendente → realizado`) |
+| 2 | Cliente fecha | Atendimento > **Renegociação**, mesma modalidade, Resultado **"Cliente fechou (acordo realizado)"** | Mensagem do grupo com "Cliente pagou parcialmente"; **Pagamento p/ cliente** (`retornoFolego`, dados de PIX/TED); linha da planilha | **Automático:** copiar a mensagem da etapa **grupo** ou a linha da planilha registra como `realizado` (`atFolegoAuto` → `atRegistrar(true)`). Se a etapa 1 foi registrada, pergunta se atualiza aquele registro (vira revisão `pendente → realizado`). No RD, o painel Parcela Já faz o mesmo |
 | 3 | Lembrete do restante | Aba **Agenda** (Lembretes) | Criado **à mão**, com a proposta, como qualquer lembrete de pagamento parcial (não é criado pelo Atendimento) | — |
 | 4 | Acordo em aberto | Aba **Histórico**, bloco "Campanha do Fôlego — acordos em aberto" | Lista os acordos `realizado` do Fôlego, com o restante e o dia | — |
 | 5 | Cliente cumpriu | Aba **Histórico**, botão **"Cliente cumpriu"** | Confirma; conclui o lembrete pendente da mesma proposta; gera e copia a mensagem "acordo cumprido" para o grupo | Revisão `realizado → finalizado` (motivo "Cliente cumpriu o acordo (Campanha do Fôlego)"), enviada para a equipe |
@@ -132,6 +132,7 @@ Quando o compartilhamento está ativo:
 - Conflitos de versão: vence a versão maior; em empate, a alteração mais recente
 - Pagamentos e revisões se **somam** (dois funcionários simultâneos não perdem dados)
 - O contador de novos acordos aparece como badge na aba Histórico
+- Registro feito no RD: aumenta `equipeVersao`, e a aba do ER aberta neste navegador o carrega. Os colegas recebem na próxima sincronização dessa aba: o RD não se conecta ao Pusher
 
 ---
 

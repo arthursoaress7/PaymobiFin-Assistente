@@ -550,12 +550,13 @@ O módulo de geração de acordos (`at*`) já possui:
 
 - [ ] **P4.19 — Painel de negociação no RD (Parcela Já)**
 
-  **Status:** Em andamento (26/12/2026). Consulta (entrega 1) e acordo (entrega 2) implementados e integrados à `feature/painel-rd` (PRs #228, #229 e #230). Testados só em página simulada: falta o teste no RD e no ER reais (T10)  
+  **Status:** Em andamento. Consulta (entrega 1) e acordo (entrega 2) em produção desde a v13.56.0 (26/12/2026). Testados só em página simulada: falta o teste no RD e no ER reais (T10)  
   **Objetivo:** consultar o cliente, preparar o acordo e, na entrega 3, gravá-lo, sem sair da conversa no RD.  
   **Problema:** a equipe troca de tela para consultar o ER, anotar o acordo e colar as linhas no planilhão, o que toma tempo e abre espaço para erro de digitação.  
   **Documentos:** [`especificacao.md`](./docs/painel-rd/especificacao.md), [`plano.md`](./docs/painel-rd/plano.md) e [`DESIGN.md`](./DESIGN.md).  
   **Escopo atual:** entrega 1 (painel móvel, busca do cliente e ficha com parcelas e atraso, só com consulta ao ER) e entrega 2 (acordo, da simulação à cópia das linhas da planilha). A entrega 3 (gravação) depende da aprovação das duas em uso real.  
-  **Produção:** o PR de release só depois da T10 e do piloto.  
+  **Melhorias de 29/12/2026:** um acordo por conversa, saldo com parcelas de valores diferentes, Fôlego fechado no histórico, ajustes de data, operação, tratamento, textos e FPD, e interface nova (seção 7 do plano).  
+  **Produção:** antes de integrar um PR de release com mudança no painel, testar no RD e no ER reais (T10).  
   **Regras próprias:** a seção 1 do plano prevalece sobre a autonomia da Categoria A (commit, push e PR só com aprovação; PR em rascunho com `sem-auto-merge`).  
   **Critérios de aceite:** os das entregas 1 e 2 da especificação.  
   **Adiado:** detecção de contratos renegociados (D5 do plano), para uma funcionalidade futura.  
