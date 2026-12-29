@@ -384,6 +384,33 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       await clicar(p, '[data-acao="parcial:4:descartar"]'); await p.vejo('11x R$ 200,01'); await clicar(p, '[data-acao="parcial:4:paga"]'); await p.vejo('11x R$ 171,44');
     }));
 
+    // troca o valor de algumas parcelas do contrato de 10, 3 pagas
+    const comValores = (vs, extra) => { const cs = de10(extra); cs[0].contas[0].contratos[0].parcelas.forEach((q, i) => { if (!vs[i]) return; q.valor = vs[i]; if (q.saldo === '0,00') q.valorPg = vs[i]; else if (!q.valorPg) q.saldo = vs[i]; }); return cs; };
+
+    test('a 1ª parcela, já paga, tinha outro valor: o saldo usa o das que faltam', () => com({ ...base, clientes: comValores(['100,00']) }, async p => {
+      await comecar(p); assert.equal(await p.na(() => teste.valor('#ac-valor_parcela')), '100,00'); await por(p, { abrangencia_tipo: 'inteiro', valor_parcela_acordo: '200,00', quantidade_parcelas: '12' }); await ir(p, 'simulador');
+      await p.vejo('Renegociando 7: 7 x R$ 281,05 = R$ 1.967,35'); await p.vejo('+ 11x R$ 200,01'); await clicar(p, '[data-acao=corrigir]'); assert.equal(await p.na(() => teste.valor('#sim-prestacao')), '281,05');
+    }));
+
+    test('parcelas em aberto com valores diferentes: soma cada uma; a correção vale para todas', () => com({ ...base, clientes: comValores([, , , '500,00']) }, async p => {
+      await comecar(p); await por(p, { abrangencia_tipo: 'inteiro', valor_parcela_acordo: '200,00', quantidade_parcelas: '12' }); await ir(p, 'simulador');
+      await p.vejo('Renegociando 7, com valores de R$ 281,05 a R$ 500,00. Soma: R$ 2.186,30'); await p.vejo('+ 11x R$ 222,27');
+      assert.match(await p.na(() => { teste.um('[data-dobra=excel]').open = true; return teste.texto('.rn-excel'); }), /Qtd Parc Pagas 3 Prestação \(média das em aberto\) 312,32857143 /);   // x 7 = 2.186,30
+      await clicar(p, '[data-acao=corrigir]'); await p.vejo('São valores diferentes. Se preencher, vale para todas.'); assert.equal(await p.na(() => teste.valor('#sim-prestacao')), '');
+      await p.na(() => teste.digitar('#sim-prestacao', '300,00')); await p.vejo('Renegociando 7: 7 x R$ 300,00 = R$ 2.100,00'); await p.na(() => teste.digitar('#sim-prestacao', '')); await p.vejo('Soma: R$ 2.186,30');
+      await p.na(() => teste.digitar('#sim-pagas', '4')); await p.vejo('Para simular, corrija Prestação atual'); assert.equal(await p.na(() => !!teste.um('.rn-resultado')), false);   // a quantidade não bate com a lista: não adivinha
+      await ir(p, 'pedido'); await por(p, { valor_parcela: '250,00' }); await ir(p, 'simulador'); await p.vejo('Renegociando 6: 6 x R$ 250,00 = R$ 1.500,00');
+    }));
+
+    test('valores diferentes e pagamento parcial: cada opção soma o que sobra', () => com({ ...base, clientes: comValores([, , , , '500,00'], { parciais: [10000] }) }, async p => {
+      await comecar(p); await por(p, { abrangencia_tipo: 'inteiro', valor_parcela_acordo: '200,00', quantidade_parcelas: '12' }); await ir(p, 'simulador'); await p.vejo('Descartar o valor pago Saldo R$ 2.186,30'); await p.vejo('Considerar a parcela paga Saldo R$ 1.905,25');
+      await clicar(p, '[data-acao="parcial:4:paga"]'); await p.vejo('Renegociando 6, com valores de R$ 281,05 a R$ 500,00. Soma: R$ 1.905,25');
+    }));
+
+    test('parcela em aberto sem valor no ER: avisa que a conta usa uma prestação só', () => com({ ...base, clientes: comValores([, , , , ' ']) }, async p => {
+      await comecar(p); await por(p, { abrangencia_tipo: 'inteiro' }); await ir(p, 'simulador'); await p.vejo('Renegociando 7: 7 x R$ 281,05'); await p.vejo('O ER não trouxe o valor de todas as parcelas');
+    }));
+
     test('Fôlego: total com juros digitado à mão, duas linhas', () => com(base, async p => {
       await comecar(p); await p.na(() => teste.digitar('#ac-mod', 'folego')); await p.vejo('Informe o total com juros');
       assert.equal(await p.na(() => teste.valor('#ac-valor_total_juros')), '');

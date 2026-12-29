@@ -11687,8 +11687,8 @@
       return f;
     }
 
-    /* Simulador do novo contrato (Tabela Price). Saldo = prestação atual x parcelas não pagas.
-       A "a partir da parcela" não entra na conta. Arredonda aos centavos uma vez, no fim. */
+    /* Simulador do novo contrato (Tabela Price). Saldo = soma das parcelas não pagas: a prestação atual x quantidade ou, se
+       elas têm valores diferentes, o valor de cada uma. A "a partir da parcela" não entra na conta. Arredonda uma vez, no fim. */
     const calcularPrestacao = (saldo, quantidade) => Math.round(saldo * TAXA / (1 - Math.pow(1 + TAXA, -quantidade)));
     // Menor quantidade cuja prestação cabe no valor pedido, com uma a menos e uma a mais
     function sugerirQuantidade(saldo, valorPedido) {
@@ -11698,19 +11698,24 @@
     }
     // parciais: a escolha de cada parcela paga em parte: 'descartar' (não paga, valor cheio), 'paga' (sai do saldo) ou vazio (falta escolher).
     // parcelasPagas não conta as parciais. Só afeta o cálculo.
+    // valores: o de cada parcela não paga, da lista do ER. Se a quantidade não bate com a do contrato, vale a prestação atual para todas.
     // tipo: inteiro, apartir ou especificas (somente atraso). A entrada é a 1ª parcela e não abate o saldo. Vazia, vale uma parcela.
-    function simularContrato({ tipo, parciais = [], prestacaoAtual, totalParcelas, parcelasPagas, quantidade = null, valorPedido = null, entrada = null }) {
+    function simularContrato({ tipo, parciais = [], prestacaoAtual, valores = null, totalParcelas, parcelasPagas, quantidade = null, valorPedido = null, entrada = null }) {
       if (!tipo) return { motivo: 'tipo' };
       if (tipo === 'especificas') return { motivo: 'atraso' };
       const faltam = [], inteiro = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
-      if (!(Number.isInteger(prestacaoAtual) && prestacaoAtual > 0)) faltam.push('Prestação atual');
+      const temPrestacao = Number.isInteger(prestacaoAtual) && prestacaoAtual > 0;
+      if (!temPrestacao && !valores) faltam.push('Prestação atual');
       if (!inteiro(totalParcelas, 1, MAX_PARCELAS)) faltam.push('Total de parcelas do contrato (1 a 240)');
       if (!inteiro(parcelasPagas, 0, MAX_PARCELAS - 1) || (inteiro(totalParcelas, 1, MAX_PARCELAS) && parcelasPagas >= totalParcelas)) faltam.push('Parcelas pagas (menos que o total)');
       if (faltam.length) return { faltam };
       const pagas = parcelasPagas + parciais.filter(x => x === 'paga').length;
       if (parciais.some(x => x !== 'descartar' && x !== 'paga')) return { escolher: true };
       if (pagas >= totalParcelas) return { faltam: ['Sem parcelas a renegociar: todas contam como pagas'] };
-      const naoPagas = totalParcelas - pagas, saldo = prestacaoAtual * naoPagas, conta = { saldo, naoPagas, pagas, ...(valorPedido > 0 && { sugestao: sugerirQuantidade(saldo, valorPedido) }) };
+      const naoPagas = totalParcelas - pagas, vs = valores && valores.length === naoPagas ? valores : null;
+      if (!vs && !temPrestacao) return { faltam: ['Prestação atual'] };
+      const saldo = vs ? vs.reduce((x, y) => x + y, 0) : prestacaoAtual * naoPagas, menor = vs && Math.min(...vs), maior = vs && Math.max(...vs);
+      const conta = { saldo, naoPagas, pagas, ...(menor !== maior && { menor, maior }), ...(valorPedido > 0 && { sugestao: sugerirQuantidade(saldo, valorPedido) }) };
       if (quantidade != null && !inteiro(quantidade, 2, MAX_PARCELAS)) faltam.push('Quantidade de parcelas (2 a 240)');
       if (entrada != null && !(Number.isInteger(entrada) && entrada > 0)) faltam.push('Valor da entrada válido (ou deixe vazio)');
       if (faltam.length) return { ...conta, faltam };
@@ -12414,7 +12419,8 @@ textarea.pj-entrada{display:block;resize:vertical}
         doEr: new Set(['data_proposta', 'filial', 'atendente', 'fpd'].filter(x => v[x])), corrigir: false, tx: {}, plano: [], base: '',
         cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
         listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
-        dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '' } };
+        dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '',
+          abertas: ps.filter(aberta).map(({ num, valor }) => ({ num, valor })), valorParcela: v.valor_parcela } };
       aplicarDatas();
     }
     // Entrada e 2ª parcela saem da regra do limite. Mudou a data escolhida, a do acordo ou o limite: recalcula.
@@ -12434,13 +12440,26 @@ textarea.pj-entrada{display:block;resize:vertical}
     const SIM = { compra: ['Valor da compra (opcional)', 'moeda'], pagas: ['Parcelas pagas', 'num'], prestacao: ['Prestação atual', 'moeda'], total: ['Total de parcelas', 'num'], venc: ['1º vencimento atual', 'data'],
       quantidade: ['Qtd. de parcelas', 'num'], entrada: ['Valor da entrada', 'moeda'], entradaData: ['Data da entrada', 'data'], segunda: ['Data da 2ª parcela', 'data'] };
     const EXCEL = [['pagas', 'Qtd Parc Pagas'], ['prestacao', 'Prestação'], ['total', 'Qtd. de parcelas atual'], ['venc', '1º vencimento atual'], ['quantidade', 'Qtd. de parcelas nova'], ['entradaData', '1º vencimento novo']];
-    const simOrigem = () => ({ ...a.dadosContrato, prestacao: a.v.valor_parcela, quantidade: a.v.quantidade_parcelas, entrada: a.v.valor_entrada, entradaData: a.v.data_entrada, segunda: a.v.proximo_vencimento });
+    // Parcelas em aberto com valores diferentes: a conta soma cada uma. Corrigiu a prestação, aqui ou no Pedido: ela vale para todas.
+    // Sem o valor de alguma parcela, também: o painel avisa.
+    const semValorEr = () => a.dadosContrato.abertas.some(p => !(p.valor > 0));
+    const prestacaoPedido = () => bruto(a, 'valor_parcela') !== a.dadosContrato.valorParcela;
+    function valoresAbertos(escolhas) {
+      const l = a.dadosContrato.abertas;
+      return !l.length || semValorEr() || prestacaoPedido() || 'prestacao' in a.sim ? null : l.filter(p => escolhas[p.num] !== 'paga').map(p => p.valor);
+    }
+    // a prestação das parcelas em aberto, que pode não ser a da 1ª ('' = valores diferentes)
+    function prestacaoAberta() {
+      const vs = new Set(a.dadosContrato.abertas.map(p => p.valor));
+      return !vs.size || semValorEr() || prestacaoPedido() ? a.v.valor_parcela : vs.size === 1 ? semCifrao([...vs][0]) : '';
+    }
+    const simOrigem = () => ({ ...a.dadosContrato, prestacao: prestacaoAberta(), quantidade: a.v.quantidade_parcelas, entrada: a.v.valor_entrada, entradaData: a.v.data_entrada, segunda: a.v.proximo_vencimento });
     const simValor = k => String((k in a.sim ? a.sim[k] : simOrigem()[k]) || '').trim();
     const simRetrato = () => JSON.stringify([Object.keys(SIM).map(simValor), a.escolhas]); // sem o "a partir da": ele não muda a conta
     const parciais = () => a.dadosContrato.parciais;
     function simCalcular(qtd = simValor('quantidade'), escolhas = a.escolhas) {
       const n = k => simValor(k) ? (/^\d+$/.test(simValor(k)) ? +simValor(k) : NaN) : null, ent = simValor('entrada');
-      const r = simularContrato({ tipo: a.v.abrangencia_tipo, parciais: parciais().map(p => escolhas[p.num]), prestacaoAtual: centavos(simValor('prestacao')), totalParcelas: n('total'), parcelasPagas: n('pagas'), quantidade: qtd ? (/^\d+$/.test(qtd) ? +qtd : NaN) : null,
+      const r = simularContrato({ tipo: a.v.abrangencia_tipo, parciais: parciais().map(p => escolhas[p.num]), prestacaoAtual: centavos(simValor('prestacao')), valores: valoresAbertos(escolhas), totalParcelas: n('total'), parcelasPagas: n('pagas'), quantidade: qtd ? (/^\d+$/.test(qtd) ? +qtd : NaN) : null,
         valorPedido: centavos(a.v.valor_parcela_acordo), entrada: ent ? (centavos(ent) || 0) : null });
       const datas = [simValor('entradaData'), simValor('segunda')];
       r.vazias = datasVazias(datas); r.datas = problemasDatas(datas, a.v.data_acordo);
@@ -12525,7 +12544,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         const r = simCalcular(), p = r.escolher ? +simValor('pagas') : r.pagas, txt = p ? p + (p === 1 ? ' paga' : ' pagas') : 'nenhuma paga', n = parciais().length;
         if (r.escolher) return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b> e <b>${n} com pagamento parcial</b>.</p>`;
         if (r.saldo == null) return faltaHtml('Para simular, corrija', r.faltam || []);
-        return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b>. Renegociando ${r.naoPagas}: <b>${r.naoPagas} x ${emReais(r.saldo / r.naoPagas)}</b> = <b>${emReais(r.saldo)}</b></p>${parciais().map(x => `<p class="rn-frase">${x.num}ª parcela: ${a.escolhas[x.num] === 'paga' ? 'considerada paga' : `<b>${emReais(x.pago)}</b> descartados`}</p>`).join('')}`;
+        return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b>. Renegociando ${r.naoPagas}${r.maior ? `, com valores de <b>${emReais(r.menor)}</b> a <b>${emReais(r.maior)}</b>. Soma: <b>${emReais(r.saldo)}</b>` : `: <b>${r.naoPagas} x ${emReais(r.saldo / r.naoPagas)}</b> = <b>${emReais(r.saldo)}</b>`}</p>${semValorEr() ? aviso('alerta', 'O ER não trouxe o valor de todas as parcelas', 'A conta usa a mesma prestação para todas. Confira no CAC.') : ''}${parciais().map(x => `<p class="rn-frase">${x.num}ª parcela: ${a.escolhas[x.num] === 'paga' ? 'considerada paga' : `<b>${emReais(x.pago)}</b> descartados`}</p>`).join('')}`;
       },
       datasSimulador() {
         const d = regraDatas(), r = simCalcular(), igual = d.entrada === simValor('entradaData') && d.segunda === simValor('segunda');
@@ -12577,7 +12596,7 @@ textarea.pj-entrada{display:block;resize:vertical}
           <details class="rn-dobra" data-dobra="detalhes"${a.abertos.detalhes ? ' open' : ''}><summary>Ver detalhes</summary><div class="rn-bloco"><span>Prestação ${emReais(r.prestacao)}. Taxa fixa de 3,2% ao mês.</span><span class="pj-ajuda">O saldo não inclui juros de atraso. A entrada é a 1ª parcela e não abate o saldo.</span>
             ${r.plano ? `<ol class="rn-venc">${r.plano.map((l, i) => `<li><span class="pj-num">${i + 1}${i ? '' : ' (entrada)'}</span><span class="pj-num">${dataBr(l.venc)}</span><span class="pj-num">${emReais(l.valor)}</span></li>`).join('')}</ol>` : ''}</div></details></div>`;
       },
-      excelDados: () => `<dl class="rn-excel">${EXCEL.map(([k, r]) => `<div><dt>${r}</dt><dd class="pj-num">${esc(simFormatado(k)) || '—'}</dd><button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="${k}" aria-label="Copiar ${r}" title="Copiar ${r}">${ic('copiar')}</button></div>`).join('')}</dl>`,
+      excelDados: () => `<dl class="rn-excel">${EXCEL.map(([k, nome]) => [k, k === 'prestacao' && simCalcular().maior ? 'Prestação (média das em aberto)' : nome]).map(([k, r]) => `<div><dt>${r}</dt><dd class="pj-num">${esc(simFormatado(k)) || '—'}</dd><button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="${k}" aria-label="Copiar ${r}" title="Copiar ${r}">${ic('copiar')}</button></div>`).join('')}</dl>`,
       conferir() {
         const c = conferencia(simCalcular());
         return { vazio: '', invalido: '<span class="pj-ajuda pj-ajuda--erro">Digite um valor, como 203,46.</span>', igual: `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Igual ao Excel</span>`,
@@ -12666,7 +12685,15 @@ textarea.pj-entrada{display:block;resize:vertical}
     }
     const textoLimite = d => `<span class="pj-ajuda">${d.caso === 'depois' ? `A data escolhida é o ${d.dias}º dia do prazo e o limite é ${a.limite}. Por isso, a entrada fica na data do acordo.` : `A data escolhida está dentro do limite de ${a.limite} dias: ela é a da entrada.`}</span>`;
     const motivoHtml = () => aviso('alerta', ...MOTIVOS[motivo()]);
-    function simFormatado(k) { if (k === 'pagas' && parciais().length) return String(simCalcular().pagas || ''); const v = simValor(k), tipo = SIM[k][1], c = tipo === 'moeda' ? centavos(v) : null; return tipo === 'data' ? dataBr(v) : c != null ? semCifrao(c) : v; }
+    // Prestação para o Excel: o saldo dividido pelas não pagas. Com valores diferentes, é a média, com as casas que o Excel precisa para dar o mesmo saldo
+    const semSobra = c => { const [i, d] = (c / 100).toFixed(8).split('.'); return semCifrao(+i * 100).slice(0, -2) + d.replace(/0{1,6}$/, ''); };
+    function simFormatado(k) {
+      const r = k === 'pagas' || k === 'prestacao' ? simCalcular() : {};
+      if (k === 'pagas' && parciais().length) return String(r.pagas || '');
+      if (k === 'prestacao' && r.saldo) return semSobra(r.saldo / r.naoPagas);
+      const v = simValor(k), tipo = SIM[k][1], c = tipo === 'moeda' ? centavos(v) : null;
+      return tipo === 'data' ? dataBr(v) : c != null ? semCifrao(c) : v;
+    }
 
     // Referência do pedido, só para quantidade e valores
     const solicitado = k => k.includes('data') || k.includes('venc') || !valor(a, ACEITAS[k]) ? '' : `<span class="pj-ajuda">Solicitado: ${esc(valor(a, ACEITAS[k]))}</span>`;
@@ -12688,7 +12715,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (m) return motivoHtml();
         const c = (k, depois = '') => `<div class="pj-campo"><label for="sim-${k}">${SIM[k][0]}</label>${entradaHtml('sim-' + k, `data-sim="${k}"`, SIM[k][1], null, simValor(k), k === 'entrada' ? 'placeholder="Uma parcela"' : '')}${depois}</div>`;
         return `${a.listaDiferente ? aviso('alerta', 'Confira o total de parcelas', `O contrato diz ${a.dadosContrato.total} e a lista do ER traz ${a.listaDiferente}. Se precisar, use “Corrigir”.`) : ''}<div class="rn-bloco">${vivo('conta')}<button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-inicio" data-acao="corrigir" aria-expanded="${a.corrigir}">${a.corrigir ? 'Fechar correção' : 'Corrigir'}</button>
-          ${a.corrigir ? `<div class="rn-grade">${['prestacao', 'total', 'pagas', 'venc'].map(k => c(k, k === 'pagas' && parciais().length ? '<span class="pj-ajuda">Sem contar as parciais.</span>' : '')).join('')}</div>` : ''}</div>${vivo('parciais')}
+          ${a.corrigir ? `<div class="rn-grade">${['prestacao', 'total', 'pagas', 'venc'].map(k => c(k, k === 'pagas' && parciais().length ? '<span class="pj-ajuda">Sem contar as parciais.</span>' : k === 'prestacao' && !prestacaoAberta() ? '<span class="pj-ajuda">São valores diferentes. Se preencher, vale para todas.</span>' : '')).join('')}</div>` : ''}</div>${vivo('parciais')}
           <div class="rn-bloco"><div class="rn-grade">${['quantidade', 'entradaData', 'segunda'].map(k => c(k)).join('')}</div>${vivo('opcoes')}${dobraEntrada(c('entrada'), simValor('entrada'))}${vivo('datasSimulador')}</div>${vivo('simulacao')}${vivo('naoConferido')}
           <details class="rn-dobra" data-dobra="excel"${a.abertos.excel ? ' open' : ''}><summary>Conferir no Excel (opcional)</summary><div class="rn-bloco"><span class="pj-ajuda">Copie na ordem do Excel. O 1º vencimento novo é o da entrada.</span>
             <div class="pj-campo"><label for="sim-compra">${SIM.compra[0]}</label><div class="rn-com-copia">${entradaHtml('sim-compra', 'data-sim="compra"', 'moeda', null, simValor('compra'))}<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="compra" aria-label="Copiar valor da compra" title="Copiar valor da compra">${ic('copiar')}</button></div></div>
@@ -12861,7 +12888,10 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (d.v === 'paga_data' || d.v === 'paga_valor') { a.pagaAntiga = false; atualizarPago(); }
         if (d.v === 'data_acordo' || d.v === 'data_escolhida') aplicarDatas();
         if (a.mod === 'folego' && (d.v === 'valor_total_juros' || d.v === 'valor_pago_parcial')) calcularRestante();
-      } else if (d.sim) a.sim[d.sim] = t.value;
+      } else if (d.sim) {
+        a.sim[d.sim] = t.value;
+        if (d.sim === 'prestacao' && !t.value.trim() && !prestacaoAberta()) delete a.sim.prestacao;   // apagou a correção: volta a somar cada parcela
+      }
       else if (d.pl) {
         const [i, k] = d.pl.split(':'), l = a.plano[i];
         if (k !== 'valor') l[k] = t.value;

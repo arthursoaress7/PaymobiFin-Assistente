@@ -52,6 +52,20 @@ test('pagamento parcial: descartar, considerar paga ou esperar a escolha', () =>
   assert.deepEqual(R.simularContrato({ ...de10, parcelasPagas: 9, parciais: ['paga'] }).faltam, ['Sem parcelas a renegociar: todas contam como pagas']);
 });
 
+test('parcelas não pagas com valores diferentes: o saldo é a soma delas', () => {
+  const base = { ...de10, parcelasPagas: 3, prestacaoAtual: 10000 }, com = (valores, extra) => R.simularContrato({ ...base, valores, ...extra }), iguais = Array(7).fill(28105);
+  // a 1ª, já paga, tinha outro valor: vale o das que faltam
+  assert.deepEqual([com(iguais).saldo, com(iguais).prestacao, 'maior' in com(iguais)], [196735, 20001, false]);
+  const r = com([50000, ...iguais.slice(1)]);
+  assert.deepEqual([r.saldo, r.menor, r.maior, r.prestacao], [218630, 28105, 50000, R.calcularPrestacao(218630, 12)]);
+  assert.deepEqual(com([50000, ...iguais.slice(1)], { prestacaoAtual: null }), r);   // não precisa da prestação única
+  // considerada paga: quem chama tira o valor dela
+  assert.equal(com([50000, ...iguais.slice(2)], { parciais: ['paga'] }).saldo, 50000 + 5 * 28105);
+  // sem a lista, ou com quantidade que não bate: a prestação atual vale para todas; sem ela, pede
+  for (const valores of [null, iguais.slice(1)]) assert.equal(com(valores).saldo, 70000);
+  assert.deepEqual(com(iguais.slice(1), { prestacaoAtual: null }), { faltam: ['Prestação atual'] });
+});
+
 test('de 2 a 240 parcelas', () => {
   for (const quantidade of [0, 1, 241, 1.5]) assert.equal(R.simularContrato({ ...contrato, quantidade }).faltam.length, 1);
   for (const quantidade of [2, 240]) assert.ok(R.simularContrato({ ...contrato, quantidade }).prestacao);
