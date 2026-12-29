@@ -11381,7 +11381,7 @@
   /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
      Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
      Lê a conversa, sugere o que buscar, mostra a ficha e as parcelas do ER (só com GET e só no clique) e monta o acordo
-     para copiar. O acordo fica só em memória: copiar não registra no histórico nem envia à equipe.
+     para copiar. O acordo fica só em memória. A exceção é o Fôlego fechado: ao copiar, vai para o histórico (rnHistorico), sem o CPF.
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
@@ -12009,14 +12009,76 @@
       if (faltam.length) return { faltam, linhas: [] };
       return { faltam, linhas: linhas.map((l, i) => ({ acao: 'Pagamento Parcela ' + dois(i + 1) + '/' + dois(linhas.length), valor: l.valor, pago: i ? 'N/A' : a.mod === 'entrada' ? pagoEntrada(a) : emReais(l.valor), venc: l.venc, situacao: i ? 'Em Aberto' : 'Efetivado (Entrada)', baixa: '', quebra: '' })) };
     }
+    // os textos como vão para a planilha: o que a pessoa escreveu ou, sem mexer, o automático
+    function textosPlanilha(a) {
+      const auto = frases(a), tx = k => (a.tx[k] != null ? a.tx[k] : auto[k] || '').replace(/\s*\n\s*/g, ' ').trim();
+      return { pedido: tx('pedido'), acordo: tx('acordo'), parcela: tx('parcela') };
+    }
     // aba: neg (1 linha, 30 colunas) ou ren (1 linha por parcela, 27 colunas)
     function linhasPlanilha(a, aba, plano) {
-      const auto = frases(a), tx = k => (a.tx[k] != null ? a.tx[k] : auto[k] || '').replace(/\s*\n\s*/g, ' ').trim();
-      const cel = (k, l) => k.startsWith('t:') ? tx(k.slice(2)) : k === 'p:valor' ? emReais(l.valor) : k === 'p:venc' ? dataBr(l.venc) : k.startsWith('p:') ? l[k.slice(2)] || '' : valor(a, k);
+      const textos = textosPlanilha(a);
+      const cel = (k, l) => k.startsWith('t:') ? textos[k.slice(2)] : k === 'p:valor' ? emReais(l.valor) : k === 'p:venc' ? dataBr(l.venc) : k.startsWith('p:') ? l[k.slice(2)] || '' : valor(a, k);
       return (aba === 'neg' ? [{}] : plano).map(l => COLUNAS[aba].map(([, k]) => cel(k, l)));
     }
     const paraColar = linhas => linhas.map(l => l.map(s => /[\n\t"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s).join('\t')).join('\n');
-    return { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, emDias, emMeses, diaDe, mesNoDia, datasAcordo, diaVencimento, vencimentos, nomeData, datasVazias, problemasDatas, calcularPrestacao, sugerirQuantidade, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, SN, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, MODELOS, OBRIG_CLIENTE, ROT_PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, parcelasTxt, faixas, valor, montarTexto, rotulo, saldoFolego, faltando, avisosPedido, datasLiberado, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, linhasPlanilha, paraColar, MAX_PARCELAS, SNN };
+    return { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, emDias, emMeses, diaDe, mesNoDia, datasAcordo, diaVencimento, vencimentos, nomeData, datasVazias, problemasDatas, calcularPrestacao, sugerirQuantidade, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, SN, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, MODELOS, OBRIG_CLIENTE, ROT_PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, parcelasTxt, faixas, valor, montarTexto, rotulo, saldoFolego, faltando, avisosPedido, datasLiberado, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, textosPlanilha, linhasPlanilha, paraColar, MAX_PARCELAS, SNN };
+  })();
+
+  /* ---- Histórico: o Fôlego fechado no RD ----
+     Mesma chave (GM 'mfAcordos') e mesmo formato do painel do ER (atRegistrar e hsRevisar): lá o acordo aparece em "acordos em aberto", e é o
+     painel do ER que envia à equipe. O CPF nunca entra. Nada é sobrescrito: cada mudança vira uma revisão, com o valor anterior.
+     Aqui só a conta: quem lê e grava é a tela. */
+  const rnHistorico = (() => {
+    const { CAMPOS, BLOCOS, MODALIDADES, bruto, telefone, valor, textosPlanilha } = rnAcordo;
+    const VERSAO = 1, VALIDADE = 30 * 24 * 3600 * 1000;   // 30 dias, como no painel do ER
+    const SITUACOES = { realizado: 'Acordo realizado', finalizado: 'Acordo finalizado', pendente: 'Solicitação pendente', nao_concluido: 'Não concluída', anulado: 'Anulado' };
+    // só estes campos são gravados: cliente, cobrança, planilha e Fôlego. Todos existem no painel do ER. O CPF fica de fora
+    const GRAVA = new Set([...Object.values(BLOCOS).flat(), ...MODALIDADES.folego.campos, 'tratamento', 'prazo_dias_uteis', 'incluir_ted'].filter(k => k !== 'cpf'));
+    const nomeModalidade = m => (MODALIDADES[m] || {}).nome || m || '';
+
+    function conteudo(a, plano) {
+      const valores = {};
+      for (const [k, v] of Object.entries(a.v)) if (GRAVA.has(k) && v !== '' && v != null && v !== false) valores[k] = typeof v === 'string' ? v.slice(0, 600) : v;
+      return { tipo: 'renegociacao', modalidade: a.mod, status: 'realizado', cliente: { nome: valor(a, 'nome'), proposta: bruto(a, 'proposta'), contato: telefone(a.v.contato) }, valores, textos: textosPlanilha(a),
+        plano: plano.map(({ acao, valor: v, pago, venc, situacao, baixa, quebra }) => ({ acao, valor: v, pago, venc, situacao, baixa, quebra })) };
+    }
+    // o que o registro já tinha e este painel não preenche continua lá
+    const aplicar = (x, novo) => ({ ...x, ...novo, valores: { ...Object.fromEntries(Object.entries(x.valores || {}).filter(([k]) => !GRAVA.has(k))), ...novo.valores } });
+    function mudancas(x, y) {
+      const l = [], ver = (campo, de, para) => { de = String(de == null ? '' : de); para = String(para == null ? '' : para); if (de !== para) l.push({ campo, de: de.slice(0, 200), para: para.slice(0, 200) }); };
+      const tx = x.textos || {}, ty = y.textos || {}, vx = x.valores || {}, vy = y.valores || {}, px = x.plano || [], py = y.plano || [];
+      ver('Situação', SITUACOES[x.status] || x.status, SITUACOES[y.status] || y.status);
+      ver('Modalidade', nomeModalidade(x.modalidade), nomeModalidade(y.modalidade));
+      ver('Número de contato', x.cliente.contato, y.cliente.contato);
+      ver('Nome', x.cliente.nome, y.cliente.nome);
+      for (const [k, t] of [['pedido', 'Pedido do cliente'], ['acordo', 'Acordo Realizado'], ['parcela', 'A partir de qual parcela']]) ver(t, tx[k], ty[k]);
+      for (const k of new Set([...Object.keys(vx), ...Object.keys(vy)])) if (GRAVA.has(k) && !['nome', 'contato'].includes(k)) ver(CAMPOS[k][0], vx[k], vy[k]);
+      if (JSON.stringify(px) !== JSON.stringify(py)) l.push({ campo: 'Parcelas da renegociação', de: px.length + ' linha(s)', para: py.length + ' linha(s)' });
+      return l;
+    }
+    /* base: o que está salvo. novo: conteudo(). meu: { id, rev } do registro que este acordo já fez.
+       escolha: a resposta da pessoa, { fazer: 'atualizar' ou 'novo', id, rev }. sorte: texto aleatório para os ids.
+       Devolve { situacao } e, quando há o que gravar, { base, id, rev }. */
+    function juntar(base, novo, { meu, escolha, agora, por, porNome, sorte }) {
+      if (base != null && (base.versao | 0) > VERSAO) return { situacao: 'versao' };
+      if (base != null && !Array.isArray(base.itens)) return { situacao: 'erro' };   // não entende o que está salvo: não escreve por cima
+      const itens = base ? base.itens : [], rev = x => x.rev || 1, gravar = (lista, r, situacao) => ({ situacao, base: { ...base, versao: VERSAO, itens: lista }, id: r.id, rev: rev(r) });
+      const mesmos = itens.filter(x => x && typeof x.id === 'string' && x.cliente && x.cliente.proposta === novo.cliente.proposta && x.status !== 'anulado' && agora - (x.atualizadoEm || x.criadoEm || 0) <= VALIDADE)
+        .sort((x, y) => (y.atualizadoEm || 0) - (x.atualizadoEm || 0));
+      const igual = mesmos.find(x => !mudancas(x, aplicar(x, novo)).length);
+      if (igual) return { situacao: 'igual', id: igual.id, rev: rev(igual) };
+      // atualiza sem perguntar só o registro deste acordo, e só se ninguém mexeu nele depois
+      const o = escolha && escolha.fazer === 'atualizar' ? escolha : meu, alvo = o && mesmos.find(x => x.id === o.id && rev(x) === o.rev);
+      if (alvo && !(escolha && escolha.fazer === 'novo')) {
+        const depois = aplicar(alvo, novo), r = { ...depois, revisoes: [...(alvo.revisoes || []), { id: 'rv' + agora.toString(36) + sorte.slice(0, 3), em: agora, por, porNome, motivo: 'Atualizado pelo Parcela Já (RD)', mudancas: mudancas(alvo, depois) }],
+          rev: rev(alvo) + 1, atualizadoEm: agora, atualizadoPor: por, atualizadoPorNome: porNome };
+        return gravar(itens.map(x => x === alvo ? r : x), r, 'atualizado');
+      }
+      if (mesmos.length && !(escolha && escolha.fazer === 'novo')) return { situacao: 'perguntar', existente: mesmos[0] };
+      const r = { id: 'ac' + agora.toString(36) + sorte, ...novo, obs: '', criadoEm: agora, criadoPor: por, criadoPorNome: porNome, atualizadoEm: agora, atualizadoPor: por, atualizadoPorNome: porNome, rev: 1, revisoes: [] };
+      return gravar([...itens, r], r, 'novo');
+    }
+    return { SITUACOES, nomeModalidade, conteudo, mudancas, juntar };
   })();
   /* rn:puro:fim */
 
@@ -12424,7 +12486,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         limite: config.limite, get pagamento() { return dadosPagamento(); },
         doEr: new Set(['data_proposta', 'filial', 'atendente', 'fpd'].filter(x => v[x])), corrigir: false, tx: {}, plano: [], base: '',
         cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
-        semLista: !ps.length, renegAuto: '', listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
+        semLista: !ps.length, renegAuto: '', historico: {}, listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
         dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '',
           abertas: ps.filter(aberta).map(({ num, valor }) => ({ num, valor })), valorParcela: v.valor_parcela } };
       aplicarDatas();
@@ -12544,7 +12606,7 @@ textarea.pj-entrada{display:block;resize:vertical}
     const umaParcela = q => +q === 1 ? aviso('alerta', 'Uma parcela só não é renegociação', 'Use a Campanha do Fôlego.', 'Mudar para o Fôlego', 'folego') : '';
     function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; aplicarReneg(); } // como no painel atual: limpa as parcelas e os textos
     const vivo = k => `<div data-vivo="${k}">${VIVO[k]()}</div>`;
-    const faltaCliente = () => [...['proposta', 'nome', 'cpf'].filter(k => !valor(a, k)).map(k => CAMPOS[k][0]), ...(bruto(a, 'contato') && !telefone(a.v.contato) ? ['Número de contato válido (DDD + número) ou deixe em branco'] : [])];
+    const faltaCliente = (x = a) => [...['proposta', 'nome', 'cpf'].filter(k => !valor(x, k)).map(k => CAMPOS[k][0]), ...(bruto(x, 'contato') && !telefone(x.v.contato) ? ['Número de contato válido (DDD + número) ou deixe em branco'] : [])];
 
     /* Partes que se atualizam enquanto a pessoa digita, sem redesenhar os campos */
     const VIVO = {
@@ -12666,11 +12728,12 @@ textarea.pj-entrada{display:block;resize:vertical}
         return l.length ? `<span class="pj-ajuda">Você apagou, e vai em branco: ${l.map(x => x[1]).join(', ')}. “Gerar textos” traz de volta.</span>` : '';
       },
       copiarPlanilha: () => `<button type="button" class="pj-botao rn-larga" data-acao="copiar-planilha"${semAcao(bloqueios().length, 'Veja o que falta para copiar')}>${avisosCopia().length && !bloqueios().length ? 'Copiar assim mesmo' : a.aba === 'neg' ? 'Copiar linha da Negociação' : 'Copiar linhas da Renegociação'}</button>`,
-      situacaoCopia: () => a.copiado ? seloCopia(a) : ''
+      situacaoCopia: () => a.copiado ? seloCopia(a) : '',
+      registro: htmlRegistro
     };
     // O "Valor Pago" fica fora da comparação: ele muda sem montar de novo
     const chavePlano = ls => JSON.stringify(ls.map(l => [l.acao, l.valor, l.venc, l.situacao]));
-    const mudou = () => a.plano.length > 0 && a.base !== chavePlano(montarParcelas(a).linhas);
+    const mudou = (x = a) => x.plano.length > 0 && x.base !== chavePlano(montarParcelas(x).linhas);
     const linhasRuins = () => [...a.plano.flatMap((l, i) => l.ruim ? [`Linha ${i + 1}: valor inválido`] : []), ...datasVazias(a.plano.map(l => l.venc))];
     const datasLinhas = () => a.mod === 'entrada' ? problemasDatas(a.plano.map(l => l.venc), a.v.data_acordo) : [];
     const rotuloMsg = m => m.avisos.length && !m.faltam.length ? 'Copiar assim mesmo' : 'Copiar mensagem';
@@ -12747,7 +12810,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         const quando = { grupo: 'Para o grupo.', confirmacao: 'Para o cliente, depois que o grupo aceita e antes do pagamento.', pagamento: 'Para o cliente, depois que ele confirma, com os dados de pagamento.' }[a.msg];
         return `${segmento('msg', nomes, a.msg, 'Mensagem')}<span class="pj-ajuda">${quando}</span>${a.msg === 'confirmacao' ? htmlTratamento() : ''}${extras.length ? grade(extras) : ''}${a.msg === 'pagamento' && a.mod === 'entrada' ? vivo('validade') : ''}${vivo('operacao')}${vivo('avisoMensagem')}
           <div class="pj-campo"><label for="rn-msg">Revise antes de copiar</label><textarea class="pj-entrada" id="rn-msg" rows="12">${esc(ed ? ed.texto : mensagem(a, a.msg).texto)}</textarea></div>
-          ${vivo('copiarMsg')}`;
+          ${vivo('copiarMsg')}${vivo('registro')}`;
       },
       parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h4>Entrada paga</h4><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}${vivo('operacao')}</div><div class="rn-bloco"><h4>Plano</h4><span class="pj-ajuda">Valores e datas vêm do Liberado. A entrada é a 1ª parcela.</span></div>` : ''}
         <button type="button" class="pj-botao${a.plano.length ? ' pj-botao--secundario' : ''} rn-larga" data-acao="montar">${a.plano.length ? 'Montar de novo' : 'Montar parcelas'}</button>
@@ -12761,10 +12824,31 @@ textarea.pj-entrada{display:block;resize:vertical}
           <div class="rn-bloco"><div class="rn-linha"><h4>Textos da planilha</h4><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}${vivo('textosApagados')}</div>
           ${neg ? dobra('acomp', 'Acompanhamento (opcional)', '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
           ${dobra('colunas', neg ? 'Conferir as 30 colunas' : 'Conferir as 27 colunas', vivo('colunas'), true)}
-          ${vivo('faltaPlanilha')}${vivo('copiarPlanilha')}${a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', frases(a).faltam.length ? 'Faltam dados do acordo.' : 'Você apagou os dois. “Gerar textos” traz de volta.', 'Copiar assim mesmo', 'copiar-branco') : ''}${vivo('situacaoCopia')}
+          ${vivo('faltaPlanilha')}${vivo('copiarPlanilha')}${a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', frases(a).faltam.length ? 'Faltam dados do acordo.' : 'Você apagou os dois. “Gerar textos” traz de volta.', 'Copiar assim mesmo', 'copiar-branco') : ''}${vivo('situacaoCopia')}${vivo('registro')}
           <button type="button" class="pj-botao pj-botao--texto" data-acao="novo">Novo atendimento</button>`;
       }
     };
+    // O que aconteceu com o histórico, ao lado do botão que registra
+    function htmlRegistro() {
+      if (a.etapa === 'mensagens' ? a.msg !== 'grupo' : a.aba !== 'ren') return '';
+      const h = a.historico, x = h.existente, selo = (t, ok = true) => `<span class="pj-selo${ok ? ' pj-selo--sucesso' : ''}">${ic(ok ? 'ok' : 'alerta')}${t}</span>`, ajuda = t => `<span class="pj-ajuda">${t}</span>`;
+      if (!vaiParaHistorico(a)) return h.meu ? aviso('alerta', 'Este acordo está no histórico como realizado', 'Se foi engano, anule no painel do ER, aba Histórico.') : '';
+      const mudado = ['novo', 'atualizado', 'igual'].includes(h.situacao) && h.foto !== JSON.stringify(conteudoHistorico(a));
+      if (mudado) return selo('Mudou depois do registro', false) + ajuda('Ao copiar de novo, o histórico é atualizado.');
+      switch (h.situacao) {
+        case 'novo': return selo('Registrado no histórico') + ajuda('Aparece no painel do ER, em Histórico, como acordo em aberto. A equipe recebe por lá.');
+        case 'atualizado': return selo('Histórico atualizado');
+        case 'igual': return selo('Já estava no histórico');
+        case 'deixado': return ajuda('Este acordo não foi para o histórico: o registro que já existia ficou como estava.');
+        case 'falta': return faltaHtml('Copiado, mas não foi para o histórico. Preencha e copie de novo', h.falta);
+        case 'versao': return aviso('alerta', 'Copiado, mas não foi para o histórico', 'O histórico foi salvo por uma versão mais nova do script. Recarregue esta página.');
+        case 'erro': return aviso('alerta', 'Copiado, mas não foi para o histórico', 'Registre pelo painel do ER, no Atendimento.');
+        case 'perguntar': return `<div class="pj-aviso pj-aviso--alerta">${ic('alerta')}<div><strong>Já existe registro da proposta ${esc(x.cliente.proposta)}</strong>
+          ${esc(rnHistorico.nomeModalidade(x.modalidade))}: ${esc(rnHistorico.SITUACOES[x.status] || x.status)}, ${new Date(x.atualizadoEm || x.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}, por ${esc(x.atualizadoPorNome || x.criadoPorNome || 'sem nome')}.
+          <button type="button" class="pj-botao pj-botao--p" data-acao="registro:atualizar">Atualizar esse registro</button><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="registro:novo">Criar outro</button><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="registro:deixar">Não registrar</button></div></div>`;
+        default: return ajuda('Ao copiar, o acordo vai para o histórico, com nome, proposta e contato. O CPF não vai.');
+      }
+    }
     // sem opção marcada: o painel não adivinha pelo nome. A mensagem espera a escolha
     const htmlTratamento = () => `<div class="pj-campo"><span class="rn-rotulo" id="rn-tratamento">${CAMPOS.tratamento[0]}&nbsp;<span class="rn-obrig">*</span></span><div class="rn-segmento rn-escolha" role="group" aria-labelledby="rn-tratamento">${['Senhor', 'Senhora'].map(t => `<button type="button" data-acao="tratar:${t}" aria-pressed="${a.v.tratamento === t}">${t}</button>`).join('')}</div></div>`;
     const segmento = (dado, itens, atual, nome) => `<div class="rn-segmento" role="group" aria-label="${nome}">${itens.map(([k, t]) => `<button type="button" data-seg="${dado}:${k}" aria-pressed="${k === atual}">${t}</button>`).join('')}</div>`;
@@ -12835,6 +12919,24 @@ textarea.pj-entrada{display:block;resize:vertical}
       if (pendente(x)) return perguntar(x, 'lista', () => { e.fase = volta; mostrar(); });
       guardados = guardados.filter(y => y !== x); mostrar(); falar('Acordo descartado');
     }
+    /* Fôlego fechado: copiar a mensagem do grupo ou as linhas da Renegociação registra no histórico, como no painel do ER.
+       A cópia nunca depende disso. O registro usa as linhas montadas ou, se não houver ou o acordo mudou, as automáticas. */
+    const vaiParaHistorico = x => x.mod === 'folego' && x.res === 'fechou';
+    const conteudoHistorico = x => rnHistorico.conteudo(x, x.plano.length && !mudou(x) ? x.plano : montarParcelas(x).linhas);
+    function registrar(x, copiado, escolha) {
+      if (!vaiParaHistorico(x)) return;
+      const h = x.historico, falta = [...new Set([...faltaCliente(x), ...faltando(x)])];
+      if (falta.length) Object.assign(h, { situacao: 'falta', falta });
+      else try {
+        const novo = conteudoHistorico(x), sorte = () => Math.random().toString(36).slice(2, 8);
+        let por = GM_getValue('equipeId', ''); if (!por) GM_setValue('equipeId', por = 'u' + Date.now().toString(36) + sorte());   // como no painel do ER
+        const r = rnHistorico.juntar(GM_getValue('mfAcordos', null), novo, { meu: h.meu, escolha, agora: Date.now(), por, porNome: String(GM_getValue('equipeNome', '') || '').trim() || 'Este computador', sorte: sorte() });
+        if (r.base) { GM_setValue('mfAcordos', r.base); GM_setValue('equipeVersao', (GM_getValue('equipeVersao', 0) || 0) + 1); h.meu = { id: r.id, rev: r.rev }; }   // a versão avisa as abas do ER
+        Object.assign(h, { situacao: r.situacao, existente: r.existente, foto: JSON.stringify(novo) });
+      } catch (_) { h.situacao = 'erro'; }
+      if (x === a && e.fase === 'acordo' && !emConfig) atualizar();
+      falar(copiado + ({ novo: 'Registrado no histórico', atualizado: 'Histórico atualizado', igual: 'Já estava no histórico', perguntar: 'Já existe registro desta proposta no histórico: escolha o que fazer' }[h.situacao] || 'Não foi para o histórico'));
+    }
     async function copiarTexto(b, texto, feito) {
       try { GM_setClipboard(texto, 'text'); falar(feito); return true; }
       catch (_) { falar(''); if (b.isConnected) b.insertAdjacentHTML('afterend', '<span class="pj-ajuda pj-ajuda--erro" role="alert">Não foi possível copiar. Tente de novo.</span>'); return false; }
@@ -12843,8 +12945,8 @@ textarea.pj-entrada{display:block;resize:vertical}
       if (bloqueios().length) return;
       const ls = linhasPlanilha(a, a.aba, a.plano), t = k => ls[0][COLUNAS[a.aba].findIndex(c => c[1] === k)];
       if (!emBranco && !t('t:pedido') && !t('t:acordo')) { a.aviso = 'branco'; return desenhar('[data-acao=copiar-branco]'); }
-      const de = a, foto = retrato();
-      if (await copiarTexto(b, paraColar(ls), ls.length + (ls.length === 1 ? ' linha copiada' : ' linhas copiadas')) && a === de) { a.copiado = foto; a.aviso = ''; if (e.fase === 'acordo') desenhar('[data-acao=copiar-planilha]'); }
+      const de = a, foto = retrato(), feito = ls.length + (ls.length === 1 ? ' linha copiada' : ' linhas copiadas');
+      if (await copiarTexto(b, paraColar(ls), feito) && a === de) { a.copiado = foto; a.aviso = ''; if (e.fase === 'acordo') desenhar('[data-acao=copiar-planilha]'); if (a.aba === 'ren') registrar(a, feito + '. '); }
     }
     const ACOES = {
       iniciar() {
@@ -12890,10 +12992,16 @@ textarea.pj-entrada{display:block;resize:vertical}
       if (d.descartar) { descartarGuardado(guardados[d.descartar]); return true; }
       if (!d.acao) return false;
       if (d.acao.startsWith('parcial:')) { const [, n, k] = d.acao.split(':'); a.escolhas[n] = k; desenhar(`[data-acao="${d.acao}"]`); return true; }
+      if (d.acao.startsWith('registro:')) {
+        const fazer = d.acao.slice(9), h = a.historico;
+        if (fazer === 'deixar') { h.situacao = 'deixado'; falar('O histórico ficou como estava'); } else registrar(a, '', { fazer, id: h.existente.id, rev: h.existente.rev || 1 });
+        desenhar(a.etapa === 'mensagens' ? '[data-acao=copiar-msg]' : '[data-acao=copiar-planilha]'); return true;
+      }
       if (d.acao.startsWith('tratar:')) { a.v.tratamento = d.acao.slice(7); desenhar(`[data-acao="${d.acao}"]`); return true; }
       if (d.acao.startsWith('qtd:')) { a.sim.quantidade = d.acao.slice(4); desenhar(`[data-acao="${d.acao}"]`); return true; }
       if (d.acao.startsWith('et:')) { irEtapa(d.acao.slice(3)); return true; }
       if (d.acao === 'copiar-msg') { const acordoDe = a, msgDe = a.msg; copiarTexto(b, $('#rn-msg').value, 'Mensagem copiada').then(ok => { if (!ok) return;
+        if (msgDe === 'grupo') registrar(acordoDe, 'Mensagem copiada. ');
         if (acordoDe === a && msgDe === 'pagamento' && a.mod === 'entrada' && !a.v.pix_enviado) { a.v.pix_enviado = lbHoje(); const x = $('#ac-pix_enviado'); if (x) x.value = lbHoje(); atualizar(); }
         b.textContent = 'Mensagem copiada'; setTimeout(() => { if (a) b.textContent = rotuloMsg(mensagem(a, a.msg)); }, 1500);
       }); return true; }

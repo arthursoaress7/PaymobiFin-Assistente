@@ -11,15 +11,17 @@ const CONVERSAS = [
 ];
 let nav;
 // toda página termina com as mesmas garantias: sem erro, sem rede, só GET ao ER falso e nada novo no armazenamento
-async function com(opcoes, fazer) {
+// historico: true nos testes do Fôlego fechado, o único caso em que o painel grava dados do cliente (nunca o CPF)
+async function com({ historico = false, ...opcoes }, fazer) {
   const p = await nav.pagina({ conversas: CONVERSAS, ...opcoes });
   try {
     await fazer(p);
-    const fim = await p.na(() => ({ erros: teste.erros, pedidos: teste.pedidos, gravou: teste.gravou, apagou: teste.apagou }));
+    const fim = await p.na(() => ({ erros: teste.erros, pedidos: teste.pedidos, gravou: teste.gravou, apagou: teste.apagou, salvo: JSON.stringify(teste.dados.mfAcordos || '') }));
     assert.deepEqual(fim.erros, []);
     assert.deepEqual(p.rede, []);
     for (const x of fim.pedidos) assert.deepEqual([x.metodo, x.corpo], ['GET', null]);
-    assert.deepEqual(fim.gravou.filter(k => !['rnPos', 'rnTam', 'rnMin'].includes(k)), []);
+    assert.deepEqual(fim.gravou.filter(k => !['rnPos', 'rnTam', 'rnMin', ...(historico ? ['mfAcordos', 'equipeVersao', 'equipeId'] : [])].includes(k)), []);
+    for (const c of Object.values(CPF)) for (const x of [c, c.replace(/\D/g, '')]) assert.equal(fim.salvo.includes(x), false);
     // limpeza de opções antigas que iniciarRD() já fazia ao abrir; o painel não apaga nada
     assert.deepEqual(fim.apagou, ['geminiModelo', 'geminiModeloManual', 'rdEscurecerPagina']);
   } finally { await p.fechar(); }
@@ -418,6 +420,64 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       await ir(p, 'parcelas'); await clicar(p, '[data-acao=montar]'); await p.vejo('2 linhas montadas');
       await ir(p, 'planilha'); await clicar(p, '[data-seg="aba:ren"]'); await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Acordo copiado');
       assert.deepEqual((await copiado(p)).split('\n').map(l => l.split('\t')[13]), ['R$ 100,00', 'R$ 200,00']);
+    }));
+
+    // Fôlego preenchido, na etapa pedida
+    const folego = async (p, etapa, campos = {}) => {
+      await comecar(p); await por(p, { mod: 'folego' }); await por(p, { res: 'fechou' }); await por(p, { valor_total_juros: '300,00', valor_pago_parcial: '100,00', data_restante: hoje(10), ...campos }); await ir(p, etapa);
+    };
+    const salvos = p => p.na(() => (teste.dados.mfAcordos || { itens: [] }).itens), versao = p => p.na(() => teste.dados.equipeVersao || 0), copiarMsg = p => clicar(p, '[data-acao=copiar-msg]');
+
+    test('Fôlego fechado: copiar registra no histórico uma vez e atualiza se mudar', () => com({ ...base, historico: true }, async p => {
+      await folego(p, 'mensagens'); await p.vejo('Ao copiar, o acordo vai para o histórico, com nome, proposta e contato. O CPF não vai.'); assert.deepEqual(await salvos(p), []);
+      await copiarMsg(p); await p.vejo('Registrado no histórico'); assert.match(await copiado(p), /^\*/);
+      let [r, ...resto] = await salvos(p); const id = r.id;
+      assert.deepEqual([resto.length, r.tipo, r.modalidade, r.status, r.cliente, r.valores.valor_total_juros, r.plano.length, r.criadoPorNome, r.rev, await versao(p)], [0, 'renegociacao', 'folego', 'realizado', { nome: 'Cliente Exemplo A', proposta: '10101', contato: '(11) 900000001' }, '300,00', 2, 'Atendente Exemplo', 1, 1]);
+      assert.match(await p.na(() => teste.dados.equipeId), /^u[a-z0-9]{8,}$/); assert.equal(r.criadoPor, await p.na(() => teste.dados.equipeId));
+      await copiarMsg(p); await p.vejo('Já estava no histórico'); assert.deepEqual([(await salvos(p)).length, await versao(p)], [1, 1]);
+      // confirmação e pagamento não registram; a planilha, com o que foi preenchido depois, atualiza
+      await clicar(p, '[data-seg="msg:pagamento"]'); await copiarMsg(p); assert.equal(await versao(p), 1);
+      await ir(p, 'parcelas'); await clicar(p, '[data-acao=montar]'); await ir(p, 'planilha'); await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Acordo copiado'); assert.equal(await versao(p), 1);   // aba Negociação
+      await clicar(p, '[data-seg="aba:ren"]'); await p.vejo('Já estava no histórico'); await por(p, { obs_reneg: 'Observação da planilha' }); await p.vejo('Mudou depois do registro');
+      await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Histórico atualizado'); [r, ...resto] = await salvos(p);
+      assert.deepEqual([resto.length, r.id, r.rev, r.valores.obs_reneg, r.revisoes[0].mudancas], [0, id, 2, 'Observação da planilha', [{ campo: 'Observação (todas as linhas)', de: '', para: 'Observação da planilha' }]]);
+      // voltou atrás depois de registrar
+      await ir(p, 'pedido'); await por(p, { res: 'solicitou' }); await ir(p, 'mensagens'); await clicar(p, '[data-seg="msg:grupo"]'); await p.vejo('Este acordo está no histórico como realizado'); await copiarMsg(p); assert.equal(await versao(p), 2);
+    }));
+
+    test('proposta que já está no histórico: pergunta antes de mexer', () => {
+      const dia = Date.now() - 864e5, reg = (id, proposta) => ({ id, tipo: 'negociacao', modalidade: 'entrada', status: 'pendente', cliente: { nome: 'Cliente Exemplo', proposta, contato: '' }, valores: { proposta }, textos: { pedido: 'Pedido anterior', acordo: '', parcela: '' }, plano: [], obs: '', criadoEm: dia, criadoPor: 'u2', criadoPorNome: 'Outra Pessoa', atualizadoEm: dia, atualizadoPor: 'u2', atualizadoPorNome: 'Outra Pessoa', rev: 1, revisoes: [] });
+      const itens = [reg('ac-a', '10101'), reg('ac-b', '10202')];
+      return com({ ...base, historico: true, dados: { ...base.dados, equipeId: 'u1', equipeVersao: 7, mfAcordos: { versao: 1, itens } } }, async p => {
+        await folego(p, 'mensagens'); await copiarMsg(p); await p.vejo('Já existe registro da proposta 10101'); await p.vejo('Renegociação (entrada + parcelas): Solicitação pendente'); await p.vejo('por Outra Pessoa.');
+        assert.deepEqual([await salvos(p), await versao(p), await p.na(() => teste.copiados.length)], [itens, 7, 1]);   // copiou, e nada mudou no histórico
+        await clicar(p, '[data-acao="registro:deixar"]'); await p.vejo('Este acordo não foi para o histórico'); assert.deepEqual(await salvos(p), itens);
+        await copiarMsg(p); await clicar(p, '[data-acao="registro:atualizar"]'); await p.vejo('Histórico atualizado'); let l = await salvos(p);
+        assert.deepEqual([l.length, l[0].id, l[0].rev, l[0].status, l[0].criadoPorNome, l[0].atualizadoPor, l[1], await versao(p)], [2, 'ac-a', 2, 'realizado', 'Outra Pessoa', 'u1', itens[1], 8]);
+        // outra pessoa conclui no ER: não volta a ser realizado sem perguntar
+        await p.na(() => Object.assign(teste.dados.mfAcordos.itens[0], { status: 'finalizado', rev: 3 })); await copiarMsg(p); await p.vejo('Acordo finalizado'); assert.equal((await salvos(p))[0].status, 'finalizado');
+        await clicar(p, '[data-acao="registro:novo"]'); await p.vejo('Registrado no histórico'); l = await salvos(p); assert.deepEqual([l.length, l[0].status, l[2].cliente.proposta, l[2].rev], [3, 'finalizado', '10101', 1]);
+      });
+    });
+
+    test('copia mesmo quando não dá para registrar, e diz o motivo', async () => {
+      const nova = { versao: 2, itens: [] };
+      await Promise.all([
+        com({ ...base, historico: true, dados: { ...base.dados, equipeId: 'u1', mfAcordos: nova } }, async p => {
+          await folego(p, 'mensagens'); await copiarMsg(p); await p.vejo('Copiado, mas não foi para o histórico O histórico foi salvo por uma versão mais nova do script.');
+          assert.deepEqual(await p.na(() => [teste.copiados.length, teste.dados.mfAcordos, teste.dados.equipeVersao || 0]), [1, nova, 0]);
+        }),
+        com(base, async p => {
+          await folego(p, 'mensagens', { contato: '123' }); await copiarMsg(p); await p.vejo('Copiado, mas não foi para o histórico. Preencha e copie de novo Número de contato válido'); assert.equal(await p.na(() => teste.copiados.length), 1);
+        }),
+        com({ ...base, cenario: { semCopia: true } }, async p => { await folego(p, 'mensagens'); await copiarMsg(p); await p.vejo('Não foi possível copiar.'); }),   // não copiou: não registra
+      ]);
+    });
+
+    test('pedido do Fôlego e Renegociação fechada não vão para o histórico', () => com(base, async p => {
+      await folego(p, 'pedido'); await por(p, { res: 'solicitou' }); await ir(p, 'mensagens'); assert.doesNotMatch(await p.na(() => teste.texto()), /histórico/); await copiarMsg(p);
+      await ir(p, 'pedido'); await por(p, { mod: 'entrada' }); await por(p, { abrangencia_tipo: 'inteiro', valor_parcela_acordo: '200,00', quantidade_parcelas: '12' }); await ir(p, 'simulador'); await clicar(p, '[data-acao=usar]');
+      await ir(p, 'parcelas'); await por(p, { paga_data: hoje(), paga_valor: '200,01' }); await clicar(p, '[data-acao=fechou]'); await ir(p, 'mensagens'); await copiarMsg(p); assert.match(await copiado(p), /ACORDO REALIZADO/);
     }));
 
     test('sem a chave PIX, a mensagem fica bloqueada e diz onde cadastrar', () => com({ clientes: de10() }, async p => {
