@@ -112,6 +112,7 @@ docs/script/15-fluxo-renegociacao.md ← fluxo da renegociação (etapas, regras
 docs/script/16-painel-parcela-ja.md ← painel Parcela Já no RD: como funciona
 docs/painel-rd/especificacao.md     ← painel no RD: o que fazer
 docs/painel-rd/plano.md             ← painel no RD: tarefas, regras e decisões
+docs/renegociacao-tabulacoes/especificacao.md ← renegociação, tabulações e painel minimizado (P4.20)
 DESIGN.md                           ← visual do painel no RD (Parcela Já)
 memory.md                           ← estado atual, decisões e problemas conhecidos
 PRIORIDADES.md                      ← prioridades funcionais
