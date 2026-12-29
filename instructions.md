@@ -441,7 +441,7 @@ else if (window.top === window) iniciarPainel();
 | → Analisar proposta (`an`) | Conferência de uma proposta: política de faixa, Receita, documentos, contato, MobFacil, itens da análise e KYC da BMP (somente leitura; ver docs/script/14) |
 | → Impeditivos BMP (`ib`) | Fila de Propostas (ícone 🚫 do KYC da BMP) + Histórico da Mesa (somente leitura) |
 | → RD Atendimento (`rd`) | Análise com Gemini e encerramento do dia |
-| Painel Parcela Já no RD (`rn`, `rnTelaIniciar`, chamado no fim de `iniciarRD()`) | Painel de negociação sobre o RD, em Shadow DOM. Lê a conversa, sugere o que buscar, mostra a ficha e as parcelas, só com GET, e prepara o acordo para copiar. O Fôlego fechado vai para o Histórico, sem CPF. As regras do acordo (`rnAcordo`) duplicam por enquanto as do Atendimento: mudou uma, mude a outra (ver docs/script/16-painel-parcela-ja.md) |
+| Painel Parcela Já no RD (`rn`, `rnTelaIniciar`, chamado no fim de `iniciarRD()`) | Painel de negociação sobre o RD, em Shadow DOM. Lê a conversa, sugere o que buscar, mostra a ficha e as parcelas, só com GET, e prepara o acordo para copiar. No clique em “Preencher pela conversa”, usa o Gemini pela mesma função e com a mesma chave da análise (`perguntarIA`), sem os dados do cliente. O Fôlego fechado vai para o Histórico, sem CPF. As regras do acordo (`rnAcordo`) duplicam por enquanto as do Atendimento: mudou uma, mude a outra (ver docs/script/16-painel-parcela-ja.md) |
 | Boleto+ (`bp`, `iniciarBoletoPlus`, em `paymobi.com.br`) | Responde ao ER o primeiro acesso no app do Boleto+ por CPF (Acesso ao APP das Efetivadas; somente leitura) |
 
 ### Variáveis globais compartilhadas
@@ -474,7 +474,7 @@ else if (window.top === window) iniciarPainel();
 | `an` | Analisar proposta |
 | `pf` | Negativação PEFIN |
 | `rd` | RD Atendimento |
-| `rn` | Painel Parcela Já no RD (`rnConversa*`, `rnDados*`, `rnAcordo`, `rnHistorico`, `rnTela*`) |
+| `rn` | Painel Parcela Já no RD (`rnConversa*`, `rnDados*`, `rnAcordo`, `rnHistorico`, `rnIa`, `rnTela*`) |
 | `er` | Acesso ao ER (sessão, base, requisições) |
 
 ### Seletor interno do painel
@@ -507,7 +507,7 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 | `abaPainel/posPainel/tamPainel/tamAmpliado/min` | Interface | Interface |
 | `navAuto` | Navegação automática | Navegação |
 | `tmExpediente/tmVolume` | Config de timers | Timers |
-| `geminiChave/geminiModelo` | Chave e modelo Gemini | RD |
+| `geminiChave/geminiModelo` | Chave e modelo Gemini. A chave é uma só, para a análise e para o painel Parcela Já | RD e painel no RD |
 | `rdNegociacao` | Aba Negociação do planilhão colada no painel (telefone → proposta/CPF/nome) | RD |
 | `rdAnalises/rdLinhas/erBase` | Dados do RD | RD |
 | `rnPos` | Posição do painel Parcela Já: `{ x, y }` em px | Painel no RD |

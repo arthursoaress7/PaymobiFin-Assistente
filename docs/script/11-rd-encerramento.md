@@ -4,7 +4,7 @@
 **Página:** `https://app.tallos.com.br/*` (RD Atendimento / RD Conversas)
 **Prefixo das chaves:** `rd`, `gemini`
 
-> `iniciarRD()` também abre o painel Parcela Já, um módulo separado: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md).
+> `iniciarRD()` também abre o painel Parcela Já, um módulo separado: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md). **O acesso ao Gemini é um só** (`perguntarIA`): a mesma chave, os mesmos modelos e as mesmas esperas servem à análise daqui e ao “Preencher pela conversa” de lá.
 
 ---
 
@@ -67,14 +67,14 @@ Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `re
 
 ## Privacidade
 
-CPF (nos mesmos formatos aceitos na busca do CPF), telefone e e-mail saem do texto antes de ir para o Gemini (`mascarar`); esses dados são lidos localmente para a planilha. No plano grátis o Google pode usar o texto enviado para melhorar os produtos dele.
+CPF (nos mesmos formatos aceitos na busca do CPF), telefone e e-mail saem do texto antes de ir para o Gemini (`mascarar`); esses dados são lidos localmente para a planilha. No plano grátis o Google pode usar o texto enviado para melhorar os produtos dele. O painel Parcela Já esconde mais dados, porque envia a conversa inteira: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md#preencher-pela-conversa).
 
 ## Armazenamento
 
 | Chave | Conteúdo |
 |---|---|
 | `rdNegociacao` | Aba Negociação colada: `{ em, regs: [{ tel, proposta, cpf, nome, data }] }` (só neste navegador) |
-| `geminiChave` | Chave da API do Gemini (só neste navegador, sem criptografia) |
+| `geminiChave` | Chave da API do Gemini (só neste navegador, sem criptografia). É a mesma do painel Parcela Já |
 | (modelo) | Sempre automático, sem campo no painel: primeiro os **Flash-Lite** estáveis, depois os Flash cheios estáveis, preview/experimental por último; troca sozinho quando um não responde ou fica sem cota. As chaves antigas `geminiModelo`/`geminiModeloManual` são apagadas ao abrir |
 | `rdAnalises` | `{ dia, itens: [...] }` — análises do dia |
 | `rdLinhas` | `{ dia, linhas: [{ cols: [A..M], copiada }] }` — linhas da planilha dos encerrados do dia. "Copiar linhas da planilha" leva só as ainda não copiadas (o botão mostra quantas são novas); sem nenhuma nova, pergunta antes de copiar de novo as do dia. "Limpar lista" apaga as análises **e** as linhas, avisando se houver linha ainda não copiada. Linhas no formato antigo contam como já copiadas |

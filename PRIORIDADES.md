@@ -556,6 +556,7 @@ O módulo de geração de acordos (`at*`) já possui:
   **Documentos:** [`especificacao.md`](./docs/painel-rd/especificacao.md), [`plano.md`](./docs/painel-rd/plano.md) e [`DESIGN.md`](./DESIGN.md).  
   **Escopo atual:** entrega 1 (painel móvel, busca do cliente e ficha com parcelas e atraso, só com consulta ao ER) e entrega 2 (acordo, da simulação à cópia das linhas da planilha). A entrega 3 (gravação) depende da aprovação das duas em uso real.  
   **Melhorias de 29/12/2026:** um acordo por conversa, saldo com parcelas de valores diferentes, Fôlego fechado no histórico, ajustes de data, operação, tratamento, textos e FPD, e interface nova (seção 7 do plano).  
+  **Preencher pela conversa (T11, 29/12/2026):** no clique, a IA lê o atendimento e preenche o pedido e a resposta da equipe, com a mesma chave do Gemini do “Encerrar com IA” e sem os dados do cliente. Testado com um Gemini falso: falta conferir em conversas reais.  
   **Produção:** antes de integrar um PR de release com mudança no painel, testar no RD e no ER reais (T10).  
   **Regras próprias:** a seção 1 do plano prevalece sobre a autonomia da Categoria A (commit, push e PR só com aprovação; PR em rascunho com `sem-auto-merge`).  
   **Critérios de aceite:** os das entregas 1 e 2 da especificação.  

@@ -56,7 +56,7 @@ A seção 1 do plano **prevalece sobre a autonomia da Categoria A** e sobre o ci
 - **PR em rascunho, com o rótulo `sem-auto-merge`**, da branch `feature/painel-rd-t<n>-...` para a `development`
 - **Não mexer** na análise e no encerramento com IA do RD, no painel do ER nem nos dados salvos, fora do que a tarefa disser
 - **Só consulta ao ER:** nada que altere dados nem encerre protocolo
-- **Dados reais nunca** em código, teste, log, commit, PR ou print. Dados do cliente só em memória (única exceção: o Fôlego fechado no histórico, sem CPF)
+- **Dados reais nunca** em código, teste, log, commit, PR ou print. Dados do cliente só em memória (exceções: o Fôlego fechado no histórico, sem CPF, e a conversa enviada ao Gemini no clique em “Preencher pela conversa”, sem nome, CPF, telefone e e-mail)
 - Se o plano não bater com o código, **parar e perguntar**
 
 ---
