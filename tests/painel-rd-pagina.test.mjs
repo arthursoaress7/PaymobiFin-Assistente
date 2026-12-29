@@ -349,7 +349,7 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
     test('só começa depois das parcelas; o pedido traz os dados do ER e nada do que o cliente pediu', () => com(base, async p => {
       await abrir(p, 0); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000001');
       await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, CPF.a); await p.vejo('Veja as parcelas para iniciar um acordo.');
-      await clicar(p, '[data-acao=iniciar]'); assert.equal(await p.na(() => !!teste.um('.rn-etapas')), false);
+      assert.equal(await p.na(() => !!teste.um('[data-acao=iniciar],.rn-etapas')), false);
       await clicar(p, '[data-acao=parcelas]'); await p.vejo('Em atraso'); await clicar(p, '[data-acao=iniciar]');
       const v = await p.na(() => Object.fromEntries(['proposta', 'nome', 'cpf', 'imei', 'filial', 'atendente', 'contato', 'valor_parcela', 'fpd', 'parcelas_atraso', 'parcelas_atraso_lista', 'dias_atraso', 'parcela_atual', 'parcela_inicial', 'data_proposta', 'valor_parcela_acordo', 'quantidade_parcelas', 'valor_entrada'].map(k => [k, teste.valor('#ac-' + k)])));
       assert.deepEqual(v, { proposta: '10101', nome: 'Cliente Exemplo A', cpf: CPF.a, imei: '000000000000000', filial: 'Loja Exemplo', atendente: 'VENDEDOR EXEMPLO', contato: '(11) 900000001', valor_parcela: '281,05', fpd: 'NÃO',

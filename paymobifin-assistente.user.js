@@ -11385,7 +11385,7 @@
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
-  const RN_TELA = { LARGURA: 360, LARG_MIN: 300, LARG_MAX: 720, ALT_MIN: 240, FOLGA: 8, PASSO: 16, TOPO: 80 };   // px
+  const RN_TELA = { LARGURA: 360, LARG_MIN: 300, LARG_MAX: 720, ALT_MIN: 240, ALT_PRESO: 420, FOLGA: 8, PASSO: 16, TOPO: 80 };   // px. ALT_PRESO: abaixo disso, o cabeçalho e o rodapé rolam junto
   const rnTelaEntre = (v, min, max) => Math.max(min, Math.min(max, v));
   // valores salvos: o que não for válido vira o padrão
   const rnTelaPosSalva = p => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
@@ -12126,6 +12126,8 @@
 .pj-aviso .pj-botao{margin-top:8px}
 .pj-aviso--alerta{background:var(--alerta-fundo)}.pj-aviso--alerta>.pj-ic{color:var(--alerta)}
 .pj-aviso--perigo{background:var(--perigo-fundo)}.pj-aviso--perigo>.pj-ic{color:var(--perigo)}
+.pj-aviso--p{gap:var(--espaco-2);padding:var(--espaco-2) var(--espaco-3);font-size:13px;line-height:18px}
+.pj-aviso--p>.pj-ic{margin-top:0}.pj-aviso--p strong{display:inline}
 /* vw e vh só aqui e no botão de reabrir: limitam à janela. O layout interno responde à largura do painel (@container, no fim). */
 .pj-painel{container-type:inline-size;display:flex;flex-direction:column;width:${RN_TELA.LARGURA}px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:2px solid var(--dourado);border-radius:var(--raio-g);background:var(--superficie);box-shadow:var(--sombra-2);overflow:hidden}
 /* A moldura guarda a posição; as alças ficam por fora do contorno, fora dos botões e da rolagem. */
@@ -12145,8 +12147,21 @@
 .pj-painel__topo button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:var(--raio-p);background:none;color:inherit;cursor:pointer}
 .pj-painel__topo button:hover{background:var(--verde-profundo)}
 /* Próprias do painel de negociação */
-.rn-corpo{display:grid;gap:var(--espaco-4);padding:var(--espaco-4);overflow:auto;min-height:0}
-.rn-corpo>*{min-width:0}
+/* Em colunas (flex): num grid, o que fica preso não sai da própria linha */
+.rn-corpo{--lado:var(--espaco-4);flex:1 1 auto;display:flex;flex-direction:column;gap:var(--espaco-4);min-height:0;padding:0 var(--lado);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--borda-controle) transparent}
+.rn-corpo>*{flex:none;min-width:0}
+.rn-corpo>:first-child{margin-top:var(--lado)}.rn-corpo>:last-child{margin-bottom:var(--lado)}
+/* Presos: quem é o cliente e a etapa, em cima; a ação principal, embaixo */
+.rn-cabeca,.rn-passos{position:sticky;z-index:1;display:grid;gap:var(--espaco-2);padding:var(--espaco-3) var(--lado);background:var(--superficie)}
+.rn-corpo>.rn-cabeca{top:0;margin:0 calc(-1*var(--lado));padding-bottom:var(--espaco-2);border-bottom:1px solid var(--borda)}
+.rn-corpo>.rn-passos{bottom:0;margin:auto calc(-1*var(--lado)) 0;border-top:1px solid var(--borda)}
+.rn-baixo .rn-cabeca,.rn-baixo .rn-passos{position:static}
+.rn-cabeca strong,.rn-cabeca .pj-ajuda{display:block;font-weight:400;overflow-wrap:anywhere}
+.rn-cabeca strong{font-weight:600}
+.rn-botoes,.rn-botoes>[data-vivo]{display:flex;flex-wrap:wrap;gap:var(--espaco-2)}
+.rn-botoes>[data-vivo],.rn-botoes .pj-botao{flex:1}
+.rn-botoes .rn-lado{flex:none;padding-inline:var(--espaco-3)}
+.rn-botoes .pj-ajuda--erro{flex-basis:100%}
 .rn-busca{display:grid;grid-template-columns:96px minmax(0,1fr) 72px;gap:var(--espaco-2)}
 .rn-busca .pj-entrada,.rn-busca>.pj-botao{padding-inline:var(--espaco-2)}
 .rn-busca>.pj-botao{align-self:end}
@@ -12182,20 +12197,23 @@
 .rn-so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Acordo */
 .rn-bloco h5{margin:var(--espaco-1) 0 0;font:600 15px/22px var(--font-sans)}
-.rn-corpo>h4.rn-titulo{margin:0;font:700 17px/24px var(--font-sans);outline:none}
+.rn-corpo .rn-titulo{margin:0;font:700 17px/24px var(--font-sans);outline:none}
+.rn-topico{flex-wrap:wrap;row-gap:0}
+.rn-linha>h5{margin:0}
 .rn-linha>strong{min-width:0;font-weight:600;overflow-wrap:anywhere}
 .rn-larga{width:100%}
 .rn-obrig{color:var(--perigo)}
 .rn-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-1) var(--espaco-2)}
-.rn-grade>.pj-campo,.rn-plano .pj-campo{grid-template-columns:minmax(0,1fr)}
-.rn-grade>.pj-campo{grid-row:span 3;grid-template-rows:subgrid;row-gap:var(--espaco-1)}
+.rn-grade>.pj-campo,.rn-campos>.pj-campo{grid-template-columns:minmax(0,1fr)}
+.rn-grade>.pj-campo{grid-row:span 3;grid-template-rows:subgrid;row-gap:var(--espaco-1);margin-bottom:var(--espaco-2)}
+.rn-grade{margin-bottom:calc(-1*var(--espaco-2))}
 [data-vivo]:empty{display:none}
 .rn-bloco>.pj-selo{justify-self:start}
-.rn-conta b{font-weight:inherit;white-space:nowrap}
 .rn-grade>.pj-campo>label{align-self:end}
 .rn-grade .rn-cheia{grid-column:1/-1}
-textarea.pj-entrada{display:block;resize:vertical}
-.rn-grade .pj-entrada,.rn-plano .pj-entrada{min-width:0;padding-inline:var(--espaco-2)}
+/* O texto aparece inteiro, sem rolagem dentro da rolagem. Navegador sem field-sizing: vale o rows */
+textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
+.rn-grade .pj-entrada,.rn-campos .pj-entrada,.rn-qtd .pj-entrada{min-width:0;padding-inline:var(--espaco-2)}
 .pj-entrada[readonly]{background:var(--superficie-alta)}
 .rn-marcar{display:flex;align-items:center;gap:var(--espaco-2);min-height:32px;cursor:pointer}
 .rn-marcar input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--acao)}
@@ -12204,24 +12222,36 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-etapas button:hover{background:var(--superficie-alta)}
 .rn-etapas button[aria-current=step]{background:var(--acao);border-color:var(--acao);color:var(--sobre-acao)}
 .rn-etapas button[aria-disabled=true]{border:1px dashed var(--borda);background:var(--superficie);color:var(--tinta-suave);cursor:not-allowed}
-.rn-etapas b{font-weight:600}.rn-etapas span{display:none}
+.rn-etapas b{font-weight:600}
+/* o número em um círculo, para “5 Parcelas” não parecer quantidade */
+.rn-etapas [aria-current=step] b{display:inline-block;width:18px;border-radius:var(--raio-pilula);background:var(--sobre-acao);color:var(--acao)}
 .rn-segmento{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--espaco-1);padding:var(--espaco-1);border-radius:var(--raio-m);background:var(--superficie-alta)}
 .rn-segmento button{min-width:0;min-height:36px;padding:4px;border:1px solid transparent;border-radius:var(--raio-p);background:none;color:var(--tinta);font:600 13px/18px var(--font-sans);cursor:pointer}
 .rn-segmento button[aria-pressed=true]{border-color:var(--borda-controle);background:var(--superficie)}
 .rn-dobra{border:1px solid var(--borda);border-radius:var(--raio-m)}
-.rn-dobra>summary{padding:var(--espaco-2) var(--espaco-3);border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);cursor:pointer}
+.rn-dobra>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--espaco-1);padding:var(--espaco-2) var(--espaco-2) var(--espaco-2) var(--espaco-3);border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);list-style:none;cursor:pointer}
+.rn-dobra>summary::-webkit-details-marker{display:none}
+.rn-dobra>summary .pj-ajuda{font-weight:400}
+.rn-dobra>summary>.pj-ic,.rn-resumo>.pj-ic{color:var(--tinta-suave)}
+.rn-dobra[open]>summary>.pj-ic,.rn-aberta>.rn-resumo>.pj-ic{transform:rotate(180deg)}
 .rn-dobra>summary:hover{background:var(--superficie-alta)}
 .rn-dobra>.rn-bloco,.rn-dobra>ol{padding:var(--espaco-1) var(--espaco-3) var(--espaco-3)}
 .rn-falta{margin:var(--espaco-1) 0 0;padding-left:var(--espaco-4)}
 .rn-com-copia{display:flex;align-items:center;gap:var(--espaco-1)}
 .rn-com-copia .pj-botao{flex:none}
-.rn-conta{display:grid;gap:var(--espaco-1);padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta);font-variant-numeric:tabular-nums}
 .rn-venc,.rn-plano,.rn-conferir{margin:0;padding:0;list-style:none}
 .rn-venc li{display:grid;grid-template-columns:1fr auto auto;font-size:13px;line-height:18px;gap:var(--espaco-2);padding-block:var(--espaco-1);border-top:1px solid var(--borda)}
 .rn-venc li>:last-child{text-align:right}
-.rn-plano,.rn-conferir{display:grid;gap:var(--espaco-2)}
-.rn-plano li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-2);padding:var(--espaco-3);border:1px solid var(--borda);border-radius:var(--raio-m)}
-.rn-plano li>:first-child{grid-column:1/-1}
+.rn-conferir{display:grid;gap:var(--espaco-2)}
+/* Plano: cada linha é um resumo que abre os campos */
+.rn-plano{border:1px solid var(--borda);border-radius:var(--raio-m);overflow:hidden}
+.rn-plano li+li{border-top:1px solid var(--borda)}
+.rn-resumo{display:grid;grid-template-columns:18px 78px 72px minmax(0,1fr) 18px;gap:var(--espaco-1) var(--espaco-2);align-items:center;width:100%;min-height:40px;padding:var(--espaco-2) var(--espaco-3);border:0;background:none;color:var(--tinta);font:400 13px/18px var(--font-sans);text-align:left;cursor:pointer}
+.rn-resumo:hover,.rn-aberta>.rn-resumo{background:var(--superficie-alta)}
+.rn-resumo:focus-visible{outline-offset:-2px}
+.rn-campos{display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-2);padding:var(--espaco-2) var(--espaco-3) var(--espaco-3)}
+.rn-aberta>.rn-campos{display:grid}
+.rn-campos>:first-child{grid-column:1/-1}
 .rn-colunas,.rn-conferir dl{margin:0;font-size:13px;line-height:18px}
 .rn-colunas dt,.rn-conferir dt{color:var(--tinta-suave)}
 .rn-colunas dd,.rn-conferir dd{margin:0;overflow-wrap:anywhere}
@@ -12229,10 +12259,10 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-conferir li{padding-top:var(--espaco-2);border-top:1px solid var(--borda)}
 .rn-conferir strong{font-weight:600}
 .rn-conferir dl{display:grid;grid-template-columns:1fr 1fr;gap:var(--espaco-1) var(--espaco-2)}
-.rn-passos{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--espaco-2);padding-top:var(--espaco-3);border-top:1px solid var(--borda)}
 .rn-frase{margin:0}
 .rn-frase b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.rn-inicio{justify-self:start;margin-left:-8px}
+.rn-borda{margin-right:calc(-1*var(--espaco-3))}
+.rn-frase .pj-botao{min-height:24px;margin-block:-3px;padding:0 var(--espaco-1);vertical-align:baseline}
 .rn-resultado{display:grid;gap:var(--espaco-1);padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta);font-variant-numeric:tabular-nums}
 .rn-resultado strong{font:700 17px/24px var(--font-sans)}
 .rn-resultado strong span{white-space:nowrap}
@@ -12247,6 +12277,12 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-opcoes b{font-weight:600}
 .rn-opcoes span{white-space:nowrap;font-variant-numeric:tabular-nums}
 [data-vivo]>*+.pj-aviso{margin-top:var(--espaco-2)}
+/* No rodapé: o que a cópia faz ou fez */
+[data-vivo=retorno]{display:flex;flex-wrap:wrap;align-items:center;gap:var(--espaco-1) var(--espaco-2)}
+[data-vivo=retorno]>.pj-aviso,[data-vivo=retorno]>.pj-ajuda{flex:1 0 100%;margin-top:0}
+[data-vivo=retorno]>[data-acao=novo]{margin-left:auto}
+.rn-respostas{display:flex;flex-wrap:wrap;gap:0 var(--espaco-2)}
+.rn-qtd{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:var(--espaco-2);align-items:center}
 .rn-escolha button{align-content:start;gap:2px;padding:var(--espaco-2) 4px}
 [data-vivo]>.rn-bloco+.rn-bloco,[data-vivo]>.rn-bloco+.pj-ajuda,[data-vivo]>.rn-frase+.rn-frase{margin-top:var(--espaco-2)}
 .rn-escolha{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:var(--espaco-2);padding:0;background:none}
@@ -12259,16 +12295,24 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-dados{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--espaco-4)}
 .rn-valores{grid-template-columns:3fr 2fr 2fr 3fr}
 .rn-grade{grid-template-columns:repeat(3,minmax(0,1fr))}
-.rn-etapas b{display:none}.rn-etapas span{display:inline}
-.rn-plano li{grid-template-columns:5fr 3fr 4fr 5fr 3fr;padding:0;border:0}
-.rn-plano li>:first-child{grid-column:auto}
-.rn-plano li+li label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.rn-plano .pj-entrada{padding-inline:var(--espaco-2);font-size:13px}
+.rn-etapas [aria-current=step] b,.rn-etapas b{display:none}
+.rn-resumo{grid-template-columns:18px 96px 96px minmax(0,1fr) 18px}
+.rn-campos{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rn-qtd{grid-template-columns:auto 96px;justify-content:start}
 .rn-conferir dl{grid-template-columns:repeat(4,1fr)}
+}
+/* Painel com menos de 560px: só a etapa atual diz o nome, e voltar e avançar viram ícones */
+@container (max-width:555.98px){
+.rn-etapas button:not([aria-current=step]) span,.rn-lado span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rn-etapas [aria-current=step]{flex:none;padding-inline:var(--espaco-2) var(--espaco-3)}
+.rn-etapas [aria-current=step] span{margin-left:var(--espaco-1)}
+.rn-botoes .rn-lado{width:40px;padding:0}
 }
 /* Painel com menos de 340px: 336px de conteúdo mais 4px de contorno. */
 @container (max-width:335.98px){
-.rn-corpo{padding:var(--espaco-3)}
+.rn-corpo{--lado:var(--espaco-3)}
+.rn-borda{margin-right:calc(-1*var(--espaco-2))}
+.rn-segmento{gap:0}
 .rn-busca,.rn-lista li,.rn-valores,.rn-grade,.rn-colunas div{grid-template-columns:minmax(0,1fr)}
 .pj-botao{white-space:normal}
 .rn-colunas div{gap:0}
@@ -12276,9 +12320,11 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-conferir dl{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
 .rn-segmento button{padding-inline:0;overflow-wrap:anywhere}
 .rn-venc li{display:flex;flex-wrap:wrap;justify-content:space-between}
-.rn-plano li{padding:var(--espaco-2)}
-.rn-plano .pj-entrada{padding-inline:var(--espaco-1);font-size:13px}
-.rn-passos .pj-botao{flex:1 1 auto}
+.rn-resumo{grid-template-columns:18px minmax(0,1fr) auto 18px;padding-inline:var(--espaco-2)}
+.rn-resumo>:nth-child(4){grid-column:2/4;grid-row:2}
+.rn-resumo>.pj-ic{grid-column:4;grid-row:1}
+.rn-campos{padding:var(--espaco-2)}
+.rn-campos .pj-entrada{padding-inline:var(--espaco-1);font-size:13px}
 .rn-dados div{grid-template-columns:minmax(0,1fr) 32px;gap:0 var(--espaco-2);padding-block:var(--espaco-1)}
 .rn-dados dt{grid-column:1}.rn-dados dd{grid-column:1;padding-block:0}
 .rn-dados .pj-botao{grid-column:2;grid-row:1/3}
@@ -12306,6 +12352,9 @@ textarea.pj-entrada{display:block;resize:vertical}
       ajustes: '<path d="M3 6h9"/><path d="M18 6h3"/><path d="M3 12h3"/><path d="M12 12h9"/><path d="M3 18h9"/><path d="M18 18h3"/><circle cx="15" cy="6" r="3"/><circle cx="9" cy="12" r="3"/><circle cx="15" cy="18" r="3"/>',
       menos: '<path d="M5 12h14"/>',
       abrir: '<path d="m18 15-6-6-6 6"/>',
+      baixo: '<path d="m6 9 6 6 6-6"/>',
+      volta: '<path d="m15 18-6-6 6-6"/>',
+      vai: '<path d="m9 18 6-6-6-6"/>',
       ok: '<path d="M20 6 9 17l-5-5"/>',
       alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
       info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
@@ -12342,11 +12391,19 @@ textarea.pj-entrada{display:block;resize:vertical}
     // pos e tam guardam o que a pessoa escolheu; aqui só a exibição se ajusta à janela (o CSS limita o tamanho)
     function posicionar() {
       const alvo = painel.hidden ? reabrir : moldura;
-      painel.style.width = tam.w ? tam.w + 'px' : ''; painel.style.height = tam.h ? tam.h + 'px' : '';
+      painel.style.width = tam.w ? tam.w + 'px' : ''; painel.style.height = tam.h ? tam.h + 'px' : ''; painel.style.maxHeight = '';
       const r = alvo.getBoundingClientRect(), p = rnTelaCaber(pos, r, janela());
       alvo.style.left = p.x + 'px'; alvo.style.top = p.y + 'px';
       if (alvo !== moldura) return;
+      folgas();
       alcas.forEach(a => { a.setAttribute('aria-valuenow', Math.round(a.dataset.alca === 'b' ? r.height : r.width)); a.setAttribute('aria-valuetext', `${Math.round(r.width)} por ${Math.round(r.height)} pixels`); });
+    }
+    // o cabeçalho e o rodapé presos não podem cobrir o campo em foco. Painel baixo: rolam junto
+    const presa = el => !!el && getComputedStyle(el).position === 'sticky';
+    function folgas() {
+      painel.classList.toggle('rn-baixo', painel.offsetHeight < RN_TELA.ALT_PRESO);
+      const alt = s => (presa($(s)) ? $(s).offsetHeight + RN_TELA.FOLGA : 0);
+      corpo.style.scrollPadding = `${alt('.rn-cabeca')}px 0 ${alt('.rn-passos')}px`;
     }
     function minimizar(sim, foco) {
       moldura.hidden = painel.hidden = sim; reabrir.hidden = !sim; posicionar();
@@ -12381,6 +12438,9 @@ textarea.pj-entrada{display:block;resize:vertical}
     };
     const aviso = (v, titulo, texto, botao, acao = 'buscar') => `<div class="pj-aviso pj-aviso--${v}" role="${v === 'perigo' ? 'alert' : 'status'}">${ic(v === 'informacao' ? 'info' : 'alerta')}
       <div><strong>${titulo}</strong>${texto}${botao ? `${texto ? '<br>' : ''}<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="${acao}">${botao}</button>` : ''}</div></div>`;
+    const avisoContrato = () => `<div class="pj-aviso pj-aviso--p" role="status">${ic('info')}<div><strong>Dados do contrato original (ER).</strong> Se o contrato já foi renegociado, estes valores não valem: consulte a régua.</div></div>`;
+    // Rodapé: preso embaixo, com a ação principal sempre à vista. "antes" fica acima dos botões
+    const rodape = (botoes, antes = '') => `<div class="rn-passos">${antes}<div class="rn-botoes">${botoes}</div></div>`;
     const copiar = (rotulo, valor) => `<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copiar="${esc(valor)}" data-rotulo="${rotulo}" aria-label="Copiar ${rotulo}" title="Copiar ${rotulo}">${ic('copiar')}</button>`;
     const selo = s => !s ? '' : rnDadosEfetivada(s) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}${esc(s)}</span>` : `<span class="pj-selo">${ic('fechado')}${esc(s)}</span>`;
     const sugerido = tipo => { const s = (conversa && conversa.sugestao) || {}; return (tipo === 'CPF' ? s.cpf : tipo === 'Proposta' ? s.proposta : '') || ''; };
@@ -12416,14 +12476,12 @@ textarea.pj-entrada{display:block;resize:vertical}
         <tbody role="rowgroup">${ps.map(p => `<tr role="row"><th role="rowheader">${p.num}</th>${cel('Vencimento', ngData(p.venc) || nada('Não informado'))}${cel('Valor original (R$)', p.valor == null ? nada('Não informado') : semCifra(p.valor), 1)}${cel('Data pagto.', ngData(p.dataPg) || nada('Sem data'))}${cel('Valor pago (R$)', pagou(p) ? semCifra(p.valorPg) : nada('Sem pagamento'), 1)}</tr>`).join('')}</tbody></table></div>`;
     }
     function htmlParcelas() {
-      const r = e.cliente.parcelas, ocupado = e.parc === 'buscando', protocolo = 'A consulta abre um protocolo no ER.';
+      const r = e.cliente.parcelas;
       if (e.parc === 'contas') return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4><span class="pj-ajuda">Este CPF tem ${e.contas.length} contas no CAC. Cada conta aberta gera um protocolo no ER.</span>
         <ul class="rn-lista">${e.contas.map((c, i) => `<li><div><strong>Conta ${esc(c.conta)}</strong><br><span class="pj-ajuda">${esc(c.texto)}</span></div><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-conta="${i}" aria-label="Abrir conta ${esc(c.conta)}">Abrir</button></li>`).join('')}</ul></div>`;
-      if (!r) {
-        const erro = e.erroParc && ERROS_PARC[e.erroParc], repetir = erro && erro[3];
-        return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${erro ? aviso(erro[0], erro[1], e.erroParc === 'avisoEr' ? esc(e.textoParc) : erro[2], repetir, 'parcelas') : ''}
-          ${repetir ? '' : `<button type="button" class="pj-botao pj-botao--secundario" data-acao="parcelas"${ocupado || !e.cliente.cpf ? ' aria-disabled="true"' : ''} aria-describedby="rn-protocolo">${ocupado ? 'Consultando parcelas…' : 'Ver parcelas'}</button>
-          <span class="pj-ajuda" id="rn-protocolo">${e.cliente.cpf ? protocolo : 'Sem o CPF do cadastro, não dá para consultar as parcelas.'}</span>`}</div>`;
+      if (!r) {   // "Ver parcelas" fica no rodapé
+        const erro = ERROS_PARC[e.erroParc];
+        return erro ? `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${aviso(erro[0], erro[1], e.erroParc === 'avisoEr' ? esc(e.textoParc) : erro[2], erro[3], 'parcelas')}</div>` : '';
       }
       const k = r.contratos[e.contrato], n = r.contratos.length, s = k.resumo, atraso = +s.parcelasAtraso > 0;
       const v = (rotulo, valor) => `<div><dt>${rotulo}</dt><dd>${valor || '—'}</dd>${valor ? copiar(rotulo.toLowerCase(), valor) : ''}</div>`;
@@ -12438,13 +12496,22 @@ textarea.pj-entrada{display:block;resize:vertical}
     function htmlFicha() {
       const c = e.cliente, linhas = [['CPF', c.cpf, 1], ['Proposta', c.proposta, 1], ['Data', c.data, 1], ['IMEI', c.imei, 1], ['Filial', c.filial], ['Vendedor', c.vendedor]];
       const faltam = linhas.filter(l => !l[1]).map(l => (l[0] === 'CPF' || l[0] === 'IMEI' ? l[0] : l[0].toLowerCase()));
-      return `<div class="rn-linha"><span class="pj-ajuda">Busca: ${e.tipo} ${esc(e.valor)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="nova">Nova busca</button></div>${avisoOutraConversa(e.conversa, 'Esta ficha')}
-        ${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
+      return `<div class="rn-linha"><span class="pj-ajuda">Busca: ${e.tipo} ${esc(e.valor)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="nova">Nova busca</button></div>${avisoOutraConversa(e.conversa, 'Esta ficha')}
+        ${avisoContrato()}
         ${c.cpf ? '' : aviso('alerta', 'CPF não conferido', 'O cadastro do ER não trouxe o CPF. Confirme quem é o cliente antes de continuar.')}
         <div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1">${esc(c.nome) || 'Nome não informado'}</h4>${c.nome ? copiar('nome', c.nome) : ''}</div><div>${selo(c.situacao)}</div>
         <dl class="rn-dados">${linhas.map(([r, v, n]) => `<div><dt>${r}</dt><dd class="${n ? 'pj-num' : ''}">${esc(v) || '<span class="rn-so-leitor">Não informado</span>'}</dd>${v ? copiar(r, v) : ''}</div>`).join('')}</dl>
-        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlParcelas()}${htmlIniciar()}${htmlContato()}
-        <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>`;
+        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlParcelas()}${htmlContato()}
+        <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>${htmlPassosFicha()}`;
+    }
+    // Ficha: primeiro as parcelas; com elas, começa ou retoma o acordo. Com “Tentar de novo” no aviso ou a lista de contas, nada aqui
+    function htmlPassosFicha() {
+      const k = contratoNaTela(), meu = a && a.cliente === e.cliente && (!k || k.id === a.contratoId), erro = ERROS_PARC[e.erroParc];
+      const ver = !e.cliente.parcelas && e.parc !== 'contas' && !(erro && erro[3]), ocupado = e.parc === 'buscando';
+      const botao = (acao, texto, segundo, resto = '') => `<button type="button" class="pj-botao${segundo ? ' pj-botao--secundario' : ''}" data-acao="${acao}"${resto}>${texto}</button>`;
+      const botoes = (ver ? botao('parcelas', ocupado ? 'Consultando parcelas…' : 'Ver parcelas', meu, (ocupado || !e.cliente.cpf ? ' aria-disabled="true"' : '') + ' aria-describedby="rn-protocolo"') : '')
+        + (meu ? botao('continuar', 'Continuar acordo') : k ? botao('iniciar', 'Iniciar acordo') : '');
+      return botoes && rodape(botoes, ver ? `<span class="pj-ajuda" id="rn-protocolo">${!e.cliente.cpf ? 'Sem o CPF do cadastro, não dá para consultar as parcelas.' : (meu ? '' : 'Veja as parcelas para iniciar um acordo. ') + 'A consulta abre um protocolo no ER.'}</span>` : '');
     }
     function ajudaContato() {
       if (e.contatoMao) return 'Digitado por você.';
@@ -12485,7 +12552,7 @@ textarea.pj-entrada{display:block;resize:vertical}
       a = { mod: 'entrada', res: 'solicitou', v, total: +total || 0,
         limite: config.limite, get pagamento() { return dadosPagamento(); },
         doEr: new Set(['data_proposta', 'filial', 'atendente', 'fpd'].filter(x => v[x])), corrigir: false, tx: {}, plano: [], base: '',
-        cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
+        cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, linhas: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
         semLista: !ps.length, renegAuto: '', historico: {}, listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
         dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '',
           abertas: ps.filter(aberta).map(({ num, valor }) => ({ num, valor })), valorParcela: v.valor_parcela } };
@@ -12599,9 +12666,10 @@ textarea.pj-entrada{display:block;resize:vertical}
       return `<div class="pj-campo${tipo === 'area' || k === 'abrangencia_tipo' ? ' rn-cheia' : ''}"><label for="${id}">${rot || r}${obrig ? '&nbsp;<span class="rn-obrig">*</span>' : ''}</label>${entradaHtml(id, `data-v="${k}"`, tipo, op, a.v[k], (obrig ? 'aria-required="true"' : '') + (fixo ? ' readonly' : ''))}${depois}</div>`;
     }
     const grade = (ks, obrig = []) => `<div class="rn-grade">${ks.map(k => campo(k, rotulo(a, k), obrig.includes(k))).join('')}</div>`;
-    const dobra = (id, titulo, dentro, aberto) => `<details class="rn-dobra" data-dobra="${id}"${(id in a.abertos ? a.abertos[id] : aberto) ? ' open' : ''}><summary>${titulo}</summary><div class="rn-bloco">${dentro}</div></details>`;
+    const dobra = (id, titulo, dentro, aberto) => `<details class="rn-dobra" data-dobra="${id}"${(id in a.abertos ? a.abertos[id] : aberto) ? ' open' : ''}><summary><span>${titulo}</span>${ic('baixo')}</summary><div class="rn-bloco">${dentro}</div></details>`;
     // Exceção: recolhida e vazia. Com valor, o título mostra qual é.
-    const dobraEntrada = (campoHtml, v) => dobra('entrada', `Entrada diferente da parcela${v ? ': ' + esc(v) : ' (opcional)'}`, campoHtml, !!v);
+    const OPCIONAL = ' <span class="pj-ajuda">(opcional)</span>';
+    const dobraEntrada = (campoHtml, v) => dobra('entrada', 'Entrada diferente da parcela' + (v ? ': ' + esc(v) : OPCIONAL), campoHtml, !!v);
     // Uma parcela só: não é renegociação
     const umaParcela = q => +q === 1 ? aviso('alerta', 'Uma parcela só não é renegociação', 'Use a Campanha do Fôlego.', 'Mudar para o Fôlego', 'folego') : '';
     function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; aplicarReneg(); } // como no painel atual: limpa as parcelas e os textos
@@ -12616,9 +12684,10 @@ textarea.pj-entrada{display:block;resize:vertical}
       datasPedido() { const d = regraDatas(); return d.erro ? faltaHtml('Confira as datas', avisosPedido(a)) : d.entrada ? textoLimite(d) + ` <span class="pj-ajuda">Entrada em ${dataBr(d.entrada)} e 2ª parcela em ${dataBr(d.segunda)}.</span>` + faltaHtml('Confira as datas', avisosPedido(a)) : ''; },
       conta() {
         const r = simCalcular(), p = r.escolher ? +simValor('pagas') : r.pagas, txt = p ? p + (p === 1 ? ' paga' : ' pagas') : 'nenhuma paga', n = parciais().length;
-        if (r.escolher) return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b> e <b>${n} com pagamento parcial</b>.</p>`;
-        if (r.saldo == null) return faltaHtml('Para simular, corrija', r.faltam || []);
-        return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b>. Renegociando ${r.naoPagas}${r.maior ? `, com valores de <b>${emReais(r.menor)}</b> a <b>${emReais(r.maior)}</b>. Soma: <b>${emReais(r.saldo)}</b>` : `: <b>${r.naoPagas} x ${emReais(r.saldo / r.naoPagas)}</b> = <b>${emReais(r.saldo)}</b>`}</p>${semValorEr() ? aviso('alerta', 'O ER não trouxe o valor de todas as parcelas', 'A conta usa a mesma prestação para todas. Confira no CAC.') : ''}${parciais().map(x => `<p class="rn-frase">${x.num}ª parcela: ${a.escolhas[x.num] === 'paga' ? 'considerada paga' : `<b>${emReais(x.pago)}</b> descartados`}</p>`).join('')}`;
+        const corrigir = ` <button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="corrigir" aria-expanded="${a.corrigir}">${a.corrigir ? 'Fechar correção' : 'Corrigir'}</button>`;
+        if (r.escolher) return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b> e <b>${n} com pagamento parcial</b>.${corrigir}</p>`;
+        if (r.saldo == null) return faltaHtml('Para simular, corrija', r.faltam || []) + `<p class="rn-frase">${corrigir}</p>`;
+        return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b>. Renegociando ${r.naoPagas}${r.maior ? `, com valores de <b>${emReais(r.menor)}</b> a <b>${emReais(r.maior)}</b>. Soma: <b>${emReais(r.saldo)}</b>` : `: <b>${r.naoPagas} x ${emReais(r.saldo / r.naoPagas)}</b> = <b>${emReais(r.saldo)}</b>`}${corrigir}</p>${semValorEr() ? aviso('alerta', 'O ER não trouxe o valor de todas as parcelas', 'A conta usa a mesma prestação para todas. Confira no CAC.') : ''}${parciais().map(x => `<p class="rn-frase">${x.num}ª parcela: ${a.escolhas[x.num] === 'paga' ? 'considerada paga' : `<b>${emReais(x.pago)}</b> descartados`}</p>`).join('')}`;
       },
       datasSimulador() {
         const d = regraDatas(), r = simCalcular(), igual = d.entrada === simValor('entradaData') && d.segunda === simValor('segunda');
@@ -12657,7 +12726,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (!ate) return '<span class="pj-ajuda">Informe a validade, em dias úteis.</span>';
         return `<div class="rn-bloco"><span class="pj-ajuda">${env ? '' : 'Se enviar hoje: '}<b>Válido até ${dataBr(ate)}</b>. Conta de segunda a sexta; feriados não são considerados.</span>${ehData(ent) && ent > ate ? aviso('alerta', 'A entrada é depois da validade', `Entrada em ${dataBr(ent)}. Envie o PIX mais perto dessa data.`) : ''}</div>`;
       },
-      copiarMsg() { const m = mensagem(a, a.msg); return `<button type="button" class="pj-botao rn-larga" data-acao="copiar-msg"${semAcao(m.faltam.length, 'Veja o que falta')}>${rotuloMsg(m)}</button>`; },
+      copiarMsg() { const m = mensagem(a, a.msg); return `<button type="button" class="pj-botao" data-acao="copiar-msg"${semAcao(m.faltam.length, 'Veja o que falta')}>${rotuloMsg(m)}</button>`; },
       simulacao() {
         const r = simCalcular(), s = r.sugestao;
         if (r.saldo == null) return '';
@@ -12667,8 +12736,8 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (r.quantidade == null) return '<span class="pj-ajuda">Escolha uma quantidade ou digite outra.</span>';
         return `<div class="rn-bloco"><div class="rn-resultado"><strong><span>Entrada ${emReais(r.entrada)}</span> <span>+ ${r.quantidade - 1}x ${emReais(r.prestacao)}</span></strong><span>Total ${emReais(r.total)}</span>${r.plano ? `<span>De ${dataBr(r.plano[0].venc)} a ${dataBr(r.plano[r.quantidade - 1].venc)}</span>` : ''}</div>
           ${r.semEntrada ? '<span class="pj-ajuda">Sem entrada informada, ela vale uma parcela.</span>' : ''}${r.entradaMenor ? aviso('alerta', 'Entrada menor que a prestação', 'Confira o valor com o cliente antes de seguir.') : ''}
-          <details class="rn-dobra" data-dobra="detalhes"${a.abertos.detalhes ? ' open' : ''}><summary>Ver detalhes</summary><div class="rn-bloco"><span>Prestação ${emReais(r.prestacao)}. Taxa fixa de 3,2% ao mês.</span><span class="pj-ajuda">O saldo não inclui juros de atraso. A entrada é a 1ª parcela e não abate o saldo.</span>
-            ${r.plano ? `<ol class="rn-venc">${r.plano.map((l, i) => `<li><span class="pj-num">${i + 1}${i ? '' : ' (entrada)'}</span><span class="pj-num">${dataBr(l.venc)}</span><span class="pj-num">${emReais(l.valor)}</span></li>`).join('')}</ol>` : ''}</div></details></div>`;
+          ${dobra('detalhes', 'Ver detalhes', `<span>Prestação ${emReais(r.prestacao)}. Taxa fixa de 3,2% ao mês.</span><span class="pj-ajuda">O saldo não inclui juros de atraso. A entrada é a 1ª parcela e não abate o saldo.</span>
+            ${r.plano ? `<ol class="rn-venc">${r.plano.map((l, i) => `<li><span class="pj-num">${i + 1}${i ? '' : ' (entrada)'}</span><span class="pj-num">${dataBr(l.venc)}</span><span class="pj-num">${emReais(l.valor)}</span></li>`).join('')}</ol>` : ''}`)}</div>`;
       },
       excelDados: () => `<dl class="rn-excel">${EXCEL.map(([k, nome]) => [k, k === 'prestacao' && simCalcular().maior ? 'Prestação (média das em aberto)' : nome]).map(([k, r]) => `<div><dt>${r}</dt><dd class="pj-num">${esc(simFormatado(k)) || '—'}</dd><button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="${k}" aria-label="Copiar ${r}" title="Copiar ${r}">${ic('copiar')}</button></div>`).join('')}</dl>`,
       conferir() {
@@ -12676,7 +12745,11 @@ textarea.pj-entrada{display:block;resize:vertical}
         return { vazio: '', invalido: '<span class="pj-ajuda pj-ajuda--erro">Digite um valor, como 203,46.</span>', igual: `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Igual ao Excel</span>`,
           diferente: c.situacao === 'diferente' ? aviso('alerta', 'Diferente do Excel', `O Excel deu ${emReais(Math.abs(c.diferenca))} a ${c.diferenca > 0 ? 'mais' : 'menos'}. Confira os dados nos dois lados.`) : '' }[c.situacao];
       },
-      passoSimulador: () => `<button type="button" class="pj-botao" data-acao="usar"${semAcao(!simCalcular().plano, 'Aparece com o resultado')}>Usar no Liberado</button>`,
+      passoSimulador: () => `<button type="button" class="pj-botao" data-acao="usar"${semAcao(!simCalcular().plano, 'Veja o que falta')}>Usar no Liberado</button>`,
+      // sem linhas, ou com linhas antigas, a ação é montar; com elas em dia, seguir para a planilha
+      passoParcelas: () => a.plano.length && !mudou() ? ir(vizinha(1)) : `<button type="button" class="pj-botao" data-acao="montar"${semAcao(montarParcelas(a).faltam.length, 'Veja o que falta')}>${a.plano.length ? 'Montar de novo' : 'Montar parcelas'}</button>${ir(vizinha(1), true)}`,
+      novo: () => pendente() ? botaoNovo('rn-larga') : '',   // copiado e em dia, vai para o rodapé, ao lado do selo
+      refazer: () => a.plano.length && !mudou() ? '<button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="montar">Montar de novo</button>' : '',
       origemLiberado() {
         const falta = faltaHtml('Falta no Liberado', faltaLiberado(a)), r = simCalcular(), c = calculada(), v = centavos(a.v.aceita_valor_parcela);
         const mao = a.valorMao && c != null && c !== v && bruto(a, 'aceita_quantidade_parcelas') !== a.qtdMao;
@@ -12727,9 +12800,9 @@ textarea.pj-entrada{display:block;resize:vertical}
         const f = frases(a), l = [['pedido', a.aba === 'neg' ? 'Pedido do cliente' : 'Acordo Solicitado'], ['acordo', 'Acordo Realizado'], ...(a.aba === 'neg' ? [['parcela', 'A partir de qual parcela']] : [])].filter(([k]) => a.tx[k] != null && !a.tx[k].trim() && f[k]);
         return l.length ? `<span class="pj-ajuda">Você apagou, e vai em branco: ${l.map(x => x[1]).join(', ')}. “Gerar textos” traz de volta.</span>` : '';
       },
-      copiarPlanilha: () => `<button type="button" class="pj-botao rn-larga" data-acao="copiar-planilha"${semAcao(bloqueios().length, 'Veja o que falta para copiar')}>${avisosCopia().length && !bloqueios().length ? 'Copiar assim mesmo' : a.aba === 'neg' ? 'Copiar linha da Negociação' : 'Copiar linhas da Renegociação'}</button>`,
-      situacaoCopia: () => a.copiado ? seloCopia(a) : '',
-      registro: htmlRegistro
+      copiarPlanilha: () => `<button type="button" class="pj-botao" data-acao="copiar-planilha"${semAcao(bloqueios().length, 'Veja o que falta para copiar')}>${avisosCopia().length && !bloqueios().length ? 'Copiar assim mesmo' : a.aba === 'neg' ? 'Copiar linha da Negociação' : 'Copiar linhas da Renegociação'}</button>`,
+      // acima dos botões do rodapé: o que a cópia faz ou fez
+      retorno: () => (a.etapa !== 'planilha' ? '' : (a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', frases(a).faltam.length ? 'Faltam dados do acordo.' : 'Você apagou os dois. “Gerar textos” traz de volta.', 'Copiar assim mesmo', 'copiar-branco') : '') + (a.copiado ? seloCopia(a) + (pendente() ? '' : botaoNovo('pj-botao--p rn-borda')) : '')) + htmlRegistro()
     };
     // O "Valor Pago" fica fora da comparação: ele muda sem montar de novo
     const chavePlano = ls => JSON.stringify(ls.map(l => [l.acao, l.valor, l.venc, l.situacao]));
@@ -12763,6 +12836,8 @@ textarea.pj-entrada{display:block;resize:vertical}
       const m = $('#rn-msg'); if (m && !a.editadas[a.msg]) por('#rn-msg', mensagem(a, a.msg).texto);
       if (a.excelDe !== simRetrato()) { a.excel = ''; por('#rn-excel', ''); }
       const ex = $('[data-dobra=excel]'); if (ex) { const sem = !simCalcular().plano; if (sem) ex.open = false; ex.classList.toggle('rn-fechada', sem); ex.firstElementChild.setAttribute('aria-disabled', sem); }
+      // cresceu enquanto a pessoa digita: o painel não sai do lugar nem da janela. O próximo desenho acomoda
+      painel.style.maxHeight = `${janela().h - moldura.offsetTop - RN_TELA.FOLGA}px`; folgas();
     }
     const textoLimite = d => `<span class="pj-ajuda">${d.caso === 'depois' ? `A data escolhida é o ${d.dias}º dia do prazo e o limite é ${a.limite}. Por isso, a entrada fica na data do acordo.` : `A data escolhida está dentro do limite de ${a.limite} dias: ela é a da entrada.`}</span>`;
     const motivoHtml = () => aviso('alerta', ...MOTIVOS[motivo()]);
@@ -12784,24 +12859,25 @@ textarea.pj-entrada{display:block;resize:vertical}
       pedido() {
         const m = MODALIDADES[a.mod], esconde = { parcela_inicial: a.v.abrangencia_tipo !== 'apartir', parcelas_especificas: a.v.abrangencia_tipo !== 'especificas', valor_pago_anterior: !a.v.quebra_acordo, data_pago_anterior: !a.v.quebra_acordo };
         const atraso = a.mod === 'entrada' && a.v.abrangencia_tipo === 'especificas';
-        return `${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
+        return `${avisoContrato()}
           <div class="rn-grade"><div class="pj-campo rn-cheia"><label for="ac-res">Operação&nbsp;<span class="rn-obrig">*</span></label>${entradaHtml('ac-res', 'data-res', 'select', RESULTADOS, a.res)}</div>
           <div class="pj-campo rn-cheia"><label for="ac-mod">Modalidade&nbsp;<span class="rn-obrig">*</span></label>${entradaHtml('ac-mod', 'data-mod', 'select', Object.entries(MODALIDADES).map(([k, x]) => [k, x.nome]), a.mod)}</div></div>
           ${dobra('cliente', 'Dados do cliente', grade(BLOCOS.cliente, ['proposta', 'nome', 'cpf']) + '<h5>Cobrança</h5>' + grade(BLOCOS.cobranca), faltaCliente().length > 0)}
-          <div class="rn-bloco"><h4>O que o cliente solicitou</h4>${grade(m.pede.filter(k => !esconde[k]), m.obrig)}${a.mod === 'folego' ? '' : dobraEntrada(campo('valor_entrada', rotulo(a, 'valor_entrada')), a.v.valor_entrada)}${a.mod === 'folego' ? vivo('saldoFolego') : vivo('datasPedido') + (atraso ? motivoHtml() : '')}${a.mod === 'entrada' ? vivo('umaPedido') : ''}</div>${vivo('faltaPedido')}
+          <div class="rn-bloco"><h5>O que o cliente solicitou</h5>${grade(m.pede.filter(k => !esconde[k]), m.obrig)}${a.mod === 'folego' ? '' : dobraEntrada(campo('valor_entrada', rotulo(a, 'valor_entrada')), a.v.valor_entrada)}${a.mod === 'folego' ? vivo('saldoFolego') : vivo('datasPedido') + (atraso ? motivoHtml() : '')}${a.mod === 'entrada' ? vivo('umaPedido') : ''}</div>${vivo('faltaPedido')}
           <button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="ver-negociacao">Ver linha da Negociação</button>`;
       },
       simulador() {
         const m = motivo();
         if (m) return motivoHtml();
-        const c = (k, depois = '') => `<div class="pj-campo"><label for="sim-${k}">${SIM[k][0]}</label>${entradaHtml('sim-' + k, `data-sim="${k}"`, SIM[k][1], null, simValor(k), k === 'entrada' ? 'placeholder="Uma parcela"' : '')}${depois}</div>`;
-        return `${a.listaDiferente ? aviso('alerta', 'Confira o total de parcelas', `O contrato diz ${a.dadosContrato.total} e a lista do ER traz ${a.listaDiferente}. Se precisar, use “Corrigir”.`) : ''}<div class="rn-bloco">${vivo('conta')}<button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-inicio" data-acao="corrigir" aria-expanded="${a.corrigir}">${a.corrigir ? 'Fechar correção' : 'Corrigir'}</button>
+        const c = (k, depois = '', classe = 'pj-campo') => `<div class="${classe}"><label${classe === 'pj-campo' ? '' : ' class="rn-rotulo"'} for="sim-${k}">${SIM[k][0]}</label>${entradaHtml('sim-' + k, `data-sim="${k}"`, SIM[k][1], null, simValor(k), k === 'entrada' ? 'placeholder="Uma parcela"' : '')}${depois}</div>`;
+        return `${a.listaDiferente ? aviso('alerta', 'Confira o total de parcelas', `O contrato diz ${a.dadosContrato.total} e a lista do ER traz ${a.listaDiferente}. Se precisar, use “Corrigir”.`) : ''}<div class="rn-bloco">${vivo('conta')}
           ${a.corrigir ? `<div class="rn-grade">${['prestacao', 'total', 'pagas', 'venc'].map(k => c(k, k === 'pagas' && parciais().length ? '<span class="pj-ajuda">Sem contar as parciais.</span>' : k === 'prestacao' && !prestacaoAberta() ? '<span class="pj-ajuda">São valores diferentes. Se preencher, vale para todas.</span>' : '')).join('')}</div>` : ''}</div>${vivo('parciais')}
-          <div class="rn-bloco"><div class="rn-grade">${['quantidade', 'entradaData', 'segunda'].map(k => c(k)).join('')}</div>${vivo('opcoes')}${dobraEntrada(c('entrada'), simValor('entrada'))}${vivo('datasSimulador')}</div>${vivo('simulacao')}${vivo('naoConferido')}
-          <details class="rn-dobra" data-dobra="excel"${a.abertos.excel ? ' open' : ''}><summary>Conferir no Excel (opcional)</summary><div class="rn-bloco"><span class="pj-ajuda">Copie na ordem do Excel. O 1º vencimento novo é o da entrada.</span>
+          <div class="rn-bloco">${c('quantidade', '', 'rn-qtd')}${vivo('opcoes')}</div>${vivo('simulacao')}
+          <div class="rn-bloco"><div class="rn-grade">${['entradaData', 'segunda'].map(k => c(k)).join('')}</div>${vivo('datasSimulador')}${dobraEntrada(c('entrada'), simValor('entrada'))}</div>
+          ${dobra('excel', 'Conferir no Excel' + OPCIONAL, `<span class="pj-ajuda">Copie na ordem do Excel. O 1º vencimento novo é o da entrada.</span>
             <div class="pj-campo"><label for="sim-compra">${SIM.compra[0]}</label><div class="rn-com-copia">${entradaHtml('sim-compra', 'data-sim="compra"', 'moeda', null, simValor('compra'))}<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="compra" aria-label="Copiar valor da compra" title="Copiar valor da compra">${ic('copiar')}</button></div></div>
             ${vivo('excelDados')}<div class="pj-campo"><label for="rn-excel">Prestação que o Excel deu</label><input class="pj-entrada pj-num" id="rn-excel" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(excelAtual())}"></div>
-            ${vivo('conferir')}<span class="pj-ajuda">Confere só a prestação: o Excel não tem campo de entrada. Se mudar qualquer dado, confira de novo.</span></div></details>`;
+            ${vivo('conferir')}<span class="pj-ajuda">Confere só a prestação: o Excel não tem campo de entrada. Se mudar qualquer dado, confira de novo.</span>`)}`;
       },
       liberado: () => `${vivo('origemLiberado')}<div class="rn-grade">${['aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_data_entrada', 'aceita_proximo_vencimento'].map(k => campo(k, rotulo(a, k), true, solicitado(k))).join('')}</div>
         ${dobraEntrada(campo('aceita_valor_entrada', rotulo(a, 'aceita_valor_entrada'), false, solicitado('aceita_valor_entrada')), a.v.aceita_valor_entrada)}<span class="pj-ajuda">Vale para mensagens, parcelas e planilha.</span>`,
@@ -12809,25 +12885,33 @@ textarea.pj-entrada{display:block;resize:vertical}
         const nomes = [['grupo', 'Grupo'], ['confirmacao', 'Confirmação'], ['pagamento', 'Pagamento']], ed = a.editadas[a.msg], extras = { grupo: [], confirmacao: [], pagamento: ['prazo_dias_uteis', ...(a.mod === 'entrada' ? ['pix_enviado'] : []), 'incluir_ted'] }[a.msg];
         const quando = { grupo: 'Para o grupo.', confirmacao: 'Para o cliente, depois que o grupo aceita e antes do pagamento.', pagamento: 'Para o cliente, depois que ele confirma, com os dados de pagamento.' }[a.msg];
         return `${segmento('msg', nomes, a.msg, 'Mensagem')}<span class="pj-ajuda">${quando}</span>${a.msg === 'confirmacao' ? htmlTratamento() : ''}${extras.length ? grade(extras) : ''}${a.msg === 'pagamento' && a.mod === 'entrada' ? vivo('validade') : ''}${vivo('operacao')}${vivo('avisoMensagem')}
-          <div class="pj-campo"><label for="rn-msg">Revise antes de copiar</label><textarea class="pj-entrada" id="rn-msg" rows="12">${esc(ed ? ed.texto : mensagem(a, a.msg).texto)}</textarea></div>
-          ${vivo('copiarMsg')}${vivo('registro')}`;
+          <div class="pj-campo"><label for="rn-msg">Revise antes de copiar</label><textarea class="pj-entrada" id="rn-msg" rows="12">${esc(ed ? ed.texto : mensagem(a, a.msg).texto)}</textarea></div>`;
       },
-      parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h4>Entrada paga</h4><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}${vivo('operacao')}</div><div class="rn-bloco"><h4>Plano</h4><span class="pj-ajuda">Valores e datas vêm do Liberado. A entrada é a 1ª parcela.</span></div>` : ''}
-        <button type="button" class="pj-botao${a.plano.length ? ' pj-botao--secundario' : ''} rn-larga" data-acao="montar">${a.plano.length ? 'Montar de novo' : 'Montar parcelas'}</button>
-        ${a.plano.length ? '<span class="pj-ajuda">Montar de novo descarta os ajustes feitos nas linhas.</span>' : ''}${vivo('situacaoPlano')}
-        ${a.plano.length ? `<ol class="rn-plano">${a.plano.map((l, i) => { const c = (k, r, tipo, v, op) => `<div class="pj-campo"><label for="pl-${i}-${k}">${r}</label>${entradaHtml(`pl-${i}-${k}`, `data-pl="${i}:${k}"`, tipo, op, v, k === 'valor' && l.ruim ? 'aria-invalid="true"' : '')}</div>`;
-          return `<li aria-label="Linha ${i + 1}">${c('acao', 'Ação', 'texto', l.acao)}${c('valor', 'Valor', 'moeda', l.ruim || semCifrao(l.valor))}${c('venc', 'Vencimento', 'data', l.venc)}${c('situacao', 'Situação', 'select', l.situacao, SITUACOES.map(s => [s, s]))}${c('pago', 'Valor pago', 'texto', l.pago)}</li>`; }).join('')}</ol>` : ''}`,
+      parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h5>Entrada paga</h5><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}${vivo('operacao')}</div>` : ''}
+        <div class="rn-bloco"><div class="rn-linha"><h5>Plano</h5>${vivo('refazer')}</div><span class="pj-ajuda">${a.mod === 'entrada' ? 'Valores e datas vêm do Liberado. A entrada é a 1ª parcela.' : 'Valores e datas vêm do Pedido.'}${a.plano.length ? ' Montar de novo descarta os ajustes feitos nas linhas.' : ''}</span>${vivo('situacaoPlano')}
+        ${a.plano.length ? `<ol class="rn-plano">${a.plano.map(htmlLinha).join('')}</ol>` : ''}</div>`,
       planilha() {
         const neg = a.aba === 'neg', f = frases(a), tx = (k, r) => `<div class="pj-campo"><label for="tx-${k}">${r}</label><textarea class="pj-entrada" id="tx-${k}" data-tx="${k}" rows="${k === 'parcela' ? 1 : 3}">${esc(a.tx[k] != null ? a.tx[k] : f[k])}</textarea></div>`;
-        return `${segmento('aba', [['neg', 'Negociação'], ['ren', 'Renegociação']], a.aba, 'Aba da planilha')}<span class="pj-ajuda">${neg ? '1 linha, 30 colunas.' : '1 linha por parcela, 27 colunas. Use depois do pagamento da entrada.'}</span>
-          ${neg ? '' : `<div class="rn-bloco"><h4>Formalização</h4>${grade(BLOCOS.reneg, ['responsavel'])}</div>`}
-          <div class="rn-bloco"><div class="rn-linha"><h4>Textos da planilha</h4><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}${vivo('textosApagados')}</div>
-          ${neg ? dobra('acomp', 'Acompanhamento (opcional)', '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
+        return `${segmento('aba', [['neg', 'Negociação'], ['ren', 'Renegociação']], a.aba, 'Aba da planilha')}<span class="pj-ajuda">${neg ? '1 linha, 30 colunas.' : '1 linha por parcela, 27 colunas. Use depois do pagamento da entrada.'}</span>${vivo('faltaPlanilha')}
+          ${neg ? '' : `<div class="rn-bloco"><h5>Formalização</h5>${grade(BLOCOS.reneg, ['responsavel'])}</div>`}
+          <div class="rn-bloco"><div class="rn-linha"><h5>Textos da planilha</h5><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}${vivo('textosApagados')}</div>
+          ${neg ? dobra('acomp', 'Acompanhamento' + OPCIONAL, '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
           ${dobra('colunas', neg ? 'Conferir as 30 colunas' : 'Conferir as 27 colunas', vivo('colunas'), true)}
-          ${vivo('faltaPlanilha')}${vivo('copiarPlanilha')}${a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', frases(a).faltam.length ? 'Faltam dados do acordo.' : 'Você apagou os dois. “Gerar textos” traz de volta.', 'Copiar assim mesmo', 'copiar-branco') : ''}${vivo('situacaoCopia')}${vivo('registro')}
-          <button type="button" class="pj-botao pj-botao--texto" data-acao="novo">Novo atendimento</button>`;
+          ${vivo('novo')}`;
       }
     };
+    /* Linha do plano: um resumo que abre os campos. Com problema, vem aberta */
+    const resumoLinha = (l, i) => `<span class="pj-num"><span class="rn-so-leitor">Linha </span>${i + 1}</span><span class="pj-num">${dataBr(l.venc) || 'Sem data'}</span><span class="pj-num">${l.ruim ? 'Inválido' : emReais(l.valor)}</span><span>${esc(l.situacao)}</span>${ic('baixo')}`;
+    function htmlLinha(l, i) {
+      const c = (k, r, tipo, v, op) => `<div class="pj-campo"><label for="pl-${i}-${k}">${r}</label>${entradaHtml(`pl-${i}-${k}`, `data-pl="${i}:${k}"`, tipo, op, v, k === 'valor' && l.ruim ? 'aria-invalid="true"' : '')}</div>`, aberta = i in a.linhas ? a.linhas[i] : !!l.ruim || !ehData(l.venc);
+      return `<li aria-label="Linha ${i + 1}"${aberta ? ' class="rn-aberta"' : ''}><button type="button" class="rn-resumo" data-linha="${i}" aria-expanded="${aberta}">${resumoLinha(l, i)}</button>
+        <div class="rn-campos">${c('acao', 'Ação', 'texto', l.acao)}${c('valor', 'Valor', 'moeda', l.ruim || semCifrao(l.valor))}${c('venc', 'Vencimento', 'data', l.venc)}${c('situacao', 'Situação', 'select', l.situacao, SITUACOES.map(s => [s, s]))}${c('pago', 'Valor pago', 'texto', l.pago)}</div></li>`;
+    }
+    function abrirLinha(b) {
+      const li = b.parentNode, abre = !li.classList.contains('rn-aberta');
+      a.linhas[b.dataset.linha] = abre; li.classList.toggle('rn-aberta', abre); b.setAttribute('aria-expanded', abre); posicionar();
+      if (abre) li.scrollIntoView({ block: 'nearest' });
+    }
     // O que aconteceu com o histórico, ao lado do botão que registra
     function htmlRegistro() {
       if (a.etapa === 'mensagens' ? a.msg !== 'grupo' : a.aba !== 'ren') return '';
@@ -12845,7 +12929,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         case 'erro': return aviso('alerta', 'Copiado, mas não foi para o histórico', 'Registre pelo painel do ER, no Atendimento.');
         case 'perguntar': return `<div class="pj-aviso pj-aviso--alerta">${ic('alerta')}<div><strong>Já existe registro da proposta ${esc(x.cliente.proposta)}</strong>
           ${esc(rnHistorico.nomeModalidade(x.modalidade))}: ${esc(rnHistorico.SITUACOES[x.status] || x.status)}, ${new Date(x.atualizadoEm || x.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}, por ${esc(x.atualizadoPorNome || x.criadoPorNome || 'sem nome')}.
-          <button type="button" class="pj-botao pj-botao--p" data-acao="registro:atualizar">Atualizar esse registro</button><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="registro:novo">Criar outro</button><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="registro:deixar">Não registrar</button></div></div>`;
+          <div class="rn-respostas"><button type="button" class="pj-botao pj-botao--p" data-acao="registro:atualizar">Atualizar esse registro</button><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="registro:novo">Criar outro</button><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="registro:deixar">Não registrar</button></div></div></div>`;
         default: return ajuda('Ao copiar, o acordo vai para o histórico, com nome, proposta e contato. O CPF não vai.');
       }
     }
@@ -12853,24 +12937,33 @@ textarea.pj-entrada{display:block;resize:vertical}
     const htmlTratamento = () => `<div class="pj-campo"><span class="rn-rotulo" id="rn-tratamento">${CAMPOS.tratamento[0]}&nbsp;<span class="rn-obrig">*</span></span><div class="rn-segmento rn-escolha" role="group" aria-labelledby="rn-tratamento">${['Senhor', 'Senhora'].map(t => `<button type="button" data-acao="tratar:${t}" aria-pressed="${a.v.tratamento === t}">${t}</button>`).join('')}</div></div>`;
     const segmento = (dado, itens, atual, nome) => `<div class="rn-segmento" role="group" aria-label="${nome}">${itens.map(([k, t]) => `<button type="button" data-seg="${dado}:${k}" aria-pressed="${k === atual}">${t}</button>`).join('')}</div>`;
 
+    // etapa vizinha: a de antes (-1) ou a de depois (1), entre as que se aplicam
+    const vizinha = n => { const l = etapasDe(); return l[l.findIndex(x => x[0] === a.etapa) + n]; };
+    const ir = (x, segundo) => `<button type="button" class="pj-botao${segundo ? ' pj-botao--secundario rn-lado' : ''}" data-acao="et:${x[0]}"${segundo ? ` title="Ir para ${x[1]}"` : ''}><span>Ir para ${x[1]}</span>${segundo ? ic('vai') : ''}</button>`;
+    // a ação principal de cada etapa. Quando ela não é avançar, o botão da etapa seguinte vem ao lado
+    function htmlPrincipal() {
+      if (a.etapa === 'mensagens') return vivo('copiarMsg') + ir(vizinha(1), true);
+      if (a.etapa === 'parcelas') return vivo('passoParcelas');
+      if (a.etapa === 'planilha') return vivo('copiarPlanilha');
+      const m = a.etapa === 'simulador' && motivo();
+      if (m === 'tipo') return '<button type="button" class="pj-botao" data-acao="et:pedido">Voltar ao Pedido</button>';
+      if (m) return '<button type="button" class="pj-botao" data-acao="et:liberado">Preencher o Liberado</button>';
+      return a.etapa === 'simulador' ? vivo('passoSimulador') : ir(vizinha(1));
+    }
     function htmlAcordo() {
-      const lista = etapasDe(), i = lista.findIndex(x => x[0] === a.etapa), ant = lista[i - 1], prox = lista[i + 1];
-      const m = a.etapa === 'simulador' ? motivo() : '', avancar = a.etapa !== 'simulador' ? prox && `<button type="button" class="pj-botao${a.etapa === 'mensagens' ? ' pj-botao--secundario' : ''}" data-acao="et:${prox[0]}">Ir para ${prox[1]}</button>`
-        : !m ? vivo('passoSimulador') : m === 'tipo' ? '' : '<button type="button" class="pj-botao" data-acao="et:liberado">Preencher o Liberado</button>';
-      return `<div class="rn-bloco"><div class="rn-linha"><strong>${esc(a.cliente.nome)}</strong><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="ver-ficha">Ver ficha</button></div>
-        <span class="pj-ajuda">Proposta ${esc(a.cliente.proposta)}, contrato ${esc(a.contratoId)}</span>
-        ${avisoOutraConversa(a.conversa, 'Este acordo')}
-        <nav class="rn-etapas" aria-label="Etapas do acordo">${ETAPAS.map(([k, t], n) => { const na = !lista.some(x => x[0] === k); return `<button type="button" data-acao="et:${k}"${k === a.etapa ? ' aria-current="step"' : ''}${semAcao(na, t + ': não se aplica ao Fôlego')} aria-label="${n + 1}. ${t}${na ? ': não se aplica ao Fôlego' : ''}"><b>${n + 1}</b><span>${t}</span></button>`; }).join('')}</nav>
-        ${a.mod === 'folego' ? '<span class="pj-ajuda">No Fôlego, Simulador e Liberado não se aplicam.</span>' : ''}</div>
-        <h4 class="rn-titulo" tabindex="-1">${nomeEtapa(a.etapa)}</h4>${['mensagens', 'parcelas', 'planilha'].includes(a.etapa) ? vivo('vencido') : ''}${['simulador', 'parcelas'].includes(a.etapa) ? vivo('pagaAntiga') : ''}${['pedido', 'simulador'].includes(a.etapa) ? '' : vivo('naoConferido')}${TELAS[a.etapa]()}
-        <div class="rn-passos">${ant ? `<button type="button" class="pj-botao pj-botao--secundario" data-acao="et:${ant[0]}">Voltar</button>` : '<span></span>'}${avancar || ''}</div>`;
+      const lista = etapasDe(), ant = vizinha(-1);
+      return `<div class="rn-cabeca"><div class="rn-linha"><div><strong>${esc(a.cliente.nome) || 'Nome não informado'}</strong><span class="pj-ajuda">Proposta ${esc(a.cliente.proposta)}, contrato ${esc(a.contratoId)}</span></div><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="ver-ficha">Ver ficha</button></div>
+        <nav class="rn-etapas" aria-label="Etapas do acordo">${ETAPAS.map(([k, t], n) => { const na = !lista.some(x => x[0] === k), nome = t + (na ? ': não se aplica ao Fôlego' : ''); return `<button type="button" data-acao="et:${k}"${k === a.etapa ? ' aria-current="step"' : ''}${na ? ' aria-disabled="true"' : ''} title="${nome}" aria-label="${n + 1}. ${nome}"><b>${n + 1}</b><span>${t}</span></button>`; }).join('')}</nav></div>
+        ${avisoOutraConversa(a.conversa, 'Este acordo')}${a.mod === 'folego' ? '<span class="pj-ajuda">No Fôlego, Simulador e Liberado não se aplicam.</span>' : ''}
+        <div class="rn-linha rn-topico"><h4 class="rn-titulo" tabindex="-1">${nomeEtapa(a.etapa)}</h4>${a.etapa === 'pedido' ? '' : vivo('naoConferido')}</div>${['mensagens', 'parcelas', 'planilha'].includes(a.etapa) ? vivo('vencido') : ''}${['simulador', 'parcelas'].includes(a.etapa) ? vivo('pagaAntiga') : ''}${TELAS[a.etapa]()}
+        ${rodape((ant ? `<button type="button" class="pj-botao pj-botao--secundario rn-lado" data-acao="et:${ant[0]}" title="Voltar para ${ant[1]}">${ic('volta')}<span>Voltar</span></button>` : '') + htmlPrincipal(), ['mensagens', 'planilha'].includes(a.etapa) ? vivo('retorno') : '')}`;
     }
     function htmlConfig() {
       const limite = a ? a.limite : config.limite;
       return `<div class="rn-bloco"><h4 tabindex="-1">Configurações</h4><div class="pj-campo"><label for="cfg-limite">Limite de dias para a entrada</label>${entradaHtml('cfg-limite', 'data-cfg', 'select', Array.from({ length: 60 }, (_, i) => [String(i + 1), i + 1 + (i ? ' dias' : ' dia')]), String(limite))}
         <span class="pj-ajuda">Dias corridos, com o dia do acordo como dia 1. Só na Renegociação. Vale até recarregar a página: ainda não é guardado.${guardados.length ? ' Os acordos em andamento em outras conversas ficam com o limite que já tinham.' : ''}</span></div>
         <button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="cfg-padrao"${semAcao(limite === LIMITE_PADRAO, 'Já está no padrão')}>Voltar ao padrão (${LIMITE_PADRAO} dias)</button></div>
-        <div class="rn-passos"><button type="button" class="pj-botao" data-acao="config">Fechar</button></div>`;
+        ${rodape('<button type="button" class="pj-botao" data-acao="config">Fechar</button>')}`;
     }
     // Vale para o acordo na tela e para os próximos. Os guardados não mudam fora da vista da pessoa.
     function mudarLimite(n) { config.limite = n; if (a) { a.limite = n; aplicarDatas(); } }
@@ -12878,11 +12971,6 @@ textarea.pj-entrada{display:block;resize:vertical}
       const { de, motivo } = pergunta, outro = motivo === 'outro';
       return `<div class="rn-bloco"><h4 tabindex="-1">${outro ? 'Já há um acordo em andamento' : 'Acordo não copiado'}</h4>${aviso('alerta', esc(de.cliente.nome) || 'Nome não informado', `Proposta ${esc(de.cliente.proposta)}, contrato ${esc(de.contratoId)}. ${outro ? (pendente(de) ? 'Ainda não copiado.' : 'Já copiado.') + ' O painel guarda um acordo por conversa: para começar outro, descarte este.' : (motivo === 'novo' ? 'Você vai sair deste cliente. ' : '') + 'Se descartar, o acordo se perde.'}`)}
         <button type="button" class="pj-botao rn-larga" data-acao="continuar">Continuar o acordo</button><button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="descartar">${outro ? 'Descartar e começar outro' : 'Descartar o acordo'}</button></div>`;
-    }
-    // Na ficha: começa ou retoma. Depende das parcelas, de onde vêm os dados do contrato.
-    function htmlIniciar() {
-      const k = contratoNaTela(), meu = a && a.cliente === e.cliente && (!k || k.id === a.contratoId);
-      return `<div class="rn-bloco"><h4>Acordo</h4><button type="button" class="pj-botao" data-acao="${meu ? 'continuar' : 'iniciar'}"${semAcao(!k && !meu, 'Veja as parcelas antes')}>${meu ? 'Continuar acordo' : 'Iniciar acordo'}</button>${!k && !meu ? '<span class="pj-ajuda">Veja as parcelas para iniciar um acordo.</span>' : ''}</div>`;
     }
 
     // mesma conversa de verdade: nome e telefone iguais, os dois já lidos
@@ -12897,6 +12985,7 @@ textarea.pj-entrada{display:block;resize:vertical}
     function guardar() { if (a) { guardados.unshift(a); a = null; } }
     const guardadoDaqui = () => guardados.find(x => mesmaConversa(x.conversa)) || null;
     function retomar(x) { guardados = guardados.filter(y => y !== x); a = x; ACOES.continuar(); }
+    const botaoNovo = classe => `<button type="button" class="pj-botao pj-botao--texto ${classe}" data-acao="novo">Novo atendimento</button>`;
     const seloCopia = x => !pendente(x) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Acordo copiado</span>` : `<span class="pj-selo">${ic('alerta')}${x.copiado ? 'Mudou depois de copiar' : 'Não copiado'}</span>`;
     const resumoGuardado = x => `Proposta ${esc(x.cliente.proposta)}, em ${nomeEtapa(x.etapa)}.`;
     const htmlDaqui = () => { const x = guardadoDaqui(); return x ? aviso('informacao', 'Esta conversa tem um acordo', `${esc(x.cliente.nome) || 'Nome não informado'}. ${resumoGuardado(x)}`, 'Continuar acordo', 'retomar') : ''; };
@@ -12973,16 +13062,23 @@ textarea.pj-entrada{display:block;resize:vertical}
       corrigir() { a.corrigir = !a.corrigir; desenhar('[data-acao=corrigir]'); },
       gerar() { delete a.editadas[a.msg]; desenhar('#rn-msg'); },
       textos() { a.tx = {}; desenhar('[data-acao=textos]'); },
-      montar() { const m = montarParcelas(a); if (m.faltam.length) return; a.plano = m.linhas; a.base = chavePlano(m.linhas); a.pagoAuto = m.linhas[0].pago; desenhar('[data-acao=montar]'); falar(m.linhas.length + ' linhas montadas'); },
+      montar() { const m = montarParcelas(a); if (m.faltam.length) return; a.plano = m.linhas; a.linhas = {}; a.base = chavePlano(m.linhas); a.pagoAuto = m.linhas[0].pago; desenhar('[data-acao=montar]'); $('.rn-plano').parentNode.scrollIntoView({ block: 'start' }); falar(m.linhas.length + ' linhas montadas'); },
       trazer() {
         const por = (k, v) => { if (v && !bruto(a, k)) a.v[k] = v; };
         if (a.mod === 'entrada') { const l = liberadoOk(a); por('data_1pag', a.v[l ? 'aceita_data_entrada' : 'data_entrada']); por('qtd_parcelas_neg', bruto(a, l ? 'aceita_quantidade_parcelas' : 'quantidade_parcelas')); if (a.v.abrangencia_tipo === 'inteiro') por('parcelas_negociadas', 'Todo Contrato'); } else por('data_1pag', a.v.data_pagamento);
         desenhar('[data-acao=trazer]');
       }
     };
+    // Botão bloqueado no rodapé: o clique leva até o motivo, que pode estar fora da vista
+    const MOTIVO_EM = { 'copiar-msg': () => 'avisoMensagem', 'copiar-planilha': () => 'faltaPlanilha', montar: () => 'situacaoPlano',
+      usar() { const r = simCalcular(); return r.escolher ? 'parciais' : r.saldo == null ? 'conta' : r.prestacao == null ? 'simulacao' : 'datasSimulador'; } };
+    function mostrarMotivo(b) {
+      const onde = MOTIVO_EM[b.dataset.acao], alvo = onde && $(`[data-vivo=${onde()}]`);
+      if (alvo) { alvo.scrollIntoView({ block: 'nearest' }); falar(alvo.innerText); }
+    }
     function cliqueAcordo(b) {
-      if (b.getAttribute('aria-disabled') === 'true') return true;
       const d = b.dataset;
+      if (d.linha) { abrirLinha(b); return true; }
       if (d.seg) { const [k, v] = d.seg.split(':'); a[k] = v; a.aviso = ''; desenhar(`[data-seg="${d.seg}"]`); return true; }
       if (d.copsim) {
         copiarTexto(b, simFormatado(d.copsim), SIM[d.copsim][0] + ' copiado').then(ok => { if (ok) { b.innerHTML = ic('ok'); setTimeout(() => { b.innerHTML = ic('copiar'); }, 1500); } });
@@ -13026,6 +13122,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         const [i, k] = d.pl.split(':'), l = a.plano[i];
         if (k !== 'valor') l[k] = t.value;
         else { const c = centavos(t.value); l.ruim = c == null ? t.value || ' ' : undefined; if (c != null) l.valor = c; t.setAttribute('aria-invalid', c == null); }
+        $(`[data-linha="${i}"]`).innerHTML = resumoLinha(l, +i);
       } else if (d.tx) a.tx[d.tx] = t.value;   // apagou: vai em branco, como está na tela
       else if (t.id === 'rn-msg') a.editadas[a.msg] = { texto: t.value, base: a.editadas[a.msg] ? a.editadas[a.msg].base : mensagem(a, a.msg).texto };
       else if (t.id === 'rn-excel') { a.excel = t.value; a.excelDe = simRetrato(); }
@@ -13055,9 +13152,9 @@ textarea.pj-entrada{display:block;resize:vertical}
       corpo.innerHTML = emConfig ? htmlConfig() : e.fase === 'acordo' ? htmlAcordo() : e.fase === 'pergunta' ? htmlPergunta() : e.fase === 'ficha' ? htmlFicha()
         : htmlDaqui() + htmlBusca() + (e.erro ? aviso(...ERROS[e.erro]) : '') + (e.fase === 'lista' ? htmlLista() : '') + htmlContato() + htmlGuardados();
       if (e.fase === 'acordo' && !emConfig) { if (a.mod === 'folego') calcularRestante(); atualizar(); }
+      posicionar();   // antes do foco: decide o que fica preso e a folga da rolagem
       if (!foco) corpo.scrollTop = 0;
-      else if (noPainel) { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); } }
-      posicionar();
+      else if (noPainel) { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); if (!presa(alvo.closest('.rn-cabeca,.rn-passos'))) alvo.scrollIntoView({ block: 'nearest' }); } }
     }
     // redesenho que não foi pedido pela pessoa: mantém o foco e o cursor onde estavam
     function redesenhar() {
@@ -13116,7 +13213,7 @@ textarea.pj-entrada{display:block;resize:vertical}
     async function verParcelas(conta) {
       if (e.fase !== 'ficha' || e.parc === 'buscando' || !e.cliente.cpf || (e.cliente.parcelas && !conta)) return;
       const minha = ++seq, vale = () => minha === seq, cpf = e.cliente.cpf.replace(/\D/g, '');
-      Object.assign(e, { parc: 'buscando', erroParc: '', contrato: 0 }); e.cliente.parcelas = null; desenhar('#rn-parcelas'); falar('Consultando parcelas');
+      Object.assign(e, { parc: 'buscando', erroParc: '', contrato: 0 }); e.cliente.parcelas = null; desenhar('[data-acao=parcelas]'); falar('Consultando parcelas');
       let r;
       try {
         if (!conta) {
@@ -13163,9 +13260,13 @@ textarea.pj-entrada{display:block;resize:vertical}
       const tipo = ev.target.value, valor = sugerido(tipo);
       seq++; falar(''); Object.assign(e, { tipo, valor, sugerido: !!valor, mexeu: true, fase: 'busca', erro: '', erroCampo: '', lista: [] }); desenhar('#rn-tipo');
     });
+    let clicado = '';   // o botão do clique anterior
     raiz.addEventListener('click', ev => {
-      const b = ev.target.closest('button');
-      if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      const b = ev.target.closest('button'), este = b && JSON.stringify(b.dataset);
+      // o rodapé troca de botão no mesmo lugar: o 2º clique de um duplo não vale para o botão que acabou de aparecer
+      if (!b || (ev.detail > 1 && este !== clicado)) return;
+      clicado = este;
+      if (b.getAttribute('aria-disabled') === 'true') return mostrarMotivo(b);
       if (!emConfig && (e.fase === 'acordo' || b.closest('.rn-corpo')) && cliqueAcordo(b)) return;
       if (b.dataset.copiar) return copiarValor(b);
       if (b.dataset.conta) return verParcelas(e.contas[b.dataset.conta]);
