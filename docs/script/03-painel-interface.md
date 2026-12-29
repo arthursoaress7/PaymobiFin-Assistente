@@ -151,16 +151,16 @@ Seção **Pendências** na aba Relatórios: lista as propostas com pendência em
 2. **Detalhe de cada autorização** — `GET /FilaPendencias/DetalheCompra?strAutorizacao=N&strPendencia=P&strTipoConsulta=P` (a tela "Manutenção de Pendência", só lida): Nro da Proposta, Usuário (vendedor), Lojista e Loja (`pdDl`, primeiro `dd` de cada `dt`). Pausa de `CONFIG.PD_PAUSA_MS` entre um detalhe e outro.
 3. **Texto** — mais recentes primeiro (autorização maior), um bloco por proposta, separados por 66 traços:
    ```
-   Proposta: 5017
+   Proposta: 0000
    Pendência: 10
-   Cliente: REGINALDO ARAUJO
-   Vendedor: GUILHERME A. MELO
-   Autorização: 2689
+   Cliente: CLIENTE EXEMPLO
+   Vendedor: VENDEDOR A. EXEMPLO
+   Autorização: 0000
    Data: 08/11/2026
    Loja: XPANSE NEGOCIOS LTDA - ITAQUERA
    ```
    - **Pendência:** o código do tipo (10 = Ativação da licença, 07 = CCB assinada...). Com mais de uma em aberto, sai "07, 10".
-   - **Vendedor** (`pdVendedor`): o Usuário sem o código e sem o sufixo da loja ("5170086580 - GUILHERME A. MELO-XP ITAQUERA AT" → "GUILHERME A. MELO").
+   - **Vendedor** (`pdVendedor`): o Usuário sem o código e sem o sufixo da loja ("0000000000 - VENDEDOR A. EXEMPLO-XP ITAQUERA AT" → "VENDEDOR A. EXEMPLO").
    - **Loja** (`pdLoja`): nome do lojista + nome da loja, sem os códigos ("XPANSE NEGOCIOS LTDA - 000004" + "XPANSE - ITAQUERA - 0009" → "XPANSE NEGOCIOS LTDA - ITAQUERA").
    - Detalhe que não abre: proposta, vendedor e loja saem N/A, e o status avisa quantas ficaram assim.
 4. **Conta master** — com a conta master escolhida em Configurações > Consulta CAC e "Trocar automaticamente para a conta master" ligado, o "Gerar relatório" numa conta que não é a master troca para ela e gera sozinho depois do login (`pdRetomar`, estado em `sessionStorage` `mfPendencias`, vale 15 min). Sem master escolhida, gera com a conta atual e, se ela não tiver a fila, avisa.
@@ -175,9 +175,9 @@ Clientes impedidos pelo KYC da BMP, no formato da equipe:
 ```
 *IMPEDITIVOS BMP*
 
-NOME: YURI OLIVEIRA DA SILVA
-CPF: 508.549.908-52
-DATA: 21/11/2026 às 12:06:04
+NOME: CLIENTE EXEMPLO
+CPF: 000.000.000-00
+DATA: 21/11/2026 às 12:00:00
 MOTIVO: Reprovado por Políticas Internas. Esta informação é confidencial e não pode ser compartilhada por imposição regulatória.
 ```
 

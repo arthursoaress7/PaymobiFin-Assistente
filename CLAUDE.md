@@ -47,16 +47,16 @@
 
 ## Painel de negociação no RD (Parcela Já)
 
-Consulta e acordo (entregas 1 e 2) já estão no script, com o prefixo `rn`, testados **só em página simulada**. Falta o teste no RD e no ER reais e o piloto (T10). Até lá, **não integrar o PR de release**: ele levaria o painel para a produção. Branch de integração: `feature/painel-rd` (P4.19 do `PRIORIDADES.md`). Antes de qualquer tarefa dele, leia `docs/painel-rd/plano.md`, `docs/painel-rd/especificacao.md`, `docs/script/16-painel-parcela-ja.md` e `DESIGN.md`.
+Consulta e acordo (entregas 1 e 2) estão em produção desde a v13.56.0 (26/12/2026), com o prefixo `rn`, testados **só em página simulada**. Falta o teste no RD e no ER reais e o piloto (T10): testar **antes de integrar um PR de release** com mudança no painel. A `feature/painel-rd` já foi integrada e não existe mais: o PR das próximas tarefas vai para a `development`, com as regras abaixo (P4.19 do `PRIORIDADES.md`). Antes de qualquer tarefa dele, leia `docs/painel-rd/plano.md`, `docs/painel-rd/especificacao.md`, `docs/script/16-painel-parcela-ja.md` e `DESIGN.md`.
 
 A seção 1 do plano **prevalece sobre a autonomia da Categoria A** e sobre o ciclo de trabalho abaixo:
 
 - **Pedir aprovação antes de** cada commit, push e PR. Nada de merge automático
 - **Uma tarefa por sessão:** apresentar o plano, esperar o ok, implementar, mostrar o resultado e parar
-- **PR em rascunho, com o rótulo `sem-auto-merge`**, da branch `feature/painel-rd-t<n>-...` para `feature/painel-rd`
+- **PR em rascunho, com o rótulo `sem-auto-merge`**, da branch `feature/painel-rd-t<n>-...` para a `development`
 - **Não mexer** na análise e no encerramento com IA do RD, no painel do ER nem nos dados salvos, fora do que a tarefa disser
 - **Só consulta ao ER:** nada que altere dados nem encerre protocolo
-- **Dados reais nunca** em código, teste, log, commit, PR ou print. Dados do cliente só em memória
+- **Dados reais nunca** em código, teste, log, commit, PR ou print. Dados do cliente só em memória (exceções: o Fôlego fechado no histórico, sem CPF, e a conversa enviada ao Gemini no clique em “Preencher pela conversa”, sem nome, CPF, telefone e e-mail)
 - Se o plano não bater com o código, **parar e perguntar**
 
 ---
