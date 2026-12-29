@@ -1,5 +1,12 @@
 # Changelog
 
+## [v13.57.0] — 2026-12-29
+
+### ✨ Novas funcionalidades
+
+- feat: Parcela Já preenche o acordo pela conversa, com IA (#236) (0fd4279)
+- feat: Parcela Já com interface nova, um acordo por conversa e Fôlego no histórico (#234) (2aab1ce)
+
 ## [v13.56.0] — 2026-12-26
 
 ### ✨ Novas funcionalidades
