@@ -63,8 +63,8 @@ Detalhes:
 *CAMPANHA DO FÔLEGO — ACORDO CUMPRIDO*
 
 Cliente cumpriu o acordo realizado no dia 21/11
-Nome: LEONARDO VIEIRA NUNES
-CPF: 473.374.938-43
+Nome: CLIENTE EXEMPLO
+CPF: 000.000.000-00
 ```
 
   A data é a do registro do acordo no histórico (`criadoEm`). O **CPF continua fora do histórico**: é buscado no ER pela proposta (`dadosCliente`, aba Cliente da Mesa) só para a mensagem; sem resposta (outro site, sessão expirada), é pedido na hora e pode ficar em branco. Registros do Fôlego já finalizados têm o botão "Mensagem: acordo cumprido" para gerar de novo.

@@ -2161,7 +2161,7 @@
             <div id="mf-contas-corpo">
             <div id="mf-contas"></div>
             <div class="mf-grade" style="margin-top:8px">
-              <input id="mf-conta-apelido" type="text" placeholder="Nome da conta (ex.: Caio Mesa)" autocomplete="off">
+              <input id="mf-conta-apelido" type="text" placeholder="Nome da conta (ex.: Conta da Mesa)" autocomplete="off">
               <input id="mf-conta-usuario" type="text" placeholder="Usuário de login" autocomplete="off" spellcheck="false">
             </div>
             <div style="display:flex;gap:6px;margin-top:8px">
@@ -3421,14 +3421,14 @@
       const n = Number(m[1].replace(',', '.'));
       return isNaN(n) ? null : n.toFixed(2).replace('.', ',') + '%';
     };
-    // "(11) 91437-7547" / "(11) 973546966 - " / "+55 11 ..." -> "(11) 973546966" (formato da planilha); "() -" = vazio
+    // "(11) 91234-5678" / "(11) 912345678 - " / "+55 11 ..." -> "(11) 912345678" (formato da planilha); "() -" = vazio
     const fmtTelefone = t => {
       let d = String(t).replace(/\D/g, '');
       if (d.length > 11 && d.startsWith('55')) d = d.slice(2);
       return d.length === 10 || d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : null;
     };
     // telefone brasileiro informado pelo funcionário: valida DDD e celular (9 dígitos começando por 9) e devolve no
-    // formato que a planilha já usa, "(11) 921539364". '' = não é um telefone válido (o texto digitado não é alterado).
+    // formato que a planilha já usa, "(11) 912345678". '' = não é um telefone válido (o texto digitado não é alterado).
     const telDigitos = t => {
       let d = String(t || '').replace(/\D/g, '');
       if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
@@ -3524,7 +3524,7 @@
         if (!vendedor) vendedor = acharRotulo(doc, 'Digitador');
         if (!valor) valor = acharRotulo(doc, 'Valor', 'Garantias');
       }
-      if (vendedor) vendedor = vendedor.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "4144175588 LUCAS S. LINERES - XP ..." -> "LUCAS S. LINERES"
+      if (vendedor) vendedor = vendedor.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "0000000000 VENDEDOR A. EXEMPLO - XP ..." -> "VENDEDOR A. EXEMPLO"
       // proposta sem digitador (ex.: 5558, incluída pela WEBAPI, sem vendedor de loja): o rótulo "Digitador" está na página
       // e vazio (<dt>Digitador</dt><dd> </dd>). Não é falha de leitura: o vendedor sai N/A e a fila segue (antes ficava como
       // falha e parava em "3 de 4"). Só vale com o <dd> vazio de verdade: rótulo não encontrado continua sendo falha.
@@ -3557,7 +3557,7 @@
        No sistema, a aba Cliente é carregada por objMesaAnalise.MesaAnaliseDados('Cliente'), que faz
        GET strCaminhoSistema + '/MesaCredito/MesaAnaliseCliente?lngProposta=N' e põe o HTML em #divMesaAnaliseDados.
        O script faz a MESMA requisição (uma por proposta, nada fica da anterior) e lê o bloco #divDetalhePropostaCadastro:
-         <td><small> Email</small><br><b> &nbsp;</b></td>   <td><small> Telefone 1</small><br><b>(11) 964577660 - </b></td>
+         <td><small> Email</small><br><b> &nbsp;</b></td>   <td><small> Telefone 1</small><br><b>(11) 912345678 - </b></td>
        O valor é o <b> da MESMA célula do rótulo; <b> vazio/&nbsp; = sem dado (nunca lê a célula vizinha).
        O CPF do bloco é guardado para conferir com o CPF do motor (garante que os dados são da proposta certa). */
     async function dadosCliente(base, id) {
@@ -4750,7 +4750,7 @@
       return antes[antes.length - 1] || cands[0] || null;
     };
     // conta ativa: procura o usuário (ou o apelido) cadastrado no topo/menu da página — nunca nas tabelas de propostas
-    // usuário logado, no topo do menu lateral: <div id="divNomeCliente"><p>ARTHUR MESA</p><a><i class="fa fa-user"></i> ARTHURMESA</a>
+    // usuário logado, no topo do menu lateral: <div id="divNomeCliente"><p>CONTA EXEMPLO</p><a><i class="fa fa-user"></i> CONTAEXEMPLO</a>
     const usuarioLogado = () => {
       const box = document.querySelector('#divNomeCliente');
       if (!box) return null;
@@ -5333,7 +5333,7 @@
         const d1 = ngValor('vencimento_original'), d2 = ngValores.antecipa_varias ? ngValor('vencimento_final') : '';
         return d1 && d2 ? d1 + ' a ' + d2 : d1;
       }
-      if (k === 'primeiro_nome') {   // "ADRIANO PEREIRA SILVA" -> "Adriano"
+      if (k === 'primeiro_nome') {   // "CLIENTE EXEMPLO DA SILVA" -> "Cliente"
         const w = String(ngValores.nome || '').trim().split(/\s+/)[0] || '';
         return w ? w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1).toLocaleLowerCase('pt-BR') : '';
       }
@@ -6651,7 +6651,7 @@
       });
       return o;
     };
-    // "5170086580 - GUILHERME A. MELO-XP ITAQUERA AT" -> "GUILHERME A. MELO"; "5051394680 - JULIA - XP MAUA AT" -> "JULIA"
+    // "0000000000 - VENDEDOR A. EXEMPLO-XP ITAQUERA AT" -> "VENDEDOR A. EXEMPLO"; "0000000000 - VENDEDOR - XP MAUA AT" -> "VENDEDOR"
     const pdVendedor = u => String(u || '').replace(/^\d+\s*-\s*/, '').split(/\s*-\s*/)[0].trim();
     // Lojista "XPANSE NEGOCIOS LTDA - 000004" + Loja "XPANSE - ITAQUERA - 0009" -> "XPANSE NEGOCIOS LTDA - ITAQUERA"
     const pdLoja = (lojista, loja) => {
@@ -6975,7 +6975,7 @@
       return dias <= CONFIG.AN_KYC_DIAS ? { st: 'ok', det: 'sem o ícone 🚫 da BMP na Fila de Propostas' }
         : { st: 'nc', det: 'sem o ícone 🚫 na Fila hoje, mas a proposta é de ' + dataProp + ' e o ícone some com o tempo: não dá para confirmar' };
     }
-    // nome igual depois de tirar acento e espaço repetido ("WASHINGTON  MARTINS" x "WASHINGTON MARTINS")
+    // nome igual depois de tirar acento e espaço repetido ("CLIENTE  EXEMPLO" x "CLIENTE EXEMPLO")
     const anNomeNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
     function anConferir(ctx) {
       const L = [];
@@ -7018,7 +7018,7 @@
       const simil = rg => 'similaridade ' + (rg.Similaridade || '?') + '%' + (rg.DadoBiro && rg.DadoProposta && rg.DadoBiro !== rg.DadoProposta
         ? ' (proposta: ' + rg.DadoProposta + ' · Receita: ' + rg.DadoBiro + ')' : '');
       // Nome e nascimento: o lado da "proposta" é o dado ATUAL do ER (aba Cliente), não o que o MobFacil recebeu: a loja pode
-      // corrigir depois da análise sem o motor rodar de novo (ex.: 5585 GIOVANE -> GIOVANI, 5591 28/05 -> 28/06). Sem a aba
+      // corrigir depois da análise sem o motor rodar de novo (ex.: 5585, uma letra do nome; 5591, o mês do nascimento). Sem a aba
       // Cliente, vale o que o MobFacil recebeu. A Receita é sempre o DadoBiro do MobFacil.
       const cli = ctx.cliente && ctx.cliente.ok ? ctx.cliente : null;
       const vn = vc && vc.ValidacaoNome;
@@ -7204,8 +7204,8 @@
     }
     /* ---------- aprovação manual: histórico, motivo da derivação e motivo da aprovação ----------
        Histórico (aba Histórico da Mesa): INCLUSAO* = inclusão; APROVADA = aprovada por um analista (manual); só
-       APROVADOR = aprovação automática; EFETIVACAO = efetivação. Usuário "ROBERTOTAS I ROBERTO MASTER" -> "ROBERTO MASTER". */
-    // "LOGIN I NOME" / "LOGIN E NOME" (o login pode ter espaço: "CAIO MESA E CAIO MESA" -> "CAIO MESA")
+       APROVADOR = aprovação automática; EFETIVACAO = efetivação. Usuário "LOGINEXEMPLO I ANALISTA EXEMPLO" -> "ANALISTA EXEMPLO". */
+    // "LOGIN I NOME" / "LOGIN E NOME" (o login pode ter espaço: "CONTA MESA E CONTA MESA" -> "CONTA MESA")
     const anUsuario = s => { const x = String(s || '').match(/^(.+?)\s+[IE]\s+(.+)$/); return (x ? x[2] : String(s || '')).trim(); };
     async function anHistorico(base, id) {
       let html = '';
@@ -7286,7 +7286,7 @@
       if (cats.has('nome')) {
         const vn = vc.ValidacaoNome || {}, nome = (cli && cli.nome) || vn.DadoProposta || '', a = anNomeNorm(nome), b = anNomeNorm(vn.DadoBiro);
         // nome incompleto/abreviado: todas as palavras da proposta aparecem, na mesma ordem, no nome da Receita
-        // (ex.: 5508, "LOUISIANA CASTILHO" x "LOUISIANA CASTILHO REGO")
+        // (ex.: 5508, faltava o último sobrenome)
         const pa = a.split(' '), pb = b.split(' ');
         let k = 0; pb.forEach(w => { if (k < pa.length && w === pa[k]) k++; });
         const faltam = k === pa.length && pb.length > pa.length ? pb.filter(w => !pa.includes(w)) : null;
@@ -10470,7 +10470,7 @@
       const comEncerrar = h => [...h.querySelectorAll('button')].some(b => b.getAttribute('aria-label') === 'Encerrar' || /^encerrar$/i.test(b.textContent.trim()));
       return vis.find(comEncerrar) || vis[0] || fora[0] || null;
     };
-    // telefones escritos no topo, só números (5511945448365) ou formatados (+55 (11) 94544-8365)
+    // telefones escritos no topo, só números (5511912345678) ou formatados (+55 (11) 91234-5678)
     const telefonesAbertos = () => {
       const h = cabecalho(), t = h ? h.innerText : '';
       const achados = [...(t.match(/\b\d{10,13}\b/g) || []), ...(t.match(/(?:\+?55[\s-]?)?\(?\b\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}\b/g) || [])];
@@ -10545,7 +10545,7 @@
         const quem = card.querySelector('.bg-message-from-customer') ? 'Cliente' : card.querySelector('.bg-message-from-employee') ? 'Atendente' : 'Sistema';
         const bloco = card.closest('.flex-column') || card;
         const texto = card.innerText.replace(/\s+\n/g, '\n').trim();
-        const meta = bloco.innerText.replace(card.innerText, '').replace(/\s+/g, ' ').trim();   // "Arthur - 7 novembro, 2026 10:33"
+        const meta = bloco.innerText.replace(card.innerText, '').replace(/\s+/g, ' ').trim();   // "Atendente - 7 novembro, 2026 10:33"
         return { quem, texto, meta };
       }).filter(m => m.texto).slice(todas ? 0 : -CONFIG.RD_MAX_MENSAGENS);
     }
@@ -10586,7 +10586,7 @@
       }
       return '';
     };
-    // números de 11 dígitos com cara de CPF mas com o dígito verificador errado (cliente digitou errado, ex.: 18448492370):
+    // números de 11 dígitos com cara de CPF mas com o dígito verificador errado (cliente digitou errado, ex.: 12345678900):
     // também vão para o ER, depois dos CPFs válidos. Ficam de fora os que parecem celular (DDD + 9...), a não ser que a
     // mensagem fale em "cpf"; e os pedaços de números maiores (linha digitável de boleto, código de barras, protocolo:
     // dígitos colados antes ou depois por ponto/espaço). No máximo 3, sem repetir.
@@ -10837,7 +10837,7 @@
         const r = await erReq(a, { lngProposta: proposta });
         if (!r.ok || !r.texto || erLogin(r.texto)) continue;
         const v = erRotulo(erDoc(r.texto), 'digitador');
-        if (v) return v.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "4144175588 LUCAS S. LINERES - XP ..." -> "LUCAS S. LINERES"
+        if (v) return v.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "0000000000 VENDEDOR A. EXEMPLO - XP ..." -> "VENDEDOR A. EXEMPLO"
       }
       return '';
     }
