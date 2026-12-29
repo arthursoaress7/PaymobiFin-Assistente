@@ -2161,7 +2161,7 @@
             <div id="mf-contas-corpo">
             <div id="mf-contas"></div>
             <div class="mf-grade" style="margin-top:8px">
-              <input id="mf-conta-apelido" type="text" placeholder="Nome da conta (ex.: Caio Mesa)" autocomplete="off">
+              <input id="mf-conta-apelido" type="text" placeholder="Nome da conta (ex.: Conta da Mesa)" autocomplete="off">
               <input id="mf-conta-usuario" type="text" placeholder="Usuário de login" autocomplete="off" spellcheck="false">
             </div>
             <div style="display:flex;gap:6px;margin-top:8px">
@@ -3421,14 +3421,14 @@
       const n = Number(m[1].replace(',', '.'));
       return isNaN(n) ? null : n.toFixed(2).replace('.', ',') + '%';
     };
-    // "(11) 91437-7547" / "(11) 973546966 - " / "+55 11 ..." -> "(11) 973546966" (formato da planilha); "() -" = vazio
+    // "(11) 91234-5678" / "(11) 912345678 - " / "+55 11 ..." -> "(11) 912345678" (formato da planilha); "() -" = vazio
     const fmtTelefone = t => {
       let d = String(t).replace(/\D/g, '');
       if (d.length > 11 && d.startsWith('55')) d = d.slice(2);
       return d.length === 10 || d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : null;
     };
     // telefone brasileiro informado pelo funcionário: valida DDD e celular (9 dígitos começando por 9) e devolve no
-    // formato que a planilha já usa, "(11) 921539364". '' = não é um telefone válido (o texto digitado não é alterado).
+    // formato que a planilha já usa, "(11) 912345678". '' = não é um telefone válido (o texto digitado não é alterado).
     const telDigitos = t => {
       let d = String(t || '').replace(/\D/g, '');
       if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
@@ -3524,7 +3524,7 @@
         if (!vendedor) vendedor = acharRotulo(doc, 'Digitador');
         if (!valor) valor = acharRotulo(doc, 'Valor', 'Garantias');
       }
-      if (vendedor) vendedor = vendedor.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "4144175588 LUCAS S. LINERES - XP ..." -> "LUCAS S. LINERES"
+      if (vendedor) vendedor = vendedor.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "0000000000 VENDEDOR A. EXEMPLO - XP ..." -> "VENDEDOR A. EXEMPLO"
       // proposta sem digitador (ex.: 5558, incluída pela WEBAPI, sem vendedor de loja): o rótulo "Digitador" está na página
       // e vazio (<dt>Digitador</dt><dd> </dd>). Não é falha de leitura: o vendedor sai N/A e a fila segue (antes ficava como
       // falha e parava em "3 de 4"). Só vale com o <dd> vazio de verdade: rótulo não encontrado continua sendo falha.
@@ -3557,7 +3557,7 @@
        No sistema, a aba Cliente é carregada por objMesaAnalise.MesaAnaliseDados('Cliente'), que faz
        GET strCaminhoSistema + '/MesaCredito/MesaAnaliseCliente?lngProposta=N' e põe o HTML em #divMesaAnaliseDados.
        O script faz a MESMA requisição (uma por proposta, nada fica da anterior) e lê o bloco #divDetalhePropostaCadastro:
-         <td><small> Email</small><br><b> &nbsp;</b></td>   <td><small> Telefone 1</small><br><b>(11) 964577660 - </b></td>
+         <td><small> Email</small><br><b> &nbsp;</b></td>   <td><small> Telefone 1</small><br><b>(11) 912345678 - </b></td>
        O valor é o <b> da MESMA célula do rótulo; <b> vazio/&nbsp; = sem dado (nunca lê a célula vizinha).
        O CPF do bloco é guardado para conferir com o CPF do motor (garante que os dados são da proposta certa). */
     async function dadosCliente(base, id) {
@@ -4750,7 +4750,7 @@
       return antes[antes.length - 1] || cands[0] || null;
     };
     // conta ativa: procura o usuário (ou o apelido) cadastrado no topo/menu da página — nunca nas tabelas de propostas
-    // usuário logado, no topo do menu lateral: <div id="divNomeCliente"><p>ARTHUR MESA</p><a><i class="fa fa-user"></i> ARTHURMESA</a>
+    // usuário logado, no topo do menu lateral: <div id="divNomeCliente"><p>CONTA EXEMPLO</p><a><i class="fa fa-user"></i> CONTAEXEMPLO</a>
     const usuarioLogado = () => {
       const box = document.querySelector('#divNomeCliente');
       if (!box) return null;
@@ -5333,7 +5333,7 @@
         const d1 = ngValor('vencimento_original'), d2 = ngValores.antecipa_varias ? ngValor('vencimento_final') : '';
         return d1 && d2 ? d1 + ' a ' + d2 : d1;
       }
-      if (k === 'primeiro_nome') {   // "ADRIANO PEREIRA SILVA" -> "Adriano"
+      if (k === 'primeiro_nome') {   // "CLIENTE EXEMPLO DA SILVA" -> "Cliente"
         const w = String(ngValores.nome || '').trim().split(/\s+/)[0] || '';
         return w ? w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1).toLocaleLowerCase('pt-BR') : '';
       }
@@ -6651,7 +6651,7 @@
       });
       return o;
     };
-    // "5170086580 - GUILHERME A. MELO-XP ITAQUERA AT" -> "GUILHERME A. MELO"; "5051394680 - JULIA - XP MAUA AT" -> "JULIA"
+    // "0000000000 - VENDEDOR A. EXEMPLO-XP ITAQUERA AT" -> "VENDEDOR A. EXEMPLO"; "0000000000 - VENDEDOR - XP MAUA AT" -> "VENDEDOR"
     const pdVendedor = u => String(u || '').replace(/^\d+\s*-\s*/, '').split(/\s*-\s*/)[0].trim();
     // Lojista "XPANSE NEGOCIOS LTDA - 000004" + Loja "XPANSE - ITAQUERA - 0009" -> "XPANSE NEGOCIOS LTDA - ITAQUERA"
     const pdLoja = (lojista, loja) => {
@@ -6975,7 +6975,7 @@
       return dias <= CONFIG.AN_KYC_DIAS ? { st: 'ok', det: 'sem o ícone 🚫 da BMP na Fila de Propostas' }
         : { st: 'nc', det: 'sem o ícone 🚫 na Fila hoje, mas a proposta é de ' + dataProp + ' e o ícone some com o tempo: não dá para confirmar' };
     }
-    // nome igual depois de tirar acento e espaço repetido ("WASHINGTON  MARTINS" x "WASHINGTON MARTINS")
+    // nome igual depois de tirar acento e espaço repetido ("CLIENTE  EXEMPLO" x "CLIENTE EXEMPLO")
     const anNomeNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
     function anConferir(ctx) {
       const L = [];
@@ -7018,7 +7018,7 @@
       const simil = rg => 'similaridade ' + (rg.Similaridade || '?') + '%' + (rg.DadoBiro && rg.DadoProposta && rg.DadoBiro !== rg.DadoProposta
         ? ' (proposta: ' + rg.DadoProposta + ' · Receita: ' + rg.DadoBiro + ')' : '');
       // Nome e nascimento: o lado da "proposta" é o dado ATUAL do ER (aba Cliente), não o que o MobFacil recebeu: a loja pode
-      // corrigir depois da análise sem o motor rodar de novo (ex.: 5585 GIOVANE -> GIOVANI, 5591 28/05 -> 28/06). Sem a aba
+      // corrigir depois da análise sem o motor rodar de novo (ex.: 5585, uma letra do nome; 5591, o mês do nascimento). Sem a aba
       // Cliente, vale o que o MobFacil recebeu. A Receita é sempre o DadoBiro do MobFacil.
       const cli = ctx.cliente && ctx.cliente.ok ? ctx.cliente : null;
       const vn = vc && vc.ValidacaoNome;
@@ -7204,8 +7204,8 @@
     }
     /* ---------- aprovação manual: histórico, motivo da derivação e motivo da aprovação ----------
        Histórico (aba Histórico da Mesa): INCLUSAO* = inclusão; APROVADA = aprovada por um analista (manual); só
-       APROVADOR = aprovação automática; EFETIVACAO = efetivação. Usuário "ROBERTOTAS I ROBERTO MASTER" -> "ROBERTO MASTER". */
-    // "LOGIN I NOME" / "LOGIN E NOME" (o login pode ter espaço: "CAIO MESA E CAIO MESA" -> "CAIO MESA")
+       APROVADOR = aprovação automática; EFETIVACAO = efetivação. Usuário "LOGINEXEMPLO I ANALISTA EXEMPLO" -> "ANALISTA EXEMPLO". */
+    // "LOGIN I NOME" / "LOGIN E NOME" (o login pode ter espaço: "CONTA MESA E CONTA MESA" -> "CONTA MESA")
     const anUsuario = s => { const x = String(s || '').match(/^(.+?)\s+[IE]\s+(.+)$/); return (x ? x[2] : String(s || '')).trim(); };
     async function anHistorico(base, id) {
       let html = '';
@@ -7286,7 +7286,7 @@
       if (cats.has('nome')) {
         const vn = vc.ValidacaoNome || {}, nome = (cli && cli.nome) || vn.DadoProposta || '', a = anNomeNorm(nome), b = anNomeNorm(vn.DadoBiro);
         // nome incompleto/abreviado: todas as palavras da proposta aparecem, na mesma ordem, no nome da Receita
-        // (ex.: 5508, "LOUISIANA CASTILHO" x "LOUISIANA CASTILHO REGO")
+        // (ex.: 5508, faltava o último sobrenome)
         const pa = a.split(' '), pb = b.split(' ');
         let k = 0; pb.forEach(w => { if (k < pa.length && w === pa[k]) k++; });
         const faltam = k === pa.length && pb.length > pa.length ? pb.filter(w => !pa.includes(w)) : null;
@@ -10470,7 +10470,7 @@
       const comEncerrar = h => [...h.querySelectorAll('button')].some(b => b.getAttribute('aria-label') === 'Encerrar' || /^encerrar$/i.test(b.textContent.trim()));
       return vis.find(comEncerrar) || vis[0] || fora[0] || null;
     };
-    // telefones escritos no topo, só números (5511945448365) ou formatados (+55 (11) 94544-8365)
+    // telefones escritos no topo, só números (5511912345678) ou formatados (+55 (11) 91234-5678)
     const telefonesAbertos = () => {
       const h = cabecalho(), t = h ? h.innerText : '';
       const achados = [...(t.match(/\b\d{10,13}\b/g) || []), ...(t.match(/(?:\+?55[\s-]?)?\(?\b\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}\b/g) || [])];
@@ -10545,7 +10545,7 @@
         const quem = card.querySelector('.bg-message-from-customer') ? 'Cliente' : card.querySelector('.bg-message-from-employee') ? 'Atendente' : 'Sistema';
         const bloco = card.closest('.flex-column') || card;
         const texto = card.innerText.replace(/\s+\n/g, '\n').trim();
-        const meta = bloco.innerText.replace(card.innerText, '').replace(/\s+/g, ' ').trim();   // "Arthur - 7 novembro, 2026 10:33"
+        const meta = bloco.innerText.replace(card.innerText, '').replace(/\s+/g, ' ').trim();   // "Atendente - 7 novembro, 2026 10:33"
         return { quem, texto, meta };
       }).filter(m => m.texto).slice(todas ? 0 : -CONFIG.RD_MAX_MENSAGENS);
     }
@@ -10586,7 +10586,7 @@
       }
       return '';
     };
-    // números de 11 dígitos com cara de CPF mas com o dígito verificador errado (cliente digitou errado, ex.: 18448492370):
+    // números de 11 dígitos com cara de CPF mas com o dígito verificador errado (cliente digitou errado, ex.: 12345678900):
     // também vão para o ER, depois dos CPFs válidos. Ficam de fora os que parecem celular (DDD + 9...), a não ser que a
     // mensagem fale em "cpf"; e os pedaços de números maiores (linha digitável de boleto, código de barras, protocolo:
     // dígitos colados antes ou depois por ponto/espaço). No máximo 3, sem repetir.
@@ -10837,7 +10837,7 @@
         const r = await erReq(a, { lngProposta: proposta });
         if (!r.ok || !r.texto || erLogin(r.texto)) continue;
         const v = erRotulo(erDoc(r.texto), 'digitador');
-        if (v) return v.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "4144175588 LUCAS S. LINERES - XP ..." -> "LUCAS S. LINERES"
+        if (v) return v.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();   // "0000000000 VENDEDOR A. EXEMPLO - XP ..." -> "VENDEDOR A. EXEMPLO"
       }
       return '';
     }
@@ -11381,11 +11381,11 @@
   /* ================= PAINEL DE NEGOCIAÇÃO NO RD (rn): PARCELA JÁ =================
      Painel sobre o RD Atendimento (docs/painel-rd/). Partes: Conversa (rnConversa*), Dados (rnDados*) e Tela (rnTela*).
      Lê a conversa, sugere o que buscar, mostra a ficha e as parcelas do ER (só com GET e só no clique) e monta o acordo
-     para copiar. O acordo fica só em memória: copiar não registra no histórico nem envia à equipe.
+     para copiar. O acordo fica só em memória. A exceção é o Fôlego fechado: ao copiar, vai para o histórico (rnHistorico), sem o CPF.
      Fica em Shadow DOM: o CSS do RD não muda o painel e o do painel não muda o RD. Visual: DESIGN.md.
      Guarda só a moldura: GM 'rnPos' { x, y }, 'rnTam' { w, h } (null = medida padrão) e 'rnMin' (minimizado). */
   /* rn:puro:inicio (contas sem tela, testadas em tests/painel-rd-tela.test.mjs) */
-  const RN_TELA = { LARGURA: 360, LARG_MIN: 300, LARG_MAX: 720, ALT_MIN: 240, FOLGA: 8, PASSO: 16, TOPO: 80 };   // px
+  const RN_TELA = { LARGURA: 360, LARG_MIN: 300, LARG_MAX: 720, ALT_MIN: 240, ALT_PRESO: 420, FOLGA: 8, PASSO: 16, TOPO: 80 };   // px. ALT_PRESO: abaixo disso, o cabeçalho e o rodapé rolam junto
   const rnTelaEntre = (v, min, max) => Math.max(min, Math.min(max, v));
   // valores salvos: o que não for válido vira o padrão
   const rnTelaPosSalva = p => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
@@ -11687,8 +11687,8 @@
       return f;
     }
 
-    /* Simulador do novo contrato (Tabela Price). Saldo = prestação atual x parcelas não pagas.
-       A "a partir da parcela" não entra na conta. Arredonda aos centavos uma vez, no fim. */
+    /* Simulador do novo contrato (Tabela Price). Saldo = soma das parcelas não pagas: a prestação atual x quantidade ou, se
+       elas têm valores diferentes, o valor de cada uma. A "a partir da parcela" não entra na conta. Arredonda uma vez, no fim. */
     const calcularPrestacao = (saldo, quantidade) => Math.round(saldo * TAXA / (1 - Math.pow(1 + TAXA, -quantidade)));
     // Menor quantidade cuja prestação cabe no valor pedido, com uma a menos e uma a mais
     function sugerirQuantidade(saldo, valorPedido) {
@@ -11698,19 +11698,24 @@
     }
     // parciais: a escolha de cada parcela paga em parte: 'descartar' (não paga, valor cheio), 'paga' (sai do saldo) ou vazio (falta escolher).
     // parcelasPagas não conta as parciais. Só afeta o cálculo.
+    // valores: o de cada parcela não paga, da lista do ER. Se a quantidade não bate com a do contrato, vale a prestação atual para todas.
     // tipo: inteiro, apartir ou especificas (somente atraso). A entrada é a 1ª parcela e não abate o saldo. Vazia, vale uma parcela.
-    function simularContrato({ tipo, parciais = [], prestacaoAtual, totalParcelas, parcelasPagas, quantidade = null, valorPedido = null, entrada = null }) {
+    function simularContrato({ tipo, parciais = [], prestacaoAtual, valores = null, totalParcelas, parcelasPagas, quantidade = null, valorPedido = null, entrada = null }) {
       if (!tipo) return { motivo: 'tipo' };
       if (tipo === 'especificas') return { motivo: 'atraso' };
       const faltam = [], inteiro = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
-      if (!(Number.isInteger(prestacaoAtual) && prestacaoAtual > 0)) faltam.push('Prestação atual');
+      const temPrestacao = Number.isInteger(prestacaoAtual) && prestacaoAtual > 0;
+      if (!temPrestacao && !valores) faltam.push('Prestação atual');
       if (!inteiro(totalParcelas, 1, MAX_PARCELAS)) faltam.push('Total de parcelas do contrato (1 a 240)');
       if (!inteiro(parcelasPagas, 0, MAX_PARCELAS - 1) || (inteiro(totalParcelas, 1, MAX_PARCELAS) && parcelasPagas >= totalParcelas)) faltam.push('Parcelas pagas (menos que o total)');
       if (faltam.length) return { faltam };
       const pagas = parcelasPagas + parciais.filter(x => x === 'paga').length;
       if (parciais.some(x => x !== 'descartar' && x !== 'paga')) return { escolher: true };
       if (pagas >= totalParcelas) return { faltam: ['Sem parcelas a renegociar: todas contam como pagas'] };
-      const naoPagas = totalParcelas - pagas, saldo = prestacaoAtual * naoPagas, conta = { saldo, naoPagas, pagas, ...(valorPedido > 0 && { sugestao: sugerirQuantidade(saldo, valorPedido) }) };
+      const naoPagas = totalParcelas - pagas, vs = valores && valores.length === naoPagas ? valores : null;
+      if (!vs && !temPrestacao) return { faltam: ['Prestação atual'] };
+      const saldo = vs ? vs.reduce((x, y) => x + y, 0) : prestacaoAtual * naoPagas, menor = vs && Math.min(...vs), maior = vs && Math.max(...vs);
+      const conta = { saldo, naoPagas, pagas, ...(menor !== maior && { menor, maior }), ...(valorPedido > 0 && { sugestao: sugerirQuantidade(saldo, valorPedido) }) };
       if (quantidade != null && !inteiro(quantidade, 2, MAX_PARCELAS)) faltam.push('Quantidade de parcelas (2 a 240)');
       if (entrada != null && !(Number.isInteger(entrada) && entrada > 0)) faltam.push('Valor da entrada válido (ou deixe vazio)');
       if (faltam.length) return { ...conta, faltam };
@@ -11718,8 +11723,14 @@
       const prestacao = calcularPrestacao(saldo, quantidade), valorEntrada = entrada == null ? prestacao : entrada;
       return { ...conta, taxa: TAXA, quantidade, prestacao, entrada: valorEntrada, semEntrada: entrada == null, entradaMenor: valorEntrada < prestacao, total: valorEntrada + (quantidade - 1) * prestacao };
     }
-    // FPD: 1ª parcela vencida e nenhum pagamento em nenhuma, nem parcial. Sem a lista, fica em branco. (O painel atual olha só o saldo da 1ª.)
-    const calcularFpd = (parcelas, hoje) => !parcelas || !parcelas.length ? '' : parcelas[0].venc < hoje && !parcelas.some(p => p.pago > 0) ? 'SIM' : 'NÃO';
+    // FPD: 1ª parcela vencida e nenhum pagamento em nenhuma, nem parcial. (O painel atual olha só o saldo da 1ª.)
+    // Fica em branco quando não dá para saber: sem a lista ou, sem pagamento nenhum, sem a 1ª parcela ou o vencimento dela.
+    function calcularFpd(parcelas, hoje) {
+      if (!parcelas || !parcelas.length) return '';
+      if (parcelas.some(p => p.pago > 0)) return 'NÃO';
+      const primeira = parcelas.find(p => p.num === 1);
+      return !primeira || !ehData(primeira.venc) ? '' : primeira.venc < hoje ? 'SIM' : 'NÃO';
+    }
     // Conferência com o Excel: só a prestação, aos centavos.
     function conferirExcel(prestacao, digitado) {
       if (!String(digitado || '').trim()) return { situacao: 'vazio' };
@@ -11756,7 +11767,7 @@
       parcela_negociada: ['Parcela(s) negociada(s) (nº: 3 ou 8, 9 e 10)', 'texto'], vencimento: ['Vencimento', 'data'], valor_pago_parcial: ['Valor pago agora (parcial)', 'moeda'],
       data_pagamento: ['Data de pagamento', 'data'], valor_total_juros: ['Valor total com juros', 'moeda'], valor_restante: ['Valor restante', 'moeda'], data_restante: ['Data do valor restante', 'data'],
       quebra_acordo: ['Houve quebra de acordo', 'check'], valor_pago_anterior: ['Pago anteriormente sobre a parcela', 'moeda'], data_pago_anterior: ['Data do pagamento anterior', 'data'],
-      tratamento: ['Tratamento', 'select', [['Senhor', 'Senhor'], ['Senhora', 'Senhora']]], prazo_dias_uteis: ['Validade (dias úteis)', 'num'], incluir_ted: ['Incluir conta TED', 'check'],
+      tratamento: ['Tratamento', 'select', [['', '(escolha)'], ['Senhor', 'Senhor'], ['Senhora', 'Senhora']]], prazo_dias_uteis: ['Validade (dias úteis)', 'num'], incluir_ted: ['Incluir conta TED', 'check'],
       data_envio: ['Data do envio da proposta', 'data'], data_1pag: ['Data 1° pagamento', 'data'], vencimentos: ['Vencimento(s)', 'data'], parcelas_negociadas: ['Parcela(s) negociadas', 'texto'],
       qtd_parcelas_neg: ['Quantidade de parcelas', 'num'], pag_entrada: ['Pagamento da entrada', 'select', SNN], boleto_disp: ['Boleto disponibilizado', 'select', SNN],
       contrato_novo: ['Número contrato novo', 'texto'], data_reneg: ['Data renegociação', 'data'], regua: ['Procedimento na régua', 'select', [['', '(em branco)'], ['SIM', 'SIM'], ['Não foi necessário', 'Não foi necessário']]],
@@ -11998,14 +12009,76 @@
       if (faltam.length) return { faltam, linhas: [] };
       return { faltam, linhas: linhas.map((l, i) => ({ acao: 'Pagamento Parcela ' + dois(i + 1) + '/' + dois(linhas.length), valor: l.valor, pago: i ? 'N/A' : a.mod === 'entrada' ? pagoEntrada(a) : emReais(l.valor), venc: l.venc, situacao: i ? 'Em Aberto' : 'Efetivado (Entrada)', baixa: '', quebra: '' })) };
     }
+    // os textos como vão para a planilha: o que a pessoa escreveu ou, sem mexer, o automático
+    function textosPlanilha(a) {
+      const auto = frases(a), tx = k => (a.tx[k] != null ? a.tx[k] : auto[k] || '').replace(/\s*\n\s*/g, ' ').trim();
+      return { pedido: tx('pedido'), acordo: tx('acordo'), parcela: tx('parcela') };
+    }
     // aba: neg (1 linha, 30 colunas) ou ren (1 linha por parcela, 27 colunas)
     function linhasPlanilha(a, aba, plano) {
-      const auto = frases(a), tx = k => (a.tx[k] != null ? a.tx[k] : auto[k] || '').replace(/\s*\n\s*/g, ' ').trim();
-      const cel = (k, l) => k.startsWith('t:') ? tx(k.slice(2)) : k === 'p:valor' ? emReais(l.valor) : k === 'p:venc' ? dataBr(l.venc) : k.startsWith('p:') ? l[k.slice(2)] || '' : valor(a, k);
+      const textos = textosPlanilha(a);
+      const cel = (k, l) => k.startsWith('t:') ? textos[k.slice(2)] : k === 'p:valor' ? emReais(l.valor) : k === 'p:venc' ? dataBr(l.venc) : k.startsWith('p:') ? l[k.slice(2)] || '' : valor(a, k);
       return (aba === 'neg' ? [{}] : plano).map(l => COLUNAS[aba].map(([, k]) => cel(k, l)));
     }
     const paraColar = linhas => linhas.map(l => l.map(s => /[\n\t"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s).join('\t')).join('\n');
-    return { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, emDias, emMeses, diaDe, mesNoDia, datasAcordo, diaVencimento, vencimentos, nomeData, datasVazias, problemasDatas, calcularPrestacao, sugerirQuantidade, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, SN, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, MODELOS, OBRIG_CLIENTE, ROT_PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, parcelasTxt, faixas, valor, montarTexto, rotulo, saldoFolego, faltando, avisosPedido, datasLiberado, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, linhasPlanilha, paraColar, MAX_PARCELAS, SNN };
+    return { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, emDias, emMeses, diaDe, mesNoDia, datasAcordo, diaVencimento, vencimentos, nomeData, datasVazias, problemasDatas, calcularPrestacao, sugerirQuantidade, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, SN, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, MODELOS, OBRIG_CLIENTE, ROT_PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, parcelasTxt, faixas, valor, montarTexto, rotulo, saldoFolego, faltando, avisosPedido, datasLiberado, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, textosPlanilha, linhasPlanilha, paraColar, MAX_PARCELAS, SNN };
+  })();
+
+  /* ---- Histórico: o Fôlego fechado no RD ----
+     Mesma chave (GM 'mfAcordos') e mesmo formato do painel do ER (atRegistrar e hsRevisar): lá o acordo aparece em "acordos em aberto", e é o
+     painel do ER que envia à equipe. O CPF nunca entra. Nada é sobrescrito: cada mudança vira uma revisão, com o valor anterior.
+     Aqui só a conta: quem lê e grava é a tela. */
+  const rnHistorico = (() => {
+    const { CAMPOS, BLOCOS, MODALIDADES, bruto, telefone, valor, textosPlanilha } = rnAcordo;
+    const VERSAO = 1, VALIDADE = 30 * 24 * 3600 * 1000;   // 30 dias, como no painel do ER
+    const SITUACOES = { realizado: 'Acordo realizado', finalizado: 'Acordo finalizado', pendente: 'Solicitação pendente', nao_concluido: 'Não concluída', anulado: 'Anulado' };
+    // só estes campos são gravados: cliente, cobrança, planilha e Fôlego. Todos existem no painel do ER. O CPF fica de fora
+    const GRAVA = new Set([...Object.values(BLOCOS).flat(), ...MODALIDADES.folego.campos, 'tratamento', 'prazo_dias_uteis', 'incluir_ted'].filter(k => k !== 'cpf'));
+    const nomeModalidade = m => (MODALIDADES[m] || {}).nome || m || '';
+
+    function conteudo(a, plano) {
+      const valores = {};
+      for (const [k, v] of Object.entries(a.v)) if (GRAVA.has(k) && v !== '' && v != null && v !== false) valores[k] = typeof v === 'string' ? v.slice(0, 600) : v;
+      return { tipo: 'renegociacao', modalidade: a.mod, status: 'realizado', cliente: { nome: valor(a, 'nome'), proposta: bruto(a, 'proposta'), contato: telefone(a.v.contato) }, valores, textos: textosPlanilha(a),
+        plano: plano.map(({ acao, valor: v, pago, venc, situacao, baixa, quebra }) => ({ acao, valor: v, pago, venc, situacao, baixa, quebra })) };
+    }
+    // o que o registro já tinha e este painel não preenche continua lá
+    const aplicar = (x, novo) => ({ ...x, ...novo, valores: { ...Object.fromEntries(Object.entries(x.valores || {}).filter(([k]) => !GRAVA.has(k))), ...novo.valores } });
+    function mudancas(x, y) {
+      const l = [], ver = (campo, de, para) => { de = String(de == null ? '' : de); para = String(para == null ? '' : para); if (de !== para) l.push({ campo, de: de.slice(0, 200), para: para.slice(0, 200) }); };
+      const tx = x.textos || {}, ty = y.textos || {}, vx = x.valores || {}, vy = y.valores || {}, px = x.plano || [], py = y.plano || [];
+      ver('Situação', SITUACOES[x.status] || x.status, SITUACOES[y.status] || y.status);
+      ver('Modalidade', nomeModalidade(x.modalidade), nomeModalidade(y.modalidade));
+      ver('Número de contato', x.cliente.contato, y.cliente.contato);
+      ver('Nome', x.cliente.nome, y.cliente.nome);
+      for (const [k, t] of [['pedido', 'Pedido do cliente'], ['acordo', 'Acordo Realizado'], ['parcela', 'A partir de qual parcela']]) ver(t, tx[k], ty[k]);
+      for (const k of new Set([...Object.keys(vx), ...Object.keys(vy)])) if (GRAVA.has(k) && !['nome', 'contato'].includes(k)) ver(CAMPOS[k][0], vx[k], vy[k]);
+      if (JSON.stringify(px) !== JSON.stringify(py)) l.push({ campo: 'Parcelas da renegociação', de: px.length + ' linha(s)', para: py.length + ' linha(s)' });
+      return l;
+    }
+    /* base: o que está salvo. novo: conteudo(). meu: { id, rev } do registro que este acordo já fez.
+       escolha: a resposta da pessoa, { fazer: 'atualizar' ou 'novo', id, rev }. sorte: texto aleatório para os ids.
+       Devolve { situacao } e, quando há o que gravar, { base, id, rev }. */
+    function juntar(base, novo, { meu, escolha, agora, por, porNome, sorte }) {
+      if (base != null && (base.versao | 0) > VERSAO) return { situacao: 'versao' };
+      if (base != null && !Array.isArray(base.itens)) return { situacao: 'erro' };   // não entende o que está salvo: não escreve por cima
+      const itens = base ? base.itens : [], rev = x => x.rev || 1, gravar = (lista, r, situacao) => ({ situacao, base: { ...base, versao: VERSAO, itens: lista }, id: r.id, rev: rev(r) });
+      const mesmos = itens.filter(x => x && typeof x.id === 'string' && x.cliente && x.cliente.proposta === novo.cliente.proposta && x.status !== 'anulado' && agora - (x.atualizadoEm || x.criadoEm || 0) <= VALIDADE)
+        .sort((x, y) => (y.atualizadoEm || 0) - (x.atualizadoEm || 0));
+      const igual = mesmos.find(x => !mudancas(x, aplicar(x, novo)).length);
+      if (igual) return { situacao: 'igual', id: igual.id, rev: rev(igual) };
+      // atualiza sem perguntar só o registro deste acordo, e só se ninguém mexeu nele depois
+      const o = escolha && escolha.fazer === 'atualizar' ? escolha : meu, alvo = o && mesmos.find(x => x.id === o.id && rev(x) === o.rev);
+      if (alvo && !(escolha && escolha.fazer === 'novo')) {
+        const depois = aplicar(alvo, novo), r = { ...depois, revisoes: [...(alvo.revisoes || []), { id: 'rv' + agora.toString(36) + sorte.slice(0, 3), em: agora, por, porNome, motivo: 'Atualizado pelo Parcela Já (RD)', mudancas: mudancas(alvo, depois) }],
+          rev: rev(alvo) + 1, atualizadoEm: agora, atualizadoPor: por, atualizadoPorNome: porNome };
+        return gravar(itens.map(x => x === alvo ? r : x), r, 'atualizado');
+      }
+      if (mesmos.length && !(escolha && escolha.fazer === 'novo')) return { situacao: 'perguntar', existente: mesmos[0] };
+      const r = { id: 'ac' + agora.toString(36) + sorte, ...novo, obs: '', criadoEm: agora, criadoPor: por, criadoPorNome: porNome, atualizadoEm: agora, atualizadoPor: por, atualizadoPorNome: porNome, rev: 1, revisoes: [] };
+      return gravar([...itens, r], r, 'novo');
+    }
+    return { SITUACOES, nomeModalidade, conteudo, mudancas, juntar };
   })();
   /* rn:puro:fim */
 
@@ -12036,7 +12109,7 @@
 .pj-botao--icone.pj-botao--p{width:32px;padding:0}
 .pj-botao[aria-disabled=true]{background:var(--superficie-alta);color:var(--tinta-suave);border-color:transparent;cursor:not-allowed}
 .pj-campo{display:grid;gap:4px;min-width:0;align-content:start}
-.pj-campo>label{font:600 13px/18px var(--font-sans)}
+.pj-campo>label,.rn-rotulo{font:600 13px/18px var(--font-sans)}
 .pj-entrada{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--borda-controle);border-radius:var(--raio-m);background:var(--superficie);color:var(--tinta);font:400 15px/22px var(--font-sans)}
 .pj-entrada::placeholder{color:var(--tinta-suave);opacity:1}
 .pj-entrada[aria-invalid=true]{border-color:var(--perigo);box-shadow:inset 0 0 0 1px var(--perigo)}
@@ -12053,6 +12126,8 @@
 .pj-aviso .pj-botao{margin-top:8px}
 .pj-aviso--alerta{background:var(--alerta-fundo)}.pj-aviso--alerta>.pj-ic{color:var(--alerta)}
 .pj-aviso--perigo{background:var(--perigo-fundo)}.pj-aviso--perigo>.pj-ic{color:var(--perigo)}
+.pj-aviso--p{gap:var(--espaco-2);padding:var(--espaco-2) var(--espaco-3);font-size:13px;line-height:18px}
+.pj-aviso--p>.pj-ic{margin-top:0}.pj-aviso--p strong{display:inline}
 /* vw e vh só aqui e no botão de reabrir: limitam à janela. O layout interno responde à largura do painel (@container, no fim). */
 .pj-painel{container-type:inline-size;display:flex;flex-direction:column;width:${RN_TELA.LARGURA}px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);border:2px solid var(--dourado);border-radius:var(--raio-g);background:var(--superficie);box-shadow:var(--sombra-2);overflow:hidden}
 /* A moldura guarda a posição; as alças ficam por fora do contorno, fora dos botões e da rolagem. */
@@ -12072,8 +12147,21 @@
 .pj-painel__topo button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:var(--raio-p);background:none;color:inherit;cursor:pointer}
 .pj-painel__topo button:hover{background:var(--verde-profundo)}
 /* Próprias do painel de negociação */
-.rn-corpo{display:grid;gap:var(--espaco-4);padding:var(--espaco-4);overflow:auto;min-height:0}
-.rn-corpo>*{min-width:0}
+/* Em colunas (flex): num grid, o que fica preso não sai da própria linha */
+.rn-corpo{--lado:var(--espaco-4);flex:1 1 auto;display:flex;flex-direction:column;gap:var(--espaco-4);min-height:0;padding:0 var(--lado);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--borda-controle) transparent}
+.rn-corpo>*{flex:none;min-width:0}
+.rn-corpo>:first-child{margin-top:var(--lado)}.rn-corpo>:last-child{margin-bottom:var(--lado)}
+/* Presos: quem é o cliente e a etapa, em cima; a ação principal, embaixo */
+.rn-cabeca,.rn-passos{position:sticky;z-index:1;display:grid;gap:var(--espaco-2);padding:var(--espaco-3) var(--lado);background:var(--superficie)}
+.rn-corpo>.rn-cabeca{top:0;margin:0 calc(-1*var(--lado));padding-bottom:var(--espaco-2);border-bottom:1px solid var(--borda)}
+.rn-corpo>.rn-passos{bottom:0;margin:auto calc(-1*var(--lado)) 0;border-top:1px solid var(--borda)}
+.rn-baixo .rn-cabeca,.rn-baixo .rn-passos{position:static}
+.rn-cabeca strong,.rn-cabeca .pj-ajuda{display:block;font-weight:400;overflow-wrap:anywhere}
+.rn-cabeca strong{font-weight:600}
+.rn-botoes,.rn-botoes>[data-vivo]{display:flex;flex-wrap:wrap;gap:var(--espaco-2)}
+.rn-botoes>[data-vivo],.rn-botoes .pj-botao{flex:1}
+.rn-botoes .rn-lado{flex:none;padding-inline:var(--espaco-3)}
+.rn-botoes .pj-ajuda--erro{flex-basis:100%}
 .rn-busca{display:grid;grid-template-columns:96px minmax(0,1fr) 72px;gap:var(--espaco-2)}
 .rn-busca .pj-entrada,.rn-busca>.pj-botao{padding-inline:var(--espaco-2)}
 .rn-busca>.pj-botao{align-self:end}
@@ -12109,20 +12197,23 @@
 .rn-so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Acordo */
 .rn-bloco h5{margin:var(--espaco-1) 0 0;font:600 15px/22px var(--font-sans)}
-.rn-corpo>h4.rn-titulo{margin:0;font:700 17px/24px var(--font-sans);outline:none}
+.rn-corpo .rn-titulo{margin:0;font:700 17px/24px var(--font-sans);outline:none}
+.rn-topico{flex-wrap:wrap;row-gap:0}
+.rn-linha>h5{margin:0}
 .rn-linha>strong{min-width:0;font-weight:600;overflow-wrap:anywhere}
 .rn-larga{width:100%}
 .rn-obrig{color:var(--perigo)}
 .rn-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-1) var(--espaco-2)}
-.rn-grade>.pj-campo,.rn-plano .pj-campo{grid-template-columns:minmax(0,1fr)}
-.rn-grade>.pj-campo{grid-row:span 3;grid-template-rows:subgrid;row-gap:var(--espaco-1)}
+.rn-grade>.pj-campo,.rn-campos>.pj-campo{grid-template-columns:minmax(0,1fr)}
+.rn-grade>.pj-campo{grid-row:span 3;grid-template-rows:subgrid;row-gap:var(--espaco-1);margin-bottom:var(--espaco-2)}
+.rn-grade{margin-bottom:calc(-1*var(--espaco-2))}
 [data-vivo]:empty{display:none}
 .rn-bloco>.pj-selo{justify-self:start}
-.rn-conta b{font-weight:inherit;white-space:nowrap}
 .rn-grade>.pj-campo>label{align-self:end}
 .rn-grade .rn-cheia{grid-column:1/-1}
-textarea.pj-entrada{display:block;resize:vertical}
-.rn-grade .pj-entrada,.rn-plano .pj-entrada{min-width:0;padding-inline:var(--espaco-2)}
+/* O texto aparece inteiro, sem rolagem dentro da rolagem. Navegador sem field-sizing: vale o rows */
+textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
+.rn-grade .pj-entrada,.rn-campos .pj-entrada,.rn-qtd .pj-entrada{min-width:0;padding-inline:var(--espaco-2)}
 .pj-entrada[readonly]{background:var(--superficie-alta)}
 .rn-marcar{display:flex;align-items:center;gap:var(--espaco-2);min-height:32px;cursor:pointer}
 .rn-marcar input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--acao)}
@@ -12131,24 +12222,36 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-etapas button:hover{background:var(--superficie-alta)}
 .rn-etapas button[aria-current=step]{background:var(--acao);border-color:var(--acao);color:var(--sobre-acao)}
 .rn-etapas button[aria-disabled=true]{border:1px dashed var(--borda);background:var(--superficie);color:var(--tinta-suave);cursor:not-allowed}
-.rn-etapas b{font-weight:600}.rn-etapas span{display:none}
+.rn-etapas b{font-weight:600}
+/* o número em um círculo, para “5 Parcelas” não parecer quantidade */
+.rn-etapas [aria-current=step] b{display:inline-block;width:18px;border-radius:var(--raio-pilula);background:var(--sobre-acao);color:var(--acao)}
 .rn-segmento{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--espaco-1);padding:var(--espaco-1);border-radius:var(--raio-m);background:var(--superficie-alta)}
 .rn-segmento button{min-width:0;min-height:36px;padding:4px;border:1px solid transparent;border-radius:var(--raio-p);background:none;color:var(--tinta);font:600 13px/18px var(--font-sans);cursor:pointer}
 .rn-segmento button[aria-pressed=true]{border-color:var(--borda-controle);background:var(--superficie)}
 .rn-dobra{border:1px solid var(--borda);border-radius:var(--raio-m)}
-.rn-dobra>summary{padding:var(--espaco-2) var(--espaco-3);border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);cursor:pointer}
+.rn-dobra>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--espaco-1);padding:var(--espaco-2) var(--espaco-2) var(--espaco-2) var(--espaco-3);border-radius:var(--raio-m);font:600 15px/22px var(--font-sans);list-style:none;cursor:pointer}
+.rn-dobra>summary::-webkit-details-marker{display:none}
+.rn-dobra>summary .pj-ajuda{font-weight:400}
+.rn-dobra>summary>.pj-ic,.rn-resumo>.pj-ic{color:var(--tinta-suave)}
+.rn-dobra[open]>summary>.pj-ic,.rn-aberta>.rn-resumo>.pj-ic{transform:rotate(180deg)}
 .rn-dobra>summary:hover{background:var(--superficie-alta)}
 .rn-dobra>.rn-bloco,.rn-dobra>ol{padding:var(--espaco-1) var(--espaco-3) var(--espaco-3)}
 .rn-falta{margin:var(--espaco-1) 0 0;padding-left:var(--espaco-4)}
 .rn-com-copia{display:flex;align-items:center;gap:var(--espaco-1)}
 .rn-com-copia .pj-botao{flex:none}
-.rn-conta{display:grid;gap:var(--espaco-1);padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta);font-variant-numeric:tabular-nums}
 .rn-venc,.rn-plano,.rn-conferir{margin:0;padding:0;list-style:none}
 .rn-venc li{display:grid;grid-template-columns:1fr auto auto;font-size:13px;line-height:18px;gap:var(--espaco-2);padding-block:var(--espaco-1);border-top:1px solid var(--borda)}
 .rn-venc li>:last-child{text-align:right}
-.rn-plano,.rn-conferir{display:grid;gap:var(--espaco-2)}
-.rn-plano li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-2);padding:var(--espaco-3);border:1px solid var(--borda);border-radius:var(--raio-m)}
-.rn-plano li>:first-child{grid-column:1/-1}
+.rn-conferir{display:grid;gap:var(--espaco-2)}
+/* Plano: cada linha é um resumo que abre os campos */
+.rn-plano{border:1px solid var(--borda);border-radius:var(--raio-m);overflow:hidden}
+.rn-plano li+li{border-top:1px solid var(--borda)}
+.rn-resumo{display:grid;grid-template-columns:18px 78px 72px minmax(0,1fr) 18px;gap:var(--espaco-1) var(--espaco-2);align-items:center;width:100%;min-height:40px;padding:var(--espaco-2) var(--espaco-3);border:0;background:none;color:var(--tinta);font:400 13px/18px var(--font-sans);text-align:left;cursor:pointer}
+.rn-resumo:hover,.rn-aberta>.rn-resumo{background:var(--superficie-alta)}
+.rn-resumo:focus-visible{outline-offset:-2px}
+.rn-campos{display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--espaco-2);padding:var(--espaco-2) var(--espaco-3) var(--espaco-3)}
+.rn-aberta>.rn-campos{display:grid}
+.rn-campos>:first-child{grid-column:1/-1}
 .rn-colunas,.rn-conferir dl{margin:0;font-size:13px;line-height:18px}
 .rn-colunas dt,.rn-conferir dt{color:var(--tinta-suave)}
 .rn-colunas dd,.rn-conferir dd{margin:0;overflow-wrap:anywhere}
@@ -12156,10 +12259,10 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-conferir li{padding-top:var(--espaco-2);border-top:1px solid var(--borda)}
 .rn-conferir strong{font-weight:600}
 .rn-conferir dl{display:grid;grid-template-columns:1fr 1fr;gap:var(--espaco-1) var(--espaco-2)}
-.rn-passos{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--espaco-2);padding-top:var(--espaco-3);border-top:1px solid var(--borda)}
 .rn-frase{margin:0}
 .rn-frase b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.rn-inicio{justify-self:start;margin-left:-8px}
+.rn-borda{margin-right:calc(-1*var(--espaco-3))}
+.rn-frase .pj-botao{min-height:24px;margin-block:-3px;padding:0 var(--espaco-1);vertical-align:baseline}
 .rn-resultado{display:grid;gap:var(--espaco-1);padding:var(--espaco-3);border-radius:var(--raio-m);background:var(--superficie-alta);font-variant-numeric:tabular-nums}
 .rn-resultado strong{font:700 17px/24px var(--font-sans)}
 .rn-resultado strong span{white-space:nowrap}
@@ -12174,6 +12277,12 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-opcoes b{font-weight:600}
 .rn-opcoes span{white-space:nowrap;font-variant-numeric:tabular-nums}
 [data-vivo]>*+.pj-aviso{margin-top:var(--espaco-2)}
+/* No rodapé: o que a cópia faz ou fez */
+[data-vivo=retorno]{display:flex;flex-wrap:wrap;align-items:center;gap:var(--espaco-1) var(--espaco-2)}
+[data-vivo=retorno]>.pj-aviso,[data-vivo=retorno]>.pj-ajuda{flex:1 0 100%;margin-top:0}
+[data-vivo=retorno]>[data-acao=novo]{margin-left:auto}
+.rn-respostas{display:flex;flex-wrap:wrap;gap:0 var(--espaco-2)}
+.rn-qtd{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:var(--espaco-2);align-items:center}
 .rn-escolha button{align-content:start;gap:2px;padding:var(--espaco-2) 4px}
 [data-vivo]>.rn-bloco+.rn-bloco,[data-vivo]>.rn-bloco+.pj-ajuda,[data-vivo]>.rn-frase+.rn-frase{margin-top:var(--espaco-2)}
 .rn-escolha{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:var(--espaco-2);padding:0;background:none}
@@ -12186,16 +12295,24 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-dados{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--espaco-4)}
 .rn-valores{grid-template-columns:3fr 2fr 2fr 3fr}
 .rn-grade{grid-template-columns:repeat(3,minmax(0,1fr))}
-.rn-etapas b{display:none}.rn-etapas span{display:inline}
-.rn-plano li{grid-template-columns:5fr 3fr 4fr 5fr 3fr;padding:0;border:0}
-.rn-plano li>:first-child{grid-column:auto}
-.rn-plano li+li label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.rn-plano .pj-entrada{padding-inline:var(--espaco-2);font-size:13px}
+.rn-etapas [aria-current=step] b,.rn-etapas b{display:none}
+.rn-resumo{grid-template-columns:18px 96px 96px minmax(0,1fr) 18px}
+.rn-campos{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rn-qtd{grid-template-columns:auto 96px;justify-content:start}
 .rn-conferir dl{grid-template-columns:repeat(4,1fr)}
+}
+/* Painel com menos de 560px: só a etapa atual diz o nome, e voltar e avançar viram ícones */
+@container (max-width:555.98px){
+.rn-etapas button:not([aria-current=step]) span,.rn-lado span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rn-etapas [aria-current=step]{flex:none;padding-inline:var(--espaco-2) var(--espaco-3)}
+.rn-etapas [aria-current=step] span{margin-left:var(--espaco-1)}
+.rn-botoes .rn-lado{width:40px;padding:0}
 }
 /* Painel com menos de 340px: 336px de conteúdo mais 4px de contorno. */
 @container (max-width:335.98px){
-.rn-corpo{padding:var(--espaco-3)}
+.rn-corpo{--lado:var(--espaco-3)}
+.rn-borda{margin-right:calc(-1*var(--espaco-2))}
+.rn-segmento{gap:0}
 .rn-busca,.rn-lista li,.rn-valores,.rn-grade,.rn-colunas div{grid-template-columns:minmax(0,1fr)}
 .pj-botao{white-space:normal}
 .rn-colunas div{gap:0}
@@ -12203,9 +12320,11 @@ textarea.pj-entrada{display:block;resize:vertical}
 .rn-conferir dl{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
 .rn-segmento button{padding-inline:0;overflow-wrap:anywhere}
 .rn-venc li{display:flex;flex-wrap:wrap;justify-content:space-between}
-.rn-plano li{padding:var(--espaco-2)}
-.rn-plano .pj-entrada{padding-inline:var(--espaco-1);font-size:13px}
-.rn-passos .pj-botao{flex:1 1 auto}
+.rn-resumo{grid-template-columns:18px minmax(0,1fr) auto 18px;padding-inline:var(--espaco-2)}
+.rn-resumo>:nth-child(4){grid-column:2/4;grid-row:2}
+.rn-resumo>.pj-ic{grid-column:4;grid-row:1}
+.rn-campos{padding:var(--espaco-2)}
+.rn-campos .pj-entrada{padding-inline:var(--espaco-1);font-size:13px}
 .rn-dados div{grid-template-columns:minmax(0,1fr) 32px;gap:0 var(--espaco-2);padding-block:var(--espaco-1)}
 .rn-dados dt{grid-column:1}.rn-dados dd{grid-column:1;padding-block:0}
 .rn-dados .pj-botao{grid-column:2;grid-row:1/3}
@@ -12233,6 +12352,9 @@ textarea.pj-entrada{display:block;resize:vertical}
       ajustes: '<path d="M3 6h9"/><path d="M18 6h3"/><path d="M3 12h3"/><path d="M12 12h9"/><path d="M3 18h9"/><path d="M18 18h3"/><circle cx="15" cy="6" r="3"/><circle cx="9" cy="12" r="3"/><circle cx="15" cy="18" r="3"/>',
       menos: '<path d="M5 12h14"/>',
       abrir: '<path d="m18 15-6-6-6 6"/>',
+      baixo: '<path d="m6 9 6 6 6-6"/>',
+      volta: '<path d="m15 18-6-6 6-6"/>',
+      vai: '<path d="m9 18 6-6-6-6"/>',
       ok: '<path d="M20 6 9 17l-5-5"/>',
       alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
       info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
@@ -12269,11 +12391,19 @@ textarea.pj-entrada{display:block;resize:vertical}
     // pos e tam guardam o que a pessoa escolheu; aqui só a exibição se ajusta à janela (o CSS limita o tamanho)
     function posicionar() {
       const alvo = painel.hidden ? reabrir : moldura;
-      painel.style.width = tam.w ? tam.w + 'px' : ''; painel.style.height = tam.h ? tam.h + 'px' : '';
+      painel.style.width = tam.w ? tam.w + 'px' : ''; painel.style.height = tam.h ? tam.h + 'px' : ''; painel.style.maxHeight = '';
       const r = alvo.getBoundingClientRect(), p = rnTelaCaber(pos, r, janela());
       alvo.style.left = p.x + 'px'; alvo.style.top = p.y + 'px';
       if (alvo !== moldura) return;
+      folgas();
       alcas.forEach(a => { a.setAttribute('aria-valuenow', Math.round(a.dataset.alca === 'b' ? r.height : r.width)); a.setAttribute('aria-valuetext', `${Math.round(r.width)} por ${Math.round(r.height)} pixels`); });
+    }
+    // o cabeçalho e o rodapé presos não podem cobrir o campo em foco. Painel baixo: rolam junto
+    const presa = el => !!el && getComputedStyle(el).position === 'sticky';
+    function folgas() {
+      painel.classList.toggle('rn-baixo', painel.offsetHeight < RN_TELA.ALT_PRESO);
+      const alt = s => (presa($(s)) ? $(s).offsetHeight + RN_TELA.FOLGA : 0);
+      corpo.style.scrollPadding = `${alt('.rn-cabeca')}px 0 ${alt('.rn-passos')}px`;
     }
     function minimizar(sim, foco) {
       moldura.hidden = painel.hidden = sim; reabrir.hidden = !sim; posicionar();
@@ -12308,6 +12438,9 @@ textarea.pj-entrada{display:block;resize:vertical}
     };
     const aviso = (v, titulo, texto, botao, acao = 'buscar') => `<div class="pj-aviso pj-aviso--${v}" role="${v === 'perigo' ? 'alert' : 'status'}">${ic(v === 'informacao' ? 'info' : 'alerta')}
       <div><strong>${titulo}</strong>${texto}${botao ? `${texto ? '<br>' : ''}<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="${acao}">${botao}</button>` : ''}</div></div>`;
+    const avisoContrato = () => `<div class="pj-aviso pj-aviso--p" role="status">${ic('info')}<div><strong>Dados do contrato original (ER).</strong> Se o contrato já foi renegociado, estes valores não valem: consulte a régua.</div></div>`;
+    // Rodapé: preso embaixo, com a ação principal sempre à vista. "antes" fica acima dos botões
+    const rodape = (botoes, antes = '') => `<div class="rn-passos">${antes}<div class="rn-botoes">${botoes}</div></div>`;
     const copiar = (rotulo, valor) => `<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copiar="${esc(valor)}" data-rotulo="${rotulo}" aria-label="Copiar ${rotulo}" title="Copiar ${rotulo}">${ic('copiar')}</button>`;
     const selo = s => !s ? '' : rnDadosEfetivada(s) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}${esc(s)}</span>` : `<span class="pj-selo">${ic('fechado')}${esc(s)}</span>`;
     const sugerido = tipo => { const s = (conversa && conversa.sugestao) || {}; return (tipo === 'CPF' ? s.cpf : tipo === 'Proposta' ? s.proposta : '') || ''; };
@@ -12343,14 +12476,12 @@ textarea.pj-entrada{display:block;resize:vertical}
         <tbody role="rowgroup">${ps.map(p => `<tr role="row"><th role="rowheader">${p.num}</th>${cel('Vencimento', ngData(p.venc) || nada('Não informado'))}${cel('Valor original (R$)', p.valor == null ? nada('Não informado') : semCifra(p.valor), 1)}${cel('Data pagto.', ngData(p.dataPg) || nada('Sem data'))}${cel('Valor pago (R$)', pagou(p) ? semCifra(p.valorPg) : nada('Sem pagamento'), 1)}</tr>`).join('')}</tbody></table></div>`;
     }
     function htmlParcelas() {
-      const r = e.cliente.parcelas, ocupado = e.parc === 'buscando', protocolo = 'A consulta abre um protocolo no ER.';
+      const r = e.cliente.parcelas;
       if (e.parc === 'contas') return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4><span class="pj-ajuda">Este CPF tem ${e.contas.length} contas no CAC. Cada conta aberta gera um protocolo no ER.</span>
         <ul class="rn-lista">${e.contas.map((c, i) => `<li><div><strong>Conta ${esc(c.conta)}</strong><br><span class="pj-ajuda">${esc(c.texto)}</span></div><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-conta="${i}" aria-label="Abrir conta ${esc(c.conta)}">Abrir</button></li>`).join('')}</ul></div>`;
-      if (!r) {
-        const erro = e.erroParc && ERROS_PARC[e.erroParc], repetir = erro && erro[3];
-        return `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${erro ? aviso(erro[0], erro[1], e.erroParc === 'avisoEr' ? esc(e.textoParc) : erro[2], repetir, 'parcelas') : ''}
-          ${repetir ? '' : `<button type="button" class="pj-botao pj-botao--secundario" data-acao="parcelas"${ocupado || !e.cliente.cpf ? ' aria-disabled="true"' : ''} aria-describedby="rn-protocolo">${ocupado ? 'Consultando parcelas…' : 'Ver parcelas'}</button>
-          <span class="pj-ajuda" id="rn-protocolo">${e.cliente.cpf ? protocolo : 'Sem o CPF do cadastro, não dá para consultar as parcelas.'}</span>`}</div>`;
+      if (!r) {   // "Ver parcelas" fica no rodapé
+        const erro = ERROS_PARC[e.erroParc];
+        return erro ? `<div class="rn-bloco"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${aviso(erro[0], erro[1], e.erroParc === 'avisoEr' ? esc(e.textoParc) : erro[2], erro[3], 'parcelas')}</div>` : '';
       }
       const k = r.contratos[e.contrato], n = r.contratos.length, s = k.resumo, atraso = +s.parcelasAtraso > 0;
       const v = (rotulo, valor) => `<div><dt>${rotulo}</dt><dd>${valor || '—'}</dd>${valor ? copiar(rotulo.toLowerCase(), valor) : ''}</div>`;
@@ -12365,13 +12496,22 @@ textarea.pj-entrada{display:block;resize:vertical}
     function htmlFicha() {
       const c = e.cliente, linhas = [['CPF', c.cpf, 1], ['Proposta', c.proposta, 1], ['Data', c.data, 1], ['IMEI', c.imei, 1], ['Filial', c.filial], ['Vendedor', c.vendedor]];
       const faltam = linhas.filter(l => !l[1]).map(l => (l[0] === 'CPF' || l[0] === 'IMEI' ? l[0] : l[0].toLowerCase()));
-      return `<div class="rn-linha"><span class="pj-ajuda">Busca: ${e.tipo} ${esc(e.valor)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="nova">Nova busca</button></div>${avisoOutraConversa(e.conversa, 'Esta ficha')}
-        ${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
+      return `<div class="rn-linha"><span class="pj-ajuda">Busca: ${e.tipo} ${esc(e.valor)}</span><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="nova">Nova busca</button></div>${avisoOutraConversa(e.conversa, 'Esta ficha')}
+        ${avisoContrato()}
         ${c.cpf ? '' : aviso('alerta', 'CPF não conferido', 'O cadastro do ER não trouxe o CPF. Confirme quem é o cliente antes de continuar.')}
         <div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1">${esc(c.nome) || 'Nome não informado'}</h4>${c.nome ? copiar('nome', c.nome) : ''}</div><div>${selo(c.situacao)}</div>
         <dl class="rn-dados">${linhas.map(([r, v, n]) => `<div><dt>${r}</dt><dd class="${n ? 'pj-num' : ''}">${esc(v) || '<span class="rn-so-leitor">Não informado</span>'}</dd>${v ? copiar(r, v) : ''}</div>`).join('')}</dl>
-        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlParcelas()}${htmlIniciar()}${htmlContato()}
-        <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>`;
+        ${faltam.length ? `<span class="pj-ajuda">O ER não informou: ${faltam.join(', ')}.</span>` : ''}${c.avisos.map(t => `<span class="pj-ajuda">${esc(t)}</span>`).join('')}</div>${htmlParcelas()}${htmlContato()}
+        <span class="pj-ajuda">Fonte: ER, contrato original. Consultado às ${e.hora}.</span>${htmlPassosFicha()}`;
+    }
+    // Ficha: primeiro as parcelas; com elas, começa ou retoma o acordo. Com “Tentar de novo” no aviso ou a lista de contas, nada aqui
+    function htmlPassosFicha() {
+      const k = contratoNaTela(), meu = a && a.cliente === e.cliente && (!k || k.id === a.contratoId), erro = ERROS_PARC[e.erroParc];
+      const ver = !e.cliente.parcelas && e.parc !== 'contas' && !(erro && erro[3]), ocupado = e.parc === 'buscando';
+      const botao = (acao, texto, segundo, resto = '') => `<button type="button" class="pj-botao${segundo ? ' pj-botao--secundario' : ''}" data-acao="${acao}"${resto}>${texto}</button>`;
+      const botoes = (ver ? botao('parcelas', ocupado ? 'Consultando parcelas…' : 'Ver parcelas', meu, (ocupado || !e.cliente.cpf ? ' aria-disabled="true"' : '') + ' aria-describedby="rn-protocolo"') : '')
+        + (meu ? botao('continuar', 'Continuar acordo') : k ? botao('iniciar', 'Iniciar acordo') : '');
+      return botoes && rodape(botoes, ver ? `<span class="pj-ajuda" id="rn-protocolo">${!e.cliente.cpf ? 'Sem o CPF do cadastro, não dá para consultar as parcelas.' : (meu ? '' : 'Veja as parcelas para iniciar um acordo. ') + 'A consulta abre um protocolo no ER.'}</span>` : '');
     }
     function ajudaContato() {
       if (e.contatoMao) return 'Digitado por você.';
@@ -12390,7 +12530,10 @@ textarea.pj-entrada{display:block;resize:vertical}
     const nomeEtapa = k => ETAPAS.find(x => x[0] === k)[1];
     const config = { limite: LIMITE_PADRAO }; // só em memória: guardar depende da D8 do plano
     let emConfig = false;
-    let a = null; // acordo em andamento; sobrevive à ficha e à troca de conversa
+    let a = null;           // acordo na tela; sobrevive à ficha
+    let guardados = [];     // acordos fora da tela, um por conversa. Só em memória: somem ao recarregar a página
+    let listaAberta = false; // "Acordos em andamento" mostra outros clientes: só abre no clique
+    let pergunta = null;    // { de: o acordo que pode ser descartado, motivo, depois }
 
     // Chave PIX e conta: as cadastradas no painel do ER (GM 'negPagamento'), só leitura
     const dadosPagamento = () => { const p = GM_getValue('negPagamento', {}) || {}; return { chave_pix: p.pix, banco: p.banco, agencia: p.agencia, conta: p.conta }; };
@@ -12402,20 +12545,21 @@ textarea.pj-entrada{display:block;resize:vertical}
       const aberta = p => (p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0), pago = p => p.valorPg || (aberta(p) && p.valor != null && p.saldo != null ? Math.max(0, p.valor - p.saldo) : aberta(p) ? 0 : p.valor || 0);
       const total = num(s.totalParcelas), pg = dadosPagamento(), inicial = num(s.ultimaVencida || s.parcelaAtual);
       const v = { proposta: c.proposta, nome: c.nome, cpf: c.cpf, imei: c.imei, data_proposta: isoBr(c.data), filial: c.filial, atendente: c.vendedor, contato: e.contato, quem_negociou: 'Paymobi', data_contato: hoje,
-        valor_parcela: String(s.valorParcela || '').replace('R$ ', ''), fpd: calcularFpd(ps.map(p => ({ venc: p.venc, pago: pago(p) })), hoje), parcelas_atraso: num(s.parcelasAtraso), parcelas_atraso_lista: faixas(ps.filter(p => p.dias > 0 && aberta(p)).map(p => p.num)), dias_atraso: num(s.diasAtraso), vencimento_antigo: isoBr(s.vencMaisAntigo),
+        valor_parcela: String(s.valorParcela || '').replace('R$ ', ''), fpd: calcularFpd(ps.map(p => ({ num: p.num, venc: p.venc, pago: pago(p) })), hoje), parcelas_atraso: num(s.parcelasAtraso), parcelas_atraso_lista: faixas(ps.filter(p => p.dias > 0 && aberta(p)).map(p => p.num)), dias_atraso: num(s.diasAtraso), vencimento_antigo: isoBr(s.vencMaisAntigo),
         vencimento_contrato: s.periodoVenc || '', parcela_atual: num(s.parcelaAtual), parcela_inicial: inicial, abrangencia_tipo: inicial ? 'apartir' : '', parcela_negociada: num(s.parcelaAtual), vencimento: isoBr(s.vencParcelaAtual),
         data_acordo: hoje, data_escolhida: hoje, data_pagamento: hoje, // a pessoa confere
-        responsavel: String(GM_getValue('equipeNome', '') || '').trim(), formalizou: 'SIM', tratamento: 'Senhor', prazo_dias_uteis: '5', incluir_ted: !!(pg.banco || pg.conta), pix_enviado: '' };
+        responsavel: String(GM_getValue('equipeNome', '') || '').trim(), formalizou: 'SIM', tratamento: '', prazo_dias_uteis: '5', incluir_ted: !!(pg.banco || pg.conta), pix_enviado: '' };
       a = { mod: 'entrada', res: 'solicitou', v, total: +total || 0,
-        get limite() { return config.limite; }, get pagamento() { return dadosPagamento(); },
+        limite: config.limite, get pagamento() { return dadosPagamento(); },
         doEr: new Set(['data_proposta', 'filial', 'atendente', 'fpd'].filter(x => v[x])), corrigir: false, tx: {}, plano: [], base: '',
-        cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
-        listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
-        dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '' } };
+        cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, linhas: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
+        semLista: !ps.length, renegAuto: '', historico: {}, listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
+        dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '',
+          abertas: ps.filter(aberta).map(({ num, valor }) => ({ num, valor })), valorParcela: v.valor_parcela } };
       aplicarDatas();
     }
     // Entrada e 2ª parcela saem da regra do limite. Mudou a data escolhida, a do acordo ou o limite: recalcula.
-    const regraDatas = () => datasAcordo({ acordo: a.v.data_acordo, escolhida: a.v.data_escolhida, limite: config.limite });
+    const regraDatas = () => datasAcordo({ acordo: a.v.data_acordo, escolhida: a.v.data_escolhida, limite: a.limite });
     function aplicarDatas() {
       const d = regraDatas();
       a.v.data_entrada = d.entrada || ''; a.v.proximo_vencimento = d.segunda || '';
@@ -12424,20 +12568,33 @@ textarea.pj-entrada{display:block;resize:vertical}
     }
     // As datas do Liberado seguem a regra até serem alteradas. Valor e quantidade nunca vêm do pedido.
     function espelhar(k) { const s = a.v[ACEITAS[k]] || ''; if (!bruto(a, k) || bruto(a, k) === a.espelho[k]) a.v[k] = a.espelho[k] = s; }
-    const retrato = () => JSON.stringify([a.mod, a.res, a.v, a.plano, a.tx]);
-    const pendente = () => !!a && a.copiado !== retrato();
+    const retrato = (x = a) => JSON.stringify([x.mod, x.res, x.v, x.plano, x.tx]);
+    const pendente = (x = a) => !!x && x.copiado !== retrato(x);
 
     /* Simulador: os campos seguem o contrato e o pedido até serem alterados aqui. */
     const SIM = { compra: ['Valor da compra (opcional)', 'moeda'], pagas: ['Parcelas pagas', 'num'], prestacao: ['Prestação atual', 'moeda'], total: ['Total de parcelas', 'num'], venc: ['1º vencimento atual', 'data'],
       quantidade: ['Qtd. de parcelas', 'num'], entrada: ['Valor da entrada', 'moeda'], entradaData: ['Data da entrada', 'data'], segunda: ['Data da 2ª parcela', 'data'] };
     const EXCEL = [['pagas', 'Qtd Parc Pagas'], ['prestacao', 'Prestação'], ['total', 'Qtd. de parcelas atual'], ['venc', '1º vencimento atual'], ['quantidade', 'Qtd. de parcelas nova'], ['entradaData', '1º vencimento novo']];
-    const simOrigem = () => ({ ...a.dadosContrato, prestacao: a.v.valor_parcela, quantidade: a.v.quantidade_parcelas, entrada: a.v.valor_entrada, entradaData: a.v.data_entrada, segunda: a.v.proximo_vencimento });
+    // Parcelas em aberto com valores diferentes: a conta soma cada uma. Corrigiu a prestação, aqui ou no Pedido: ela vale para todas.
+    // Sem o valor de alguma parcela, também: o painel avisa.
+    const semValorEr = () => a.dadosContrato.abertas.some(p => !(p.valor > 0));
+    const prestacaoPedido = () => bruto(a, 'valor_parcela') !== a.dadosContrato.valorParcela;
+    function valoresAbertos(escolhas) {
+      const l = a.dadosContrato.abertas;
+      return !l.length || semValorEr() || prestacaoPedido() || 'prestacao' in a.sim ? null : l.filter(p => escolhas[p.num] !== 'paga').map(p => p.valor);
+    }
+    // a prestação das parcelas em aberto, que pode não ser a da 1ª ('' = valores diferentes)
+    function prestacaoAberta() {
+      const vs = new Set(a.dadosContrato.abertas.map(p => p.valor));
+      return !vs.size || semValorEr() || prestacaoPedido() ? a.v.valor_parcela : vs.size === 1 ? semCifrao([...vs][0]) : '';
+    }
+    const simOrigem = () => ({ ...a.dadosContrato, prestacao: prestacaoAberta(), quantidade: a.v.quantidade_parcelas, entrada: a.v.valor_entrada, entradaData: a.v.data_entrada, segunda: a.v.proximo_vencimento });
     const simValor = k => String((k in a.sim ? a.sim[k] : simOrigem()[k]) || '').trim();
     const simRetrato = () => JSON.stringify([Object.keys(SIM).map(simValor), a.escolhas]); // sem o "a partir da": ele não muda a conta
     const parciais = () => a.dadosContrato.parciais;
     function simCalcular(qtd = simValor('quantidade'), escolhas = a.escolhas) {
       const n = k => simValor(k) ? (/^\d+$/.test(simValor(k)) ? +simValor(k) : NaN) : null, ent = simValor('entrada');
-      const r = simularContrato({ tipo: a.v.abrangencia_tipo, parciais: parciais().map(p => escolhas[p.num]), prestacaoAtual: centavos(simValor('prestacao')), totalParcelas: n('total'), parcelasPagas: n('pagas'), quantidade: qtd ? (/^\d+$/.test(qtd) ? +qtd : NaN) : null,
+      const r = simularContrato({ tipo: a.v.abrangencia_tipo, parciais: parciais().map(p => escolhas[p.num]), prestacaoAtual: centavos(simValor('prestacao')), valores: valoresAbertos(escolhas), totalParcelas: n('total'), parcelasPagas: n('pagas'), quantidade: qtd ? (/^\d+$/.test(qtd) ? +qtd : NaN) : null,
         valorPedido: centavos(a.v.valor_parcela_acordo), entrada: ent ? (centavos(ent) || 0) : null });
       const datas = [simValor('entradaData'), simValor('segunda')];
       r.vazias = datasVazias(datas); r.datas = problemasDatas(datas, a.v.data_acordo);
@@ -12470,6 +12627,12 @@ textarea.pj-entrada{display:block;resize:vertical}
       const c = calculada(); if (c == null) return;
       a.v.aceita_valor_parcela = semCifrao(c); a.valorMao = false;
     }
+    // "Data renegociação" é a do comprovante: acompanha a data da entrada paga, até ser alterada
+    function aplicarReneg() {
+      const nova = a.mod === 'entrada' && ehData(a.v.paga_data) ? a.v.paga_data : '';
+      if (bruto(a, 'data_reneg') === a.renegAuto) a.v.data_reneg = nova;
+      a.renegAuto = nova;
+    }
     function atualizarPago() { // "Valor Pago" da 1ª linha acompanha a entrada paga, se não foi alterado na linha
       const l = a.plano[0], novo = pagoEntrada(a);
       if (a.mod !== 'entrada' || !l) return;
@@ -12496,21 +12659,22 @@ textarea.pj-entrada{display:block;resize:vertical}
     }
     function campo(k, rot, obrig, depois = '') {
       const [r, tipoCampo, op] = CAMPOS[k], id = 'ac-' + k, fixo = a.doEr.has(k), tipo = fixo && tipoCampo === 'select' ? 'texto' : tipoCampo;
-      const ajuda = { parcela_inicial: 'Vai para a planilha. Não muda o cálculo.', data_acordo: 'Vem com hoje: confira. Não vai para a planilha.', data_escolhida: 'Vem com hoje: confira.', data_pagamento: 'Vem com hoje: confira.', pix_enviado: 'Hoje, ao copiar. Pode ser alterado.', fpd: fixo ? 'Calculado pelas parcelas.' : 'Sem a lista de parcelas: preencha.' }[k];
+      const ajuda = { parcela_inicial: 'Vai para a planilha. Não muda o cálculo.', data_acordo: 'Vem com hoje: confira. Não vai para a planilha.', data_escolhida: 'Vem com hoje: confira.', data_pagamento: 'Vem com hoje: confira.', pix_enviado: 'Hoje, ao copiar. Pode ser alterado.', fpd: fixo ? 'Calculado pelas parcelas.' : a.semLista ? 'Sem a lista de parcelas: preencha.' : 'O ER não trouxe a 1ª parcela ou o vencimento dela: preencha.', data_reneg: a.renegAuto && 'Vem com a data da entrada paga: confira.' }[k];
       if (ajuda) depois += `<span class="pj-ajuda">${ajuda}</span>`;
       else if (!fixo && ['data_proposta', 'filial', 'atendente'].includes(k)) depois += '<span class="pj-ajuda">O ER não trouxe: preencha.</span>';
       if (tipo === 'check') return `<label class="rn-marcar rn-cheia"><input type="checkbox" id="${id}" data-v="${k}"${a.v[k] ? ' checked' : ''}>${rot || r}</label>`;
       return `<div class="pj-campo${tipo === 'area' || k === 'abrangencia_tipo' ? ' rn-cheia' : ''}"><label for="${id}">${rot || r}${obrig ? '&nbsp;<span class="rn-obrig">*</span>' : ''}</label>${entradaHtml(id, `data-v="${k}"`, tipo, op, a.v[k], (obrig ? 'aria-required="true"' : '') + (fixo ? ' readonly' : ''))}${depois}</div>`;
     }
     const grade = (ks, obrig = []) => `<div class="rn-grade">${ks.map(k => campo(k, rotulo(a, k), obrig.includes(k))).join('')}</div>`;
-    const dobra = (id, titulo, dentro, aberto) => `<details class="rn-dobra" data-dobra="${id}"${(id in a.abertos ? a.abertos[id] : aberto) ? ' open' : ''}><summary>${titulo}</summary><div class="rn-bloco">${dentro}</div></details>`;
+    const dobra = (id, titulo, dentro, aberto) => `<details class="rn-dobra" data-dobra="${id}"${(id in a.abertos ? a.abertos[id] : aberto) ? ' open' : ''}><summary><span>${titulo}</span>${ic('baixo')}</summary><div class="rn-bloco">${dentro}</div></details>`;
     // Exceção: recolhida e vazia. Com valor, o título mostra qual é.
-    const dobraEntrada = (campoHtml, v) => dobra('entrada', `Entrada diferente da parcela${v ? ': ' + esc(v) : ' (opcional)'}`, campoHtml, !!v);
+    const OPCIONAL = ' <span class="pj-ajuda">(opcional)</span>';
+    const dobraEntrada = (campoHtml, v) => dobra('entrada', 'Entrada diferente da parcela' + (v ? ': ' + esc(v) : OPCIONAL), campoHtml, !!v);
     // Uma parcela só: não é renegociação
     const umaParcela = q => +q === 1 ? aviso('alerta', 'Uma parcela só não é renegociação', 'Use a Campanha do Fôlego.', 'Mudar para o Fôlego', 'folego') : '';
-    function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; } // como no painel atual: limpa as parcelas e os textos
+    function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; aplicarReneg(); } // como no painel atual: limpa as parcelas e os textos
     const vivo = k => `<div data-vivo="${k}">${VIVO[k]()}</div>`;
-    const faltaCliente = () => [...['proposta', 'nome', 'cpf'].filter(k => !valor(a, k)).map(k => CAMPOS[k][0]), ...(bruto(a, 'contato') && !telefone(a.v.contato) ? ['Número de contato válido (DDD + número) ou deixe em branco'] : [])];
+    const faltaCliente = (x = a) => [...['proposta', 'nome', 'cpf'].filter(k => !valor(x, k)).map(k => CAMPOS[k][0]), ...(bruto(x, 'contato') && !telefone(x.v.contato) ? ['Número de contato válido (DDD + número) ou deixe em branco'] : [])];
 
     /* Partes que se atualizam enquanto a pessoa digita, sem redesenhar os campos */
     const VIVO = {
@@ -12520,13 +12684,14 @@ textarea.pj-entrada{display:block;resize:vertical}
       datasPedido() { const d = regraDatas(); return d.erro ? faltaHtml('Confira as datas', avisosPedido(a)) : d.entrada ? textoLimite(d) + ` <span class="pj-ajuda">Entrada em ${dataBr(d.entrada)} e 2ª parcela em ${dataBr(d.segunda)}.</span>` + faltaHtml('Confira as datas', avisosPedido(a)) : ''; },
       conta() {
         const r = simCalcular(), p = r.escolher ? +simValor('pagas') : r.pagas, txt = p ? p + (p === 1 ? ' paga' : ' pagas') : 'nenhuma paga', n = parciais().length;
-        if (r.escolher) return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b> e <b>${n} com pagamento parcial</b>.</p>`;
-        if (r.saldo == null) return faltaHtml('Para simular, corrija', r.faltam || []);
-        return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b>. Renegociando ${r.naoPagas}: <b>${r.naoPagas} x ${emReais(r.saldo / r.naoPagas)}</b> = <b>${emReais(r.saldo)}</b></p>${parciais().map(x => `<p class="rn-frase">${x.num}ª parcela: ${a.escolhas[x.num] === 'paga' ? 'considerada paga' : `<b>${emReais(x.pago)}</b> descartados`}</p>`).join('')}`;
+        const corrigir = ` <button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="corrigir" aria-expanded="${a.corrigir}">${a.corrigir ? 'Fechar correção' : 'Corrigir'}</button>`;
+        if (r.escolher) return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b> e <b>${n} com pagamento parcial</b>.${corrigir}</p>`;
+        if (r.saldo == null) return faltaHtml('Para simular, corrija', r.faltam || []) + `<p class="rn-frase">${corrigir}</p>`;
+        return `<p class="rn-frase">Contrato de <b>${simValor('total')} parcelas</b>, <b>${txt}</b>. Renegociando ${r.naoPagas}${r.maior ? `, com valores de <b>${emReais(r.menor)}</b> a <b>${emReais(r.maior)}</b>. Soma: <b>${emReais(r.saldo)}</b>` : `: <b>${r.naoPagas} x ${emReais(r.saldo / r.naoPagas)}</b> = <b>${emReais(r.saldo)}</b>`}${corrigir}</p>${semValorEr() ? aviso('alerta', 'O ER não trouxe o valor de todas as parcelas', 'A conta usa a mesma prestação para todas. Confira no CAC.') : ''}${parciais().map(x => `<p class="rn-frase">${x.num}ª parcela: ${a.escolhas[x.num] === 'paga' ? 'considerada paga' : `<b>${emReais(x.pago)}</b> descartados`}</p>`).join('')}`;
       },
       datasSimulador() {
         const d = regraDatas(), r = simCalcular(), igual = d.entrada === simValor('entradaData') && d.segunda === simValor('segunda');
-        return (d.erro ? '' : igual ? textoLimite(d) : d.entrada ? `<span class="pj-ajuda">Datas alteradas à mão. Pela regra do limite de ${config.limite} dias: ${dataBr(d.entrada)} e ${dataBr(d.segunda)}.</span>` : '')
+        return (d.erro ? '' : igual ? textoLimite(d) : d.entrada ? `<span class="pj-ajuda">Datas alteradas à mão. Pela regra do limite de ${a.limite} dias: ${dataBr(d.entrada)} e ${dataBr(d.segunda)}.</span>` : '')
           + (a.v.data_escolhida ? faltaHtml('Confira as datas', [...r.vazias, ...(igual && d.erro ? [d.erro] : r.datas)]) : aviso('alerta', 'Falta a data escolhida', 'Preencha no Pedido.'));
       },
       // Uma escolha por parcela paga em parte. Cada opção mostra o que resulta dela; as outras ainda sem escolha entram como não pagas.
@@ -12561,7 +12726,7 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (!ate) return '<span class="pj-ajuda">Informe a validade, em dias úteis.</span>';
         return `<div class="rn-bloco"><span class="pj-ajuda">${env ? '' : 'Se enviar hoje: '}<b>Válido até ${dataBr(ate)}</b>. Conta de segunda a sexta; feriados não são considerados.</span>${ehData(ent) && ent > ate ? aviso('alerta', 'A entrada é depois da validade', `Entrada em ${dataBr(ent)}. Envie o PIX mais perto dessa data.`) : ''}</div>`;
       },
-      copiarMsg() { const m = mensagem(a, a.msg); return `<button type="button" class="pj-botao rn-larga" data-acao="copiar-msg"${semAcao(m.faltam.length, 'Veja o que falta')}>${rotuloMsg(m)}</button>`; },
+      copiarMsg() { const m = mensagem(a, a.msg); return `<button type="button" class="pj-botao" data-acao="copiar-msg"${semAcao(m.faltam.length, 'Veja o que falta')}>${rotuloMsg(m)}</button>`; },
       simulacao() {
         const r = simCalcular(), s = r.sugestao;
         if (r.saldo == null) return '';
@@ -12571,16 +12736,20 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (r.quantidade == null) return '<span class="pj-ajuda">Escolha uma quantidade ou digite outra.</span>';
         return `<div class="rn-bloco"><div class="rn-resultado"><strong><span>Entrada ${emReais(r.entrada)}</span> <span>+ ${r.quantidade - 1}x ${emReais(r.prestacao)}</span></strong><span>Total ${emReais(r.total)}</span>${r.plano ? `<span>De ${dataBr(r.plano[0].venc)} a ${dataBr(r.plano[r.quantidade - 1].venc)}</span>` : ''}</div>
           ${r.semEntrada ? '<span class="pj-ajuda">Sem entrada informada, ela vale uma parcela.</span>' : ''}${r.entradaMenor ? aviso('alerta', 'Entrada menor que a prestação', 'Confira o valor com o cliente antes de seguir.') : ''}
-          <details class="rn-dobra" data-dobra="detalhes"${a.abertos.detalhes ? ' open' : ''}><summary>Ver detalhes</summary><div class="rn-bloco"><span>Prestação ${emReais(r.prestacao)}. Taxa fixa de 3,2% ao mês.</span><span class="pj-ajuda">O saldo não inclui juros de atraso. A entrada é a 1ª parcela e não abate o saldo.</span>
-            ${r.plano ? `<ol class="rn-venc">${r.plano.map((l, i) => `<li><span class="pj-num">${i + 1}${i ? '' : ' (entrada)'}</span><span class="pj-num">${dataBr(l.venc)}</span><span class="pj-num">${emReais(l.valor)}</span></li>`).join('')}</ol>` : ''}</div></details></div>`;
+          ${dobra('detalhes', 'Ver detalhes', `<span>Prestação ${emReais(r.prestacao)}. Taxa fixa de 3,2% ao mês.</span><span class="pj-ajuda">O saldo não inclui juros de atraso. A entrada é a 1ª parcela e não abate o saldo.</span>
+            ${r.plano ? `<ol class="rn-venc">${r.plano.map((l, i) => `<li><span class="pj-num">${i + 1}${i ? '' : ' (entrada)'}</span><span class="pj-num">${dataBr(l.venc)}</span><span class="pj-num">${emReais(l.valor)}</span></li>`).join('')}</ol>` : ''}`)}</div>`;
       },
-      excelDados: () => `<dl class="rn-excel">${EXCEL.map(([k, r]) => `<div><dt>${r}</dt><dd class="pj-num">${esc(simFormatado(k)) || '—'}</dd><button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="${k}" aria-label="Copiar ${r}" title="Copiar ${r}">${ic('copiar')}</button></div>`).join('')}</dl>`,
+      excelDados: () => `<dl class="rn-excel">${EXCEL.map(([k, nome]) => [k, k === 'prestacao' && simCalcular().maior ? 'Prestação (média das em aberto)' : nome]).map(([k, r]) => `<div><dt>${r}</dt><dd class="pj-num">${esc(simFormatado(k)) || '—'}</dd><button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="${k}" aria-label="Copiar ${r}" title="Copiar ${r}">${ic('copiar')}</button></div>`).join('')}</dl>`,
       conferir() {
         const c = conferencia(simCalcular());
         return { vazio: '', invalido: '<span class="pj-ajuda pj-ajuda--erro">Digite um valor, como 203,46.</span>', igual: `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Igual ao Excel</span>`,
           diferente: c.situacao === 'diferente' ? aviso('alerta', 'Diferente do Excel', `O Excel deu ${emReais(Math.abs(c.diferenca))} a ${c.diferenca > 0 ? 'mais' : 'menos'}. Confira os dados nos dois lados.`) : '' }[c.situacao];
       },
-      passoSimulador: () => `<button type="button" class="pj-botao" data-acao="usar"${semAcao(!simCalcular().plano, 'Aparece com o resultado')}>Usar no Liberado</button>`,
+      passoSimulador: () => `<button type="button" class="pj-botao" data-acao="usar"${semAcao(!simCalcular().plano, 'Veja o que falta')}>Usar no Liberado</button>`,
+      // sem linhas, ou com linhas antigas, a ação é montar; com elas em dia, seguir para a planilha
+      passoParcelas: () => a.plano.length && !mudou() ? ir(vizinha(1)) : `<button type="button" class="pj-botao" data-acao="montar"${semAcao(montarParcelas(a).faltam.length, 'Veja o que falta')}>${a.plano.length ? 'Montar de novo' : 'Montar parcelas'}</button>${ir(vizinha(1), true)}`,
+      novo: () => pendente() ? botaoNovo('rn-larga') : '',   // copiado e em dia, vai para o rodapé, ao lado do selo
+      refazer: () => a.plano.length && !mudou() ? '<button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="montar">Montar de novo</button>' : '',
       origemLiberado() {
         const falta = faltaHtml('Falta no Liberado', faltaLiberado(a)), r = simCalcular(), c = calculada(), v = centavos(a.v.aceita_valor_parcela);
         const mao = a.valorMao && c != null && c !== v && bruto(a, 'aceita_quantidade_parcelas') !== a.qtdMao;
@@ -12598,6 +12767,8 @@ textarea.pj-entrada{display:block;resize:vertical}
         if (pago !== prev) f.push(`Valor: liberado ${emReais(prev)}, pago ${emReais(pago)}`);
         return f.length ? faltaHtml('Pagamento diferente do liberado. Nada foi recalculado', f) : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Entrada paga como liberado</span>`;
       },
+      operacao: () => a.mod === 'entrada' && a.res === 'solicitou' && entradaPaga(a) && (a.etapa !== 'mensagens' || a.msg === 'grupo')
+        ? aviso('alerta', 'A entrada está paga, mas a operação é “Cliente solicitou”', 'A mensagem do grupo sai como acordo solicitado.', 'Mudar para “Cliente fechou”', 'fechou') : '',
       avisoMensagem() {
         const m = mensagem(a, a.msg), ed = a.editadas[a.msg];
         if (m.faltam.length) return faltaHtml('Para a mensagem, preencha', m.faltam) + (m.faltam.includes(PAGAMENTO.chave_pix) ? '<span class="pj-ajuda">A chave PIX é cadastrada no painel do ER: Configurações > Gerador de negociações.</span>' : '');
@@ -12625,12 +12796,17 @@ textarea.pj-entrada{display:block;resize:vertical}
         return `<h5>Por parcela</h5><ol class="rn-conferir">${ls.map(l => `<li><strong>${esc(l[ix('acao')])}</strong><dl>${['valor', 'pago', 'venc', 'situacao'].map(k => d(l, k)).join('')}</dl></li>`).join('')}</ol>
           <span class="pj-ajuda">Baixa Parcela ER (${ix('baixa') + 1}) e Quebra de Acordo (${ix('quebra') + 1}) vão em branco.</span><h5>Iguais em todas as linhas</h5>${fixas}`;
       },
-      copiarPlanilha: () => `<button type="button" class="pj-botao rn-larga" data-acao="copiar-planilha"${semAcao(bloqueios().length, 'Veja o que falta para copiar')}>${avisosCopia().length && !bloqueios().length ? 'Copiar assim mesmo' : a.aba === 'neg' ? 'Copiar linha da Negociação' : 'Copiar linhas da Renegociação'}</button>`,
-      situacaoCopia: () => !pendente() ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Acordo copiado</span>` : a.copiado ? `<span class="pj-selo">${ic('alerta')}Mudou depois de copiar</span>` : ''
+      textosApagados() {
+        const f = frases(a), l = [['pedido', a.aba === 'neg' ? 'Pedido do cliente' : 'Acordo Solicitado'], ['acordo', 'Acordo Realizado'], ...(a.aba === 'neg' ? [['parcela', 'A partir de qual parcela']] : [])].filter(([k]) => a.tx[k] != null && !a.tx[k].trim() && f[k]);
+        return l.length ? `<span class="pj-ajuda">Você apagou, e vai em branco: ${l.map(x => x[1]).join(', ')}. “Gerar textos” traz de volta.</span>` : '';
+      },
+      copiarPlanilha: () => `<button type="button" class="pj-botao" data-acao="copiar-planilha"${semAcao(bloqueios().length, 'Veja o que falta para copiar')}>${avisosCopia().length && !bloqueios().length ? 'Copiar assim mesmo' : a.aba === 'neg' ? 'Copiar linha da Negociação' : 'Copiar linhas da Renegociação'}</button>`,
+      // acima dos botões do rodapé: o que a cópia faz ou fez
+      retorno: () => (a.etapa !== 'planilha' ? '' : (a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', frases(a).faltam.length ? 'Faltam dados do acordo.' : 'Você apagou os dois. “Gerar textos” traz de volta.', 'Copiar assim mesmo', 'copiar-branco') : '') + (a.copiado ? seloCopia(a) + (pendente() ? '' : botaoNovo('pj-botao--p rn-borda')) : '')) + htmlRegistro()
     };
     // O "Valor Pago" fica fora da comparação: ele muda sem montar de novo
     const chavePlano = ls => JSON.stringify(ls.map(l => [l.acao, l.valor, l.venc, l.situacao]));
-    const mudou = () => a.plano.length > 0 && a.base !== chavePlano(montarParcelas(a).linhas);
+    const mudou = (x = a) => x.plano.length > 0 && x.base !== chavePlano(montarParcelas(x).linhas);
     const linhasRuins = () => [...a.plano.flatMap((l, i) => l.ruim ? [`Linha ${i + 1}: valor inválido`] : []), ...datasVazias(a.plano.map(l => l.venc))];
     const datasLinhas = () => a.mod === 'entrada' ? problemasDatas(a.plano.map(l => l.venc), a.v.data_acordo) : [];
     const rotuloMsg = m => m.avisos.length && !m.faltam.length ? 'Copiar assim mesmo' : 'Copiar mensagem';
@@ -12660,10 +12836,20 @@ textarea.pj-entrada{display:block;resize:vertical}
       const m = $('#rn-msg'); if (m && !a.editadas[a.msg]) por('#rn-msg', mensagem(a, a.msg).texto);
       if (a.excelDe !== simRetrato()) { a.excel = ''; por('#rn-excel', ''); }
       const ex = $('[data-dobra=excel]'); if (ex) { const sem = !simCalcular().plano; if (sem) ex.open = false; ex.classList.toggle('rn-fechada', sem); ex.firstElementChild.setAttribute('aria-disabled', sem); }
+      // cresceu enquanto a pessoa digita: o painel não sai do lugar nem da janela. O próximo desenho acomoda
+      painel.style.maxHeight = `${janela().h - moldura.offsetTop - RN_TELA.FOLGA}px`; folgas();
     }
-    const textoLimite = d => `<span class="pj-ajuda">${d.caso === 'depois' ? `A data escolhida é o ${d.dias}º dia do prazo e o limite é ${config.limite}. Por isso, a entrada fica na data do acordo.` : `A data escolhida está dentro do limite de ${config.limite} dias: ela é a da entrada.`}</span>`;
+    const textoLimite = d => `<span class="pj-ajuda">${d.caso === 'depois' ? `A data escolhida é o ${d.dias}º dia do prazo e o limite é ${a.limite}. Por isso, a entrada fica na data do acordo.` : `A data escolhida está dentro do limite de ${a.limite} dias: ela é a da entrada.`}</span>`;
     const motivoHtml = () => aviso('alerta', ...MOTIVOS[motivo()]);
-    function simFormatado(k) { if (k === 'pagas' && parciais().length) return String(simCalcular().pagas || ''); const v = simValor(k), tipo = SIM[k][1], c = tipo === 'moeda' ? centavos(v) : null; return tipo === 'data' ? dataBr(v) : c != null ? semCifrao(c) : v; }
+    // Prestação para o Excel: o saldo dividido pelas não pagas. Com valores diferentes, é a média, com as casas que o Excel precisa para dar o mesmo saldo
+    const semSobra = c => { const [i, d] = (c / 100).toFixed(8).split('.'); return semCifrao(+i * 100).slice(0, -2) + d.replace(/0{1,6}$/, ''); };
+    function simFormatado(k) {
+      const r = k === 'pagas' || k === 'prestacao' ? simCalcular() : {};
+      if (k === 'pagas' && parciais().length) return String(r.pagas || '');
+      if (k === 'prestacao' && r.saldo) return semSobra(r.saldo / r.naoPagas);
+      const v = simValor(k), tipo = SIM[k][1], c = tipo === 'moeda' ? centavos(v) : null;
+      return tipo === 'data' ? dataBr(v) : c != null ? semCifrao(c) : v;
+    }
 
     // Referência do pedido, só para quantidade e valores
     const solicitado = k => k.includes('data') || k.includes('venc') || !valor(a, ACEITAS[k]) ? '' : `<span class="pj-ajuda">Solicitado: ${esc(valor(a, ACEITAS[k]))}</span>`;
@@ -12673,92 +12859,172 @@ textarea.pj-entrada{display:block;resize:vertical}
       pedido() {
         const m = MODALIDADES[a.mod], esconde = { parcela_inicial: a.v.abrangencia_tipo !== 'apartir', parcelas_especificas: a.v.abrangencia_tipo !== 'especificas', valor_pago_anterior: !a.v.quebra_acordo, data_pago_anterior: !a.v.quebra_acordo };
         const atraso = a.mod === 'entrada' && a.v.abrangencia_tipo === 'especificas';
-        return `${aviso('informacao', 'Dados do contrato original (ER).', 'Se o contrato já foi renegociado, estes valores não valem: consulte a régua.')}
+        return `${avisoContrato()}
           <div class="rn-grade"><div class="pj-campo rn-cheia"><label for="ac-res">Operação&nbsp;<span class="rn-obrig">*</span></label>${entradaHtml('ac-res', 'data-res', 'select', RESULTADOS, a.res)}</div>
           <div class="pj-campo rn-cheia"><label for="ac-mod">Modalidade&nbsp;<span class="rn-obrig">*</span></label>${entradaHtml('ac-mod', 'data-mod', 'select', Object.entries(MODALIDADES).map(([k, x]) => [k, x.nome]), a.mod)}</div></div>
           ${dobra('cliente', 'Dados do cliente', grade(BLOCOS.cliente, ['proposta', 'nome', 'cpf']) + '<h5>Cobrança</h5>' + grade(BLOCOS.cobranca), faltaCliente().length > 0)}
-          <div class="rn-bloco"><h4>O que o cliente solicitou</h4>${grade(m.pede.filter(k => !esconde[k]), m.obrig)}${a.mod === 'folego' ? '' : dobraEntrada(campo('valor_entrada', rotulo(a, 'valor_entrada')), a.v.valor_entrada)}${a.mod === 'folego' ? vivo('saldoFolego') : vivo('datasPedido') + (atraso ? motivoHtml() : '')}${a.mod === 'entrada' ? vivo('umaPedido') : ''}</div>${vivo('faltaPedido')}
+          <div class="rn-bloco"><h5>O que o cliente solicitou</h5>${grade(m.pede.filter(k => !esconde[k]), m.obrig)}${a.mod === 'folego' ? '' : dobraEntrada(campo('valor_entrada', rotulo(a, 'valor_entrada')), a.v.valor_entrada)}${a.mod === 'folego' ? vivo('saldoFolego') : vivo('datasPedido') + (atraso ? motivoHtml() : '')}${a.mod === 'entrada' ? vivo('umaPedido') : ''}</div>${vivo('faltaPedido')}
           <button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="ver-negociacao">Ver linha da Negociação</button>`;
       },
       simulador() {
         const m = motivo();
         if (m) return motivoHtml();
-        const c = (k, depois = '') => `<div class="pj-campo"><label for="sim-${k}">${SIM[k][0]}</label>${entradaHtml('sim-' + k, `data-sim="${k}"`, SIM[k][1], null, simValor(k), k === 'entrada' ? 'placeholder="Uma parcela"' : '')}${depois}</div>`;
-        return `${a.listaDiferente ? aviso('alerta', 'Confira o total de parcelas', `O contrato diz ${a.dadosContrato.total} e a lista do ER traz ${a.listaDiferente}. Se precisar, use “Corrigir”.`) : ''}<div class="rn-bloco">${vivo('conta')}<button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-inicio" data-acao="corrigir" aria-expanded="${a.corrigir}">${a.corrigir ? 'Fechar correção' : 'Corrigir'}</button>
-          ${a.corrigir ? `<div class="rn-grade">${['prestacao', 'total', 'pagas', 'venc'].map(k => c(k, k === 'pagas' && parciais().length ? '<span class="pj-ajuda">Sem contar as parciais.</span>' : '')).join('')}</div>` : ''}</div>${vivo('parciais')}
-          <div class="rn-bloco"><div class="rn-grade">${['quantidade', 'entradaData', 'segunda'].map(k => c(k)).join('')}</div>${vivo('opcoes')}${dobraEntrada(c('entrada'), simValor('entrada'))}${vivo('datasSimulador')}</div>${vivo('simulacao')}${vivo('naoConferido')}
-          <details class="rn-dobra" data-dobra="excel"${a.abertos.excel ? ' open' : ''}><summary>Conferir no Excel (opcional)</summary><div class="rn-bloco"><span class="pj-ajuda">Copie na ordem do Excel. O 1º vencimento novo é o da entrada.</span>
+        const c = (k, depois = '', classe = 'pj-campo') => `<div class="${classe}"><label${classe === 'pj-campo' ? '' : ' class="rn-rotulo"'} for="sim-${k}">${SIM[k][0]}</label>${entradaHtml('sim-' + k, `data-sim="${k}"`, SIM[k][1], null, simValor(k), k === 'entrada' ? 'placeholder="Uma parcela"' : '')}${depois}</div>`;
+        return `${a.listaDiferente ? aviso('alerta', 'Confira o total de parcelas', `O contrato diz ${a.dadosContrato.total} e a lista do ER traz ${a.listaDiferente}. Se precisar, use “Corrigir”.`) : ''}<div class="rn-bloco">${vivo('conta')}
+          ${a.corrigir ? `<div class="rn-grade">${['prestacao', 'total', 'pagas', 'venc'].map(k => c(k, k === 'pagas' && parciais().length ? '<span class="pj-ajuda">Sem contar as parciais.</span>' : k === 'prestacao' && !prestacaoAberta() ? '<span class="pj-ajuda">São valores diferentes. Se preencher, vale para todas.</span>' : '')).join('')}</div>` : ''}</div>${vivo('parciais')}
+          <div class="rn-bloco">${c('quantidade', '', 'rn-qtd')}${vivo('opcoes')}</div>${vivo('simulacao')}
+          <div class="rn-bloco"><div class="rn-grade">${['entradaData', 'segunda'].map(k => c(k)).join('')}</div>${vivo('datasSimulador')}${dobraEntrada(c('entrada'), simValor('entrada'))}</div>
+          ${dobra('excel', 'Conferir no Excel' + OPCIONAL, `<span class="pj-ajuda">Copie na ordem do Excel. O 1º vencimento novo é o da entrada.</span>
             <div class="pj-campo"><label for="sim-compra">${SIM.compra[0]}</label><div class="rn-com-copia">${entradaHtml('sim-compra', 'data-sim="compra"', 'moeda', null, simValor('compra'))}<button type="button" class="pj-botao pj-botao--texto pj-botao--icone pj-botao--p" data-copsim="compra" aria-label="Copiar valor da compra" title="Copiar valor da compra">${ic('copiar')}</button></div></div>
             ${vivo('excelDados')}<div class="pj-campo"><label for="rn-excel">Prestação que o Excel deu</label><input class="pj-entrada pj-num" id="rn-excel" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(excelAtual())}"></div>
-            ${vivo('conferir')}<span class="pj-ajuda">Confere só a prestação: o Excel não tem campo de entrada. Se mudar qualquer dado, confira de novo.</span></div></details>`;
+            ${vivo('conferir')}<span class="pj-ajuda">Confere só a prestação: o Excel não tem campo de entrada. Se mudar qualquer dado, confira de novo.</span>`)}`;
       },
       liberado: () => `${vivo('origemLiberado')}<div class="rn-grade">${['aceita_quantidade_parcelas', 'aceita_valor_parcela', 'aceita_data_entrada', 'aceita_proximo_vencimento'].map(k => campo(k, rotulo(a, k), true, solicitado(k))).join('')}</div>
         ${dobraEntrada(campo('aceita_valor_entrada', rotulo(a, 'aceita_valor_entrada'), false, solicitado('aceita_valor_entrada')), a.v.aceita_valor_entrada)}<span class="pj-ajuda">Vale para mensagens, parcelas e planilha.</span>`,
       mensagens() {
-        const nomes = [['grupo', 'Grupo'], ['confirmacao', 'Confirmação'], ['pagamento', 'Pagamento']], ed = a.editadas[a.msg], extras = { grupo: [], confirmacao: ['tratamento'], pagamento: ['prazo_dias_uteis', ...(a.mod === 'entrada' ? ['pix_enviado'] : []), 'incluir_ted'] }[a.msg];
+        const nomes = [['grupo', 'Grupo'], ['confirmacao', 'Confirmação'], ['pagamento', 'Pagamento']], ed = a.editadas[a.msg], extras = { grupo: [], confirmacao: [], pagamento: ['prazo_dias_uteis', ...(a.mod === 'entrada' ? ['pix_enviado'] : []), 'incluir_ted'] }[a.msg];
         const quando = { grupo: 'Para o grupo.', confirmacao: 'Para o cliente, depois que o grupo aceita e antes do pagamento.', pagamento: 'Para o cliente, depois que ele confirma, com os dados de pagamento.' }[a.msg];
-        return `${segmento('msg', nomes, a.msg, 'Mensagem')}<span class="pj-ajuda">${quando}</span>${extras.length ? grade(extras) : ''}${a.msg === 'pagamento' && a.mod === 'entrada' ? vivo('validade') : ''}${vivo('avisoMensagem')}
-          <div class="pj-campo"><label for="rn-msg">Revise antes de copiar</label><textarea class="pj-entrada" id="rn-msg" rows="12">${esc(ed ? ed.texto : mensagem(a, a.msg).texto)}</textarea></div>
-          ${vivo('copiarMsg')}`;
+        return `${segmento('msg', nomes, a.msg, 'Mensagem')}<span class="pj-ajuda">${quando}</span>${a.msg === 'confirmacao' ? htmlTratamento() : ''}${extras.length ? grade(extras) : ''}${a.msg === 'pagamento' && a.mod === 'entrada' ? vivo('validade') : ''}${vivo('operacao')}${vivo('avisoMensagem')}
+          <div class="pj-campo"><label for="rn-msg">Revise antes de copiar</label><textarea class="pj-entrada" id="rn-msg" rows="12">${esc(ed ? ed.texto : mensagem(a, a.msg).texto)}</textarea></div>`;
       },
-      parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h4>Entrada paga</h4><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}</div><div class="rn-bloco"><h4>Plano</h4><span class="pj-ajuda">Valores e datas vêm do Liberado. A entrada é a 1ª parcela.</span></div>` : ''}
-        <button type="button" class="pj-botao${a.plano.length ? ' pj-botao--secundario' : ''} rn-larga" data-acao="montar">${a.plano.length ? 'Montar de novo' : 'Montar parcelas'}</button>
-        ${a.plano.length ? '<span class="pj-ajuda">Montar de novo descarta os ajustes feitos nas linhas.</span>' : ''}${vivo('situacaoPlano')}
-        ${a.plano.length ? `<ol class="rn-plano">${a.plano.map((l, i) => { const c = (k, r, tipo, v, op) => `<div class="pj-campo"><label for="pl-${i}-${k}">${r}</label>${entradaHtml(`pl-${i}-${k}`, `data-pl="${i}:${k}"`, tipo, op, v, k === 'valor' && l.ruim ? 'aria-invalid="true"' : '')}</div>`;
-          return `<li aria-label="Linha ${i + 1}">${c('acao', 'Ação', 'texto', l.acao)}${c('valor', 'Valor', 'moeda', l.ruim || semCifrao(l.valor))}${c('venc', 'Vencimento', 'data', l.venc)}${c('situacao', 'Situação', 'select', l.situacao, SITUACOES.map(s => [s, s]))}${c('pago', 'Valor pago', 'texto', l.pago)}</li>`; }).join('')}</ol>` : ''}`,
+      parcelas: () => `${a.mod === 'entrada' ? `<div class="rn-bloco"><h5>Entrada paga</h5><div class="rn-grade">${campo('paga_data', '', true)}${campo('paga_valor', '', true)}</div>${vivo('situacaoPaga')}${vivo('operacao')}</div>` : ''}
+        <div class="rn-bloco"><div class="rn-linha"><h5>Plano</h5>${vivo('refazer')}</div><span class="pj-ajuda">${a.mod === 'entrada' ? 'Valores e datas vêm do Liberado. A entrada é a 1ª parcela.' : 'Valores e datas vêm do Pedido.'}${a.plano.length ? ' Montar de novo descarta os ajustes feitos nas linhas.' : ''}</span>${vivo('situacaoPlano')}
+        ${a.plano.length ? `<ol class="rn-plano">${a.plano.map(htmlLinha).join('')}</ol>` : ''}</div>`,
       planilha() {
         const neg = a.aba === 'neg', f = frases(a), tx = (k, r) => `<div class="pj-campo"><label for="tx-${k}">${r}</label><textarea class="pj-entrada" id="tx-${k}" data-tx="${k}" rows="${k === 'parcela' ? 1 : 3}">${esc(a.tx[k] != null ? a.tx[k] : f[k])}</textarea></div>`;
-        return `${segmento('aba', [['neg', 'Negociação'], ['ren', 'Renegociação']], a.aba, 'Aba da planilha')}<span class="pj-ajuda">${neg ? '1 linha, 30 colunas.' : '1 linha por parcela, 27 colunas. Use depois do pagamento da entrada.'}</span>
-          ${neg ? '' : `<div class="rn-bloco"><h4>Formalização</h4>${grade(BLOCOS.reneg, ['responsavel'])}</div>`}
-          <div class="rn-bloco"><div class="rn-linha"><h4>Textos da planilha</h4><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}</div>
-          ${neg ? dobra('acomp', 'Acompanhamento (opcional)', '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
+        return `${segmento('aba', [['neg', 'Negociação'], ['ren', 'Renegociação']], a.aba, 'Aba da planilha')}<span class="pj-ajuda">${neg ? '1 linha, 30 colunas.' : '1 linha por parcela, 27 colunas. Use depois do pagamento da entrada.'}</span>${vivo('faltaPlanilha')}
+          ${neg ? '' : `<div class="rn-bloco"><h5>Formalização</h5>${grade(BLOCOS.reneg, ['responsavel'])}</div>`}
+          <div class="rn-bloco"><div class="rn-linha"><h5>Textos da planilha</h5><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}${vivo('textosApagados')}</div>
+          ${neg ? dobra('acomp', 'Acompanhamento' + OPCIONAL, '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
           ${dobra('colunas', neg ? 'Conferir as 30 colunas' : 'Conferir as 27 colunas', vivo('colunas'), true)}
-          ${vivo('faltaPlanilha')}${vivo('copiarPlanilha')}${a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', 'Faltam dados do acordo.', 'Copiar assim mesmo', 'copiar-branco') : ''}${vivo('situacaoCopia')}
-          <button type="button" class="pj-botao pj-botao--texto" data-acao="nova">Novo atendimento</button>`;
+          ${vivo('novo')}`;
       }
     };
+    /* Linha do plano: um resumo que abre os campos. Com problema, vem aberta */
+    const resumoLinha = (l, i) => `<span class="pj-num"><span class="rn-so-leitor">Linha </span>${i + 1}</span><span class="pj-num">${dataBr(l.venc) || 'Sem data'}</span><span class="pj-num">${l.ruim ? 'Inválido' : emReais(l.valor)}</span><span>${esc(l.situacao)}</span>${ic('baixo')}`;
+    function htmlLinha(l, i) {
+      const c = (k, r, tipo, v, op) => `<div class="pj-campo"><label for="pl-${i}-${k}">${r}</label>${entradaHtml(`pl-${i}-${k}`, `data-pl="${i}:${k}"`, tipo, op, v, k === 'valor' && l.ruim ? 'aria-invalid="true"' : '')}</div>`, aberta = i in a.linhas ? a.linhas[i] : !!l.ruim || !ehData(l.venc);
+      return `<li aria-label="Linha ${i + 1}"${aberta ? ' class="rn-aberta"' : ''}><button type="button" class="rn-resumo" data-linha="${i}" aria-expanded="${aberta}">${resumoLinha(l, i)}</button>
+        <div class="rn-campos">${c('acao', 'Ação', 'texto', l.acao)}${c('valor', 'Valor', 'moeda', l.ruim || semCifrao(l.valor))}${c('venc', 'Vencimento', 'data', l.venc)}${c('situacao', 'Situação', 'select', l.situacao, SITUACOES.map(s => [s, s]))}${c('pago', 'Valor pago', 'texto', l.pago)}</div></li>`;
+    }
+    function abrirLinha(b) {
+      const li = b.parentNode, abre = !li.classList.contains('rn-aberta');
+      a.linhas[b.dataset.linha] = abre; li.classList.toggle('rn-aberta', abre); b.setAttribute('aria-expanded', abre); posicionar();
+      if (abre) li.scrollIntoView({ block: 'nearest' });
+    }
+    // O que aconteceu com o histórico, ao lado do botão que registra
+    function htmlRegistro() {
+      if (a.etapa === 'mensagens' ? a.msg !== 'grupo' : a.aba !== 'ren') return '';
+      const h = a.historico, x = h.existente, selo = (t, ok = true) => `<span class="pj-selo${ok ? ' pj-selo--sucesso' : ''}">${ic(ok ? 'ok' : 'alerta')}${t}</span>`, ajuda = t => `<span class="pj-ajuda">${t}</span>`;
+      if (!vaiParaHistorico(a)) return h.meu ? aviso('alerta', 'Este acordo está no histórico como realizado', 'Se foi engano, anule no painel do ER, aba Histórico.') : '';
+      const mudado = ['novo', 'atualizado', 'igual'].includes(h.situacao) && h.foto !== JSON.stringify(conteudoHistorico(a));
+      if (mudado) return selo('Mudou depois do registro', false) + ajuda('Ao copiar de novo, o histórico é atualizado.');
+      switch (h.situacao) {
+        case 'novo': return selo('Registrado no histórico') + ajuda('Aparece no painel do ER, em Histórico, como acordo em aberto. A equipe recebe por lá.');
+        case 'atualizado': return selo('Histórico atualizado');
+        case 'igual': return selo('Já estava no histórico');
+        case 'deixado': return ajuda('Este acordo não foi para o histórico: o registro que já existia ficou como estava.');
+        case 'falta': return faltaHtml('Copiado, mas não foi para o histórico. Preencha e copie de novo', h.falta);
+        case 'versao': return aviso('alerta', 'Copiado, mas não foi para o histórico', 'O histórico foi salvo por uma versão mais nova do script. Recarregue esta página.');
+        case 'erro': return aviso('alerta', 'Copiado, mas não foi para o histórico', 'Registre pelo painel do ER, no Atendimento.');
+        case 'perguntar': return `<div class="pj-aviso pj-aviso--alerta">${ic('alerta')}<div><strong>Já existe registro da proposta ${esc(x.cliente.proposta)}</strong>
+          ${esc(rnHistorico.nomeModalidade(x.modalidade))}: ${esc(rnHistorico.SITUACOES[x.status] || x.status)}, ${new Date(x.atualizadoEm || x.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}, por ${esc(x.atualizadoPorNome || x.criadoPorNome || 'sem nome')}.
+          <div class="rn-respostas"><button type="button" class="pj-botao pj-botao--p" data-acao="registro:atualizar">Atualizar esse registro</button><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="registro:novo">Criar outro</button><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="registro:deixar">Não registrar</button></div></div></div>`;
+        default: return ajuda('Ao copiar, o acordo vai para o histórico, com nome, proposta e contato. O CPF não vai.');
+      }
+    }
+    // sem opção marcada: o painel não adivinha pelo nome. A mensagem espera a escolha
+    const htmlTratamento = () => `<div class="pj-campo"><span class="rn-rotulo" id="rn-tratamento">${CAMPOS.tratamento[0]}&nbsp;<span class="rn-obrig">*</span></span><div class="rn-segmento rn-escolha" role="group" aria-labelledby="rn-tratamento">${['Senhor', 'Senhora'].map(t => `<button type="button" data-acao="tratar:${t}" aria-pressed="${a.v.tratamento === t}">${t}</button>`).join('')}</div></div>`;
     const segmento = (dado, itens, atual, nome) => `<div class="rn-segmento" role="group" aria-label="${nome}">${itens.map(([k, t]) => `<button type="button" data-seg="${dado}:${k}" aria-pressed="${k === atual}">${t}</button>`).join('')}</div>`;
 
+    // etapa vizinha: a de antes (-1) ou a de depois (1), entre as que se aplicam
+    const vizinha = n => { const l = etapasDe(); return l[l.findIndex(x => x[0] === a.etapa) + n]; };
+    const ir = (x, segundo) => `<button type="button" class="pj-botao${segundo ? ' pj-botao--secundario rn-lado' : ''}" data-acao="et:${x[0]}"${segundo ? ` title="Ir para ${x[1]}"` : ''}><span>Ir para ${x[1]}</span>${segundo ? ic('vai') : ''}</button>`;
+    // a ação principal de cada etapa. Quando ela não é avançar, o botão da etapa seguinte vem ao lado
+    function htmlPrincipal() {
+      if (a.etapa === 'mensagens') return vivo('copiarMsg') + ir(vizinha(1), true);
+      if (a.etapa === 'parcelas') return vivo('passoParcelas');
+      if (a.etapa === 'planilha') return vivo('copiarPlanilha');
+      const m = a.etapa === 'simulador' && motivo();
+      if (m === 'tipo') return '<button type="button" class="pj-botao" data-acao="et:pedido">Voltar ao Pedido</button>';
+      if (m) return '<button type="button" class="pj-botao" data-acao="et:liberado">Preencher o Liberado</button>';
+      return a.etapa === 'simulador' ? vivo('passoSimulador') : ir(vizinha(1));
+    }
     function htmlAcordo() {
-      const lista = etapasDe(), i = lista.findIndex(x => x[0] === a.etapa), ant = lista[i - 1], prox = lista[i + 1];
-      const m = a.etapa === 'simulador' ? motivo() : '', avancar = a.etapa !== 'simulador' ? prox && `<button type="button" class="pj-botao${a.etapa === 'mensagens' ? ' pj-botao--secundario' : ''}" data-acao="et:${prox[0]}">Ir para ${prox[1]}</button>`
-        : !m ? vivo('passoSimulador') : m === 'tipo' ? '' : '<button type="button" class="pj-botao" data-acao="et:liberado">Preencher o Liberado</button>';
-      return `<div class="rn-bloco"><div class="rn-linha"><strong>${esc(a.cliente.nome)}</strong><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-acao="ver-ficha">Ver ficha</button></div>
-        <span class="pj-ajuda">Proposta ${esc(a.cliente.proposta)}, contrato ${esc(a.contratoId)}</span>
-        ${avisoOutraConversa(a.conversa, 'Este acordo')}
-        <nav class="rn-etapas" aria-label="Etapas do acordo">${ETAPAS.map(([k, t], n) => { const na = !lista.some(x => x[0] === k); return `<button type="button" data-acao="et:${k}"${k === a.etapa ? ' aria-current="step"' : ''}${semAcao(na, t + ': não se aplica ao Fôlego')} aria-label="${n + 1}. ${t}${na ? ': não se aplica ao Fôlego' : ''}"><b>${n + 1}</b><span>${t}</span></button>`; }).join('')}</nav>
-        ${a.mod === 'folego' ? '<span class="pj-ajuda">No Fôlego, Simulador e Liberado não se aplicam.</span>' : ''}</div>
-        <h4 class="rn-titulo" tabindex="-1">${nomeEtapa(a.etapa)}</h4>${['mensagens', 'parcelas', 'planilha'].includes(a.etapa) ? vivo('vencido') : ''}${['simulador', 'parcelas'].includes(a.etapa) ? vivo('pagaAntiga') : ''}${['pedido', 'simulador'].includes(a.etapa) ? '' : vivo('naoConferido')}${TELAS[a.etapa]()}
-        <div class="rn-passos">${ant ? `<button type="button" class="pj-botao pj-botao--secundario" data-acao="et:${ant[0]}">Voltar</button>` : '<span></span>'}${avancar || ''}</div>`;
+      const lista = etapasDe(), ant = vizinha(-1);
+      return `<div class="rn-cabeca"><div class="rn-linha"><div><strong>${esc(a.cliente.nome) || 'Nome não informado'}</strong><span class="pj-ajuda">Proposta ${esc(a.cliente.proposta)}, contrato ${esc(a.contratoId)}</span></div><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="ver-ficha">Ver ficha</button></div>
+        <nav class="rn-etapas" aria-label="Etapas do acordo">${ETAPAS.map(([k, t], n) => { const na = !lista.some(x => x[0] === k), nome = t + (na ? ': não se aplica ao Fôlego' : ''); return `<button type="button" data-acao="et:${k}"${k === a.etapa ? ' aria-current="step"' : ''}${na ? ' aria-disabled="true"' : ''} title="${nome}" aria-label="${n + 1}. ${nome}"><b>${n + 1}</b><span>${t}</span></button>`; }).join('')}</nav></div>
+        ${avisoOutraConversa(a.conversa, 'Este acordo')}${a.mod === 'folego' ? '<span class="pj-ajuda">No Fôlego, Simulador e Liberado não se aplicam.</span>' : ''}
+        <div class="rn-linha rn-topico"><h4 class="rn-titulo" tabindex="-1">${nomeEtapa(a.etapa)}</h4>${a.etapa === 'pedido' ? '' : vivo('naoConferido')}</div>${['mensagens', 'parcelas', 'planilha'].includes(a.etapa) ? vivo('vencido') : ''}${['simulador', 'parcelas'].includes(a.etapa) ? vivo('pagaAntiga') : ''}${TELAS[a.etapa]()}
+        ${rodape((ant ? `<button type="button" class="pj-botao pj-botao--secundario rn-lado" data-acao="et:${ant[0]}" title="Voltar para ${ant[1]}">${ic('volta')}<span>Voltar</span></button>` : '') + htmlPrincipal(), ['mensagens', 'planilha'].includes(a.etapa) ? vivo('retorno') : '')}`;
     }
     function htmlConfig() {
-      return `<div class="rn-bloco"><h4 tabindex="-1">Configurações</h4><div class="pj-campo"><label for="cfg-limite">Limite de dias para a entrada</label>${entradaHtml('cfg-limite', 'data-cfg', 'select', Array.from({ length: 60 }, (_, i) => [String(i + 1), i + 1 + (i ? ' dias' : ' dia')]), String(config.limite))}
-        <span class="pj-ajuda">Dias corridos, com o dia do acordo como dia 1. Só na Renegociação. Vale até recarregar a página: ainda não é guardado.</span></div>
-        <button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="cfg-padrao"${semAcao(config.limite === LIMITE_PADRAO, 'Já está no padrão')}>Voltar ao padrão (${LIMITE_PADRAO} dias)</button></div>
-        <div class="rn-passos"><button type="button" class="pj-botao" data-acao="config">Fechar</button></div>`;
+      const limite = a ? a.limite : config.limite;
+      return `<div class="rn-bloco"><h4 tabindex="-1">Configurações</h4><div class="pj-campo"><label for="cfg-limite">Limite de dias para a entrada</label>${entradaHtml('cfg-limite', 'data-cfg', 'select', Array.from({ length: 60 }, (_, i) => [String(i + 1), i + 1 + (i ? ' dias' : ' dia')]), String(limite))}
+        <span class="pj-ajuda">Dias corridos, com o dia do acordo como dia 1. Só na Renegociação. Vale até recarregar a página: ainda não é guardado.${guardados.length ? ' Os acordos em andamento em outras conversas ficam com o limite que já tinham.' : ''}</span></div>
+        <button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="cfg-padrao"${semAcao(limite === LIMITE_PADRAO, 'Já está no padrão')}>Voltar ao padrão (${LIMITE_PADRAO} dias)</button></div>
+        ${rodape('<button type="button" class="pj-botao" data-acao="config">Fechar</button>')}`;
     }
-    function mudarLimite(n) { config.limite = n; if (a) aplicarDatas(); }
+    // Vale para o acordo na tela e para os próximos. Os guardados não mudam fora da vista da pessoa.
+    function mudarLimite(n) { config.limite = n; if (a) { a.limite = n; aplicarDatas(); } }
     function htmlPergunta() {
-      return `<div class="rn-bloco"><h4 tabindex="-1">Acordo não copiado</h4>${aviso('alerta', esc(a.cliente.nome), `Proposta ${esc(a.cliente.proposta)}. ${e.motivo === 'conversa' ? 'Você trocou de conversa.' : 'Você vai sair deste cliente.'} Se descartar, o acordo se perde.`)}
-        <button type="button" class="pj-botao rn-larga" data-acao="continuar">Continuar o acordo</button><button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="descartar">Descartar o acordo</button></div>`;
-    }
-    // Na ficha: começa ou retoma. Depende das parcelas, de onde vêm os dados do contrato.
-    function htmlIniciar() {
-      const k = contratoNaTela(), meu = a && a.cliente === e.cliente && (!k || k.id === a.contratoId);
-      return `<div class="rn-bloco"><h4>Acordo</h4><button type="button" class="pj-botao" data-acao="${meu ? 'continuar' : 'iniciar'}"${semAcao(!k && !meu, 'Veja as parcelas antes')}>${meu ? 'Continuar acordo' : 'Iniciar acordo'}</button>${!k && !meu ? '<span class="pj-ajuda">Veja as parcelas para iniciar um acordo.</span>' : ''}</div>`;
+      const { de, motivo } = pergunta, outro = motivo === 'outro';
+      return `<div class="rn-bloco"><h4 tabindex="-1">${outro ? 'Já há um acordo em andamento' : 'Acordo não copiado'}</h4>${aviso('alerta', esc(de.cliente.nome) || 'Nome não informado', `Proposta ${esc(de.cliente.proposta)}, contrato ${esc(de.contratoId)}. ${outro ? (pendente(de) ? 'Ainda não copiado.' : 'Já copiado.') + ' O painel guarda um acordo por conversa: para começar outro, descarte este.' : (motivo === 'novo' ? 'Você vai sair deste cliente. ' : '') + 'Se descartar, o acordo se perde.'}`)}
+        <button type="button" class="pj-botao rn-larga" data-acao="continuar">Continuar o acordo</button><button type="button" class="pj-botao pj-botao--secundario rn-larga" data-acao="descartar">${outro ? 'Descartar e começar outro' : 'Descartar o acordo'}</button></div>`;
     }
 
     // mesma conversa de verdade: nome e telefone iguais, os dois já lidos
     const conversaCerta = c => !!c && !!conversa && c.nome === conversa.nome && !!c.fone && c.fone === conversa.fone;
     // o nome lido serve para comparar (minúsculas, sem acento; '?' = não lido): aqui só volta a ter iniciais maiúsculas
     const nomeConversa = c => c.nome === '?' ? 'sem nome lido' : c.nome.replace(/(^|\s)\S/g, x => x.toUpperCase());
-    const avisoOutraConversa = (c, oque) => c === conversa || conversaCerta(c) ? '' : aviso('alerta', oque + ' é de outra conversa', c ? `Contato: ${esc(nomeConversa(c))}${c.tel ? ', ' + esc(rnConversaTelefone(c.tel).texto) : ''}.` : 'Começou sem conversa aberta.');
+    const mesmaConversa = c => c === conversa || conversaCerta(c);
+    const contatoDe = c => c ? `Contato: ${esc(nomeConversa(c))}${c.tel ? ', ' + esc(rnConversaTelefone(c.tel).texto) : ''}.` : 'Começou sem conversa aberta.';
+    const avisoOutraConversa = (c, oque) => mesmaConversa(c) ? '' : aviso('alerta', oque + ' é de outra conversa', contatoDe(c));
+
+    /* Acordos guardados: sair da conversa ou da ficha guarda o acordo; só "Descartar" e "Novo atendimento" encerram */
+    function guardar() { if (a) { guardados.unshift(a); a = null; } }
+    const guardadoDaqui = () => guardados.find(x => mesmaConversa(x.conversa)) || null;
+    function retomar(x) { guardados = guardados.filter(y => y !== x); a = x; ACOES.continuar(); }
+    const botaoNovo = classe => `<button type="button" class="pj-botao pj-botao--texto ${classe}" data-acao="novo">Novo atendimento</button>`;
+    const seloCopia = x => !pendente(x) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Acordo copiado</span>` : `<span class="pj-selo">${ic('alerta')}${x.copiado ? 'Mudou depois de copiar' : 'Não copiado'}</span>`;
+    const resumoGuardado = x => `Proposta ${esc(x.cliente.proposta)}, em ${nomeEtapa(x.etapa)}.`;
+    const htmlDaqui = () => { const x = guardadoDaqui(); return x ? aviso('informacao', 'Esta conversa tem um acordo', `${esc(x.cliente.nome) || 'Nome não informado'}. ${resumoGuardado(x)}`, 'Continuar acordo', 'retomar') : ''; };
+    // fechada, mostra só quantos são: nada de outro cliente aparece sem a pessoa pedir
+    function htmlGuardados() {
+      if (!guardados.length) return '';
+      const itens = guardados.map((x, i) => ({ x, i })).sort((p, q) => pendente(q.x) - pendente(p.x));
+      return `<div class="rn-bloco"><button type="button" class="pj-botao pj-botao--secundario rn-larga" id="rn-guardados" data-acao="guardados" aria-expanded="${listaAberta}">Acordos em andamento (${guardados.length})</button>
+        ${!listaAberta ? '' : `<ul class="rn-lista">${itens.map(({ x, i }) => { const nome = esc(x.cliente.nome) || 'Nome não informado';
+          return `<li><div><strong>${nome}</strong><br><span class="pj-ajuda">${resumoGuardado(x)}<br>${contatoDe(x.conversa)}</span></div><button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-retomar="${i}" aria-label="Continuar o acordo de ${nome}">Continuar</button>
+          <div>${seloCopia(x)}</div><button type="button" class="pj-botao pj-botao--texto pj-botao--p" data-descartar="${i}" aria-label="Descartar o acordo de ${nome}">Descartar</button></li>`; }).join('')}</ul>
+        <span class="pj-ajuda">Ficam só nesta aba, até recarregar a página.</span>`}</div>`;
+    }
 
     /* Ações do acordo */
     function irEtapa(k) { a.etapa = k; a.aviso = ''; desenhar('.rn-titulo'); corpo.scrollTop = 0; }
-    function perguntar(motivo, depois) {
-      if (!pendente()) { a = null; return depois(); }
-      e = { ...(motivo === 'conversa' ? limpo() : e), fase: 'pergunta', motivo, depois }; desenhar('.rn-bloco h4');
+    function perguntar(de, motivo, depois) { seq++; pergunta = { de, motivo, depois }; e.fase = 'pergunta'; desenhar('.rn-bloco h4'); }
+    function descartarGuardado(x) {
+      const volta = e.fase === 'lista' ? 'lista' : 'busca', mostrar = () => desenhar(guardados.length ? '#rn-guardados' : '#rn-valor');
+      if (pendente(x)) return perguntar(x, 'lista', () => { e.fase = volta; mostrar(); });
+      guardados = guardados.filter(y => y !== x); mostrar(); falar('Acordo descartado');
+    }
+    /* Fôlego fechado: copiar a mensagem do grupo ou as linhas da Renegociação registra no histórico, como no painel do ER.
+       A cópia nunca depende disso. O registro usa as linhas montadas ou, se não houver ou o acordo mudou, as automáticas. */
+    const vaiParaHistorico = x => x.mod === 'folego' && x.res === 'fechou';
+    const conteudoHistorico = x => rnHistorico.conteudo(x, x.plano.length && !mudou(x) ? x.plano : montarParcelas(x).linhas);
+    function registrar(x, copiado, escolha) {
+      if (!vaiParaHistorico(x)) return;
+      const h = x.historico, falta = [...new Set([...faltaCliente(x), ...faltando(x)])];
+      if (falta.length) Object.assign(h, { situacao: 'falta', falta });
+      else try {
+        const novo = conteudoHistorico(x), sorte = () => Math.random().toString(36).slice(2, 8);
+        let por = GM_getValue('equipeId', ''); if (!por) GM_setValue('equipeId', por = 'u' + Date.now().toString(36) + sorte());   // como no painel do ER
+        const r = rnHistorico.juntar(GM_getValue('mfAcordos', null), novo, { meu: h.meu, escolha, agora: Date.now(), por, porNome: String(GM_getValue('equipeNome', '') || '').trim() || 'Este computador', sorte: sorte() });
+        if (r.base) { GM_setValue('mfAcordos', r.base); GM_setValue('equipeVersao', (GM_getValue('equipeVersao', 0) || 0) + 1); h.meu = { id: r.id, rev: r.rev }; }   // a versão avisa as abas do ER
+        Object.assign(h, { situacao: r.situacao, existente: r.existente, foto: JSON.stringify(novo) });
+      } catch (_) { h.situacao = 'erro'; }
+      if (x === a && e.fase === 'acordo' && !emConfig) atualizar();
+      falar(copiado + ({ novo: 'Registrado no histórico', atualizado: 'Histórico atualizado', igual: 'Já estava no histórico', perguntar: 'Já existe registro desta proposta no histórico: escolha o que fazer' }[h.situacao] || 'Não foi para o histórico'));
     }
     async function copiarTexto(b, texto, feito) {
       try { GM_setClipboard(texto, 'text'); falar(feito); return true; }
@@ -12768,42 +13034,70 @@ textarea.pj-entrada{display:block;resize:vertical}
       if (bloqueios().length) return;
       const ls = linhasPlanilha(a, a.aba, a.plano), t = k => ls[0][COLUNAS[a.aba].findIndex(c => c[1] === k)];
       if (!emBranco && !t('t:pedido') && !t('t:acordo')) { a.aviso = 'branco'; return desenhar('[data-acao=copiar-branco]'); }
-      const de = a, foto = retrato();
-      if (await copiarTexto(b, paraColar(ls), ls.length + (ls.length === 1 ? ' linha copiada' : ' linhas copiadas')) && a === de) { a.copiado = foto; a.aviso = ''; if (e.fase === 'acordo') desenhar('[data-acao=copiar-planilha]'); }
+      const de = a, foto = retrato(), feito = ls.length + (ls.length === 1 ? ' linha copiada' : ' linhas copiadas');
+      if (await copiarTexto(b, paraColar(ls), feito) && a === de) { a.copiado = foto; a.aviso = ''; if (e.fase === 'acordo') desenhar('[data-acao=copiar-planilha]'); if (a.aba === 'ren') registrar(a, feito + '. '); }
     }
     const ACOES = {
-      iniciar: () => a ? perguntar('cliente', () => { e = { ...e, fase: 'ficha' }; ACOES.iniciar(); }) : (criarAcordo(), e.fase = 'acordo', irEtapa('pedido')),
-      continuar() { seq++; e = a.ficha; e.fase = 'acordo'; if (e.parc === 'buscando') e.parc = ''; desenhar('.rn-titulo'); corpo.scrollTop = 0; },
-      descartar() { const f = e.depois; a = null; f(); },
+      iniciar() {
+        const outro = a || guardadoDaqui();   // copiado ou não: a linha da Negociação sai bem antes de o acordo terminar
+        if (outro) return perguntar(outro, 'outro', () => { e = { ...e, fase: 'ficha' }; ACOES.iniciar(); });
+        criarAcordo(); e.fase = 'acordo'; irEtapa('pedido');
+      },
+      continuar() {
+        const x = pergunta && pergunta.de; pergunta = null;
+        if (x && x !== a) return retomar(x);
+        seq++; e = a.ficha; e.fase = 'acordo'; if (e.parc === 'buscando') e.parc = ''; desenhar('.rn-titulo'); corpo.scrollTop = 0;
+      },
+      descartar() { const { de, depois } = pergunta; pergunta = null; guardados = guardados.filter(x => x !== de); if (a === de) a = null; depois(); },
+      novo() { if (pendente()) return perguntar(a, 'novo', novaBusca); a = null; novaBusca(); },
+      retomar() { const x = guardadoDaqui(); if (x) retomar(x); },
+      guardados() { listaAberta = !listaAberta; desenhar('#rn-guardados'); },
       'ver-ficha'() { e.fase = 'ficha'; const p = e.cliente.parcelas, i = p ? p.contratos.findIndex(x => x.id === a.contratoId) : -1; if (i >= 0) e.contrato = i; desenhar('.rn-bloco h4'); corpo.scrollTop = 0; },
       usar: usarNoLiberado,
       recalcular() { recalcularLiberado(); desenhar('#ac-aceita_valor_parcela'); },
       folego() { mudarModalidade('folego'); irEtapa('pedido'); },
+      fechou() { a.res = 'fechou'; desenhar('.rn-titulo'); falar('Operação: Cliente fechou'); },
       'simular-novamente': simularNovamente,
       'ver-negociacao'() { a.aba = 'neg'; irEtapa('planilha'); },
       corrigir() { a.corrigir = !a.corrigir; desenhar('[data-acao=corrigir]'); },
       gerar() { delete a.editadas[a.msg]; desenhar('#rn-msg'); },
       textos() { a.tx = {}; desenhar('[data-acao=textos]'); },
-      montar() { const m = montarParcelas(a); if (m.faltam.length) return; a.plano = m.linhas; a.base = chavePlano(m.linhas); a.pagoAuto = m.linhas[0].pago; desenhar('[data-acao=montar]'); falar(m.linhas.length + ' linhas montadas'); },
+      montar() { const m = montarParcelas(a); if (m.faltam.length) return; a.plano = m.linhas; a.linhas = {}; a.base = chavePlano(m.linhas); a.pagoAuto = m.linhas[0].pago; desenhar('[data-acao=montar]'); $('.rn-plano').parentNode.scrollIntoView({ block: 'start' }); falar(m.linhas.length + ' linhas montadas'); },
       trazer() {
         const por = (k, v) => { if (v && !bruto(a, k)) a.v[k] = v; };
         if (a.mod === 'entrada') { const l = liberadoOk(a); por('data_1pag', a.v[l ? 'aceita_data_entrada' : 'data_entrada']); por('qtd_parcelas_neg', bruto(a, l ? 'aceita_quantidade_parcelas' : 'quantidade_parcelas')); if (a.v.abrangencia_tipo === 'inteiro') por('parcelas_negociadas', 'Todo Contrato'); } else por('data_1pag', a.v.data_pagamento);
         desenhar('[data-acao=trazer]');
       }
     };
+    // Botão bloqueado no rodapé: o clique leva até o motivo, que pode estar fora da vista
+    const MOTIVO_EM = { 'copiar-msg': () => 'avisoMensagem', 'copiar-planilha': () => 'faltaPlanilha', montar: () => 'situacaoPlano',
+      usar() { const r = simCalcular(); return r.escolher ? 'parciais' : r.saldo == null ? 'conta' : r.prestacao == null ? 'simulacao' : 'datasSimulador'; } };
+    function mostrarMotivo(b) {
+      const onde = MOTIVO_EM[b.dataset.acao], alvo = onde && $(`[data-vivo=${onde()}]`);
+      if (alvo) { alvo.scrollIntoView({ block: 'nearest' }); falar(alvo.innerText); }
+    }
     function cliqueAcordo(b) {
-      if (b.getAttribute('aria-disabled') === 'true') return true;
       const d = b.dataset;
+      if (d.linha) { abrirLinha(b); return true; }
       if (d.seg) { const [k, v] = d.seg.split(':'); a[k] = v; a.aviso = ''; desenhar(`[data-seg="${d.seg}"]`); return true; }
       if (d.copsim) {
         copiarTexto(b, simFormatado(d.copsim), SIM[d.copsim][0] + ' copiado').then(ok => { if (ok) { b.innerHTML = ic('ok'); setTimeout(() => { b.innerHTML = ic('copiar'); }, 1500); } });
         return true;
       }
+      if (d.retomar) { retomar(guardados[d.retomar]); return true; }
+      if (d.descartar) { descartarGuardado(guardados[d.descartar]); return true; }
       if (!d.acao) return false;
       if (d.acao.startsWith('parcial:')) { const [, n, k] = d.acao.split(':'); a.escolhas[n] = k; desenhar(`[data-acao="${d.acao}"]`); return true; }
+      if (d.acao.startsWith('registro:')) {
+        const fazer = d.acao.slice(9), h = a.historico;
+        if (fazer === 'deixar') { h.situacao = 'deixado'; falar('O histórico ficou como estava'); } else registrar(a, '', { fazer, id: h.existente.id, rev: h.existente.rev || 1 });
+        desenhar(a.etapa === 'mensagens' ? '[data-acao=copiar-msg]' : '[data-acao=copiar-planilha]'); return true;
+      }
+      if (d.acao.startsWith('tratar:')) { a.v.tratamento = d.acao.slice(7); desenhar(`[data-acao="${d.acao}"]`); return true; }
       if (d.acao.startsWith('qtd:')) { a.sim.quantidade = d.acao.slice(4); desenhar(`[data-acao="${d.acao}"]`); return true; }
       if (d.acao.startsWith('et:')) { irEtapa(d.acao.slice(3)); return true; }
       if (d.acao === 'copiar-msg') { const acordoDe = a, msgDe = a.msg; copiarTexto(b, $('#rn-msg').value, 'Mensagem copiada').then(ok => { if (!ok) return;
+        if (msgDe === 'grupo') registrar(acordoDe, 'Mensagem copiada. ');
         if (acordoDe === a && msgDe === 'pagamento' && a.mod === 'entrada' && !a.v.pix_enviado) { a.v.pix_enviado = lbHoje(); const x = $('#ac-pix_enviado'); if (x) x.value = lbHoje(); atualizar(); }
         b.textContent = 'Mensagem copiada'; setTimeout(() => { if (a) b.textContent = rotuloMsg(mensagem(a, a.msg)); }, 1500);
       }); return true; }
@@ -12817,15 +13111,19 @@ textarea.pj-entrada{display:block;resize:vertical}
         a.v[d.v] = t.value;
         if (d.v === 'aceita_valor_parcela') { a.valorMao = !!t.value.trim(); a.qtdMao = bruto(a, 'aceita_quantidade_parcelas'); }
         if (d.v === 'aceita_quantidade_parcelas' && !a.valorMao) { recalcularLiberado(); const x = $('#ac-aceita_valor_parcela'); if (x) x.value = a.v.aceita_valor_parcela || ''; }
-        if (d.v === 'paga_data' || d.v === 'paga_valor') { a.pagaAntiga = false; atualizarPago(); }
+        if (d.v === 'paga_data' || d.v === 'paga_valor') { a.pagaAntiga = false; atualizarPago(); aplicarReneg(); }
         if (d.v === 'data_acordo' || d.v === 'data_escolhida') aplicarDatas();
         if (a.mod === 'folego' && (d.v === 'valor_total_juros' || d.v === 'valor_pago_parcial')) calcularRestante();
-      } else if (d.sim) a.sim[d.sim] = t.value;
+      } else if (d.sim) {
+        a.sim[d.sim] = t.value;
+        if (d.sim === 'prestacao' && !t.value.trim() && !prestacaoAberta()) delete a.sim.prestacao;   // apagou a correção: volta a somar cada parcela
+      }
       else if (d.pl) {
         const [i, k] = d.pl.split(':'), l = a.plano[i];
         if (k !== 'valor') l[k] = t.value;
         else { const c = centavos(t.value); l.ruim = c == null ? t.value || ' ' : undefined; if (c != null) l.valor = c; t.setAttribute('aria-invalid', c == null); }
-      } else if (d.tx) a.tx[d.tx] = t.value.trim() ? t.value : null;
+        $(`[data-linha="${i}"]`).innerHTML = resumoLinha(l, +i);
+      } else if (d.tx) a.tx[d.tx] = t.value;   // apagou: vai em branco, como está na tela
       else if (t.id === 'rn-msg') a.editadas[a.msg] = { texto: t.value, base: a.editadas[a.msg] ? a.editadas[a.msg].base : mensagem(a, a.msg).texto };
       else if (t.id === 'rn-excel') { a.excel = t.value; a.excelDe = simRetrato(); }
       else return false;
@@ -12852,11 +13150,11 @@ textarea.pj-entrada{display:block;resize:vertical}
     function desenhar(foco) {
       const noPainel = document.activeElement === casa;
       corpo.innerHTML = emConfig ? htmlConfig() : e.fase === 'acordo' ? htmlAcordo() : e.fase === 'pergunta' ? htmlPergunta() : e.fase === 'ficha' ? htmlFicha()
-        : htmlBusca() + (e.erro ? aviso(...ERROS[e.erro]) : '') + (e.fase === 'lista' ? htmlLista() : '') + htmlContato();
+        : htmlDaqui() + htmlBusca() + (e.erro ? aviso(...ERROS[e.erro]) : '') + (e.fase === 'lista' ? htmlLista() : '') + htmlContato() + htmlGuardados();
       if (e.fase === 'acordo' && !emConfig) { if (a.mod === 'folego') calcularRestante(); atualizar(); }
+      posicionar();   // antes do foco: decide o que fica preso e a folga da rolagem
       if (!foco) corpo.scrollTop = 0;
-      else if (noPainel) { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); } }
-      posicionar();
+      else if (noPainel) { const alvo = $(foco); if (alvo) { alvo.focus({ preventScroll: true }); if (!presa(alvo.closest('.rn-cabeca,.rn-passos'))) alvo.scrollIntoView({ block: 'nearest' }); } }
     }
     // redesenho que não foi pedido pela pessoa: mantém o foco e o cursor onde estavam
     function redesenhar() {
@@ -12866,17 +13164,19 @@ textarea.pj-entrada{display:block;resize:vertical}
     }
 
     /* ---- conversa: trocou, limpa tudo (P3); telefone e sugestão entram quando forem desta conversa.
-       Exceção: acordo não copiado. Pergunta se continua ou descarta; se a pessoa voltar à conversa dele, retoma sozinho. ---- */
+       O acordo aberto fica guardado. Voltou à conversa dele (nome e telefone iguais), retoma sozinho, se a pessoa ainda não começou outra coisa. ---- */
     function aoMudarConversa(ev, c) {
       conversa = c;
-      if (ev.mudou) { seq++; falar(''); perguntar('conversa', () => { e = limpo(); desenhar(); }); }
-      if (e.fase === 'pergunta' && e.motivo === 'conversa' && conversaCerta(a.conversa)) return ACOES.continuar();
-      if (e.conversa !== c) { if (e.fase === 'acordo' && ev.telefone) desenhar(); return; }   // acordo de outra conversa: nada desta entra nele
+      if (ev.mudou) { seq++; falar(''); pergunta = null; listaAberta = false; guardar(); e = limpo(); desenhar(); }
+      const daqui = ev.telefone && !a && guardadoDaqui();
+      if (daqui && e.fase === 'busca' && !e.mexeu) { retomar(daqui); return falar('Acordo desta conversa retomado'); }
+      if (e.conversa !== c) { if (e.fase === 'acordo' && ev.telefone) redesenhar(); return; }   // acordo de outra conversa: nada desta entra nele
       if (ev.telefone && !e.contatoMao) {
         e.contato = c.tel ? rnConversaTelefone(c.tel).texto : '';
         const campo = $('#rn-contato'); if (campo) { campo.value = e.contato; $('#rn-ajuda-contato').textContent = ajudaContato(); }
       }
       if (ev.mensagens && e.fase === 'busca' && !e.mexeu) { const { tipo, valor, sugerido: s } = limpo(); Object.assign(e, { tipo, valor, sugerido: s }); redesenhar(); }
+      else if (daqui && ['busca', 'buscando', 'abrindo', 'lista'].includes(e.fase)) redesenhar();   // mostra "Esta conversa tem um acordo"
     }
 
     /* ---- busca e escolha: só no clique (ou Enter) ---- */
@@ -12913,7 +13213,7 @@ textarea.pj-entrada{display:block;resize:vertical}
     async function verParcelas(conta) {
       if (e.fase !== 'ficha' || e.parc === 'buscando' || !e.cliente.cpf || (e.cliente.parcelas && !conta)) return;
       const minha = ++seq, vale = () => minha === seq, cpf = e.cliente.cpf.replace(/\D/g, '');
-      Object.assign(e, { parc: 'buscando', erroParc: '', contrato: 0 }); e.cliente.parcelas = null; desenhar('#rn-parcelas'); falar('Consultando parcelas');
+      Object.assign(e, { parc: 'buscando', erroParc: '', contrato: 0 }); e.cliente.parcelas = null; desenhar('[data-acao=parcelas]'); falar('Consultando parcelas');
       let r;
       try {
         if (!conta) {
@@ -12962,7 +13262,8 @@ textarea.pj-entrada{display:block;resize:vertical}
     });
     raiz.addEventListener('click', ev => {
       const b = ev.target.closest('button');
-      if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      if (!b || ev.detail > 1) return;   // o 2º clique de um duplo não vale: no mesmo lugar já pode estar outro botão
+      if (b.getAttribute('aria-disabled') === 'true') return mostrarMotivo(b);
       if (!emConfig && (e.fase === 'acordo' || b.closest('.rn-corpo')) && cliqueAcordo(b)) return;
       if (b.dataset.copiar) return copiarValor(b);
       if (b.dataset.conta) return verParcelas(e.contas[b.dataset.conta]);
@@ -12974,7 +13275,7 @@ textarea.pj-entrada{display:block;resize:vertical}
     const ACOES_TELA = {
       config() { emConfig = !emConfig; if (emConfig) desenhar('#cfg-limite'); else { desenhar(); $('[data-acao=config]').focus(); } },
       'cfg-padrao'() { mudarLimite(LIMITE_PADRAO); desenhar('#cfg-limite'); },
-      minimizar: () => minimizar(true, true), reabrir: () => minimizar(false, true), buscar, nova: () => perguntar('cliente', novaBusca), parcelas: () => verParcelas(),
+      minimizar: () => minimizar(true, true), reabrir: () => minimizar(false, true), buscar, nova() { guardar(); novaBusca(); }, parcelas: () => verParcelas(),
       contas() { e.parc = 'contas'; e.cliente.parcelas = null; desenhar('#rn-parcelas'); } };
     // o que se digita ou cola no painel não chega aos atalhos do RD
     ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'copy', 'cut', 'paste'].forEach(t => casa.addEventListener(t, ev => ev.stopPropagation()));

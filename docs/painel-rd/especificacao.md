@@ -21,10 +21,10 @@ A equipe conversa com o cliente no RD, mas precisa trocar de tela para consultar
 | Entrega | O que inclui | Grava dados? |
 | --- | --- | --- |
 | 1. Consulta | Painel móvel, busca do cliente e ficha com parcelas e atraso | Não grava na planilha |
-| 2. Acordo | Negociação, renegociação e Fôlego, com botão “Copiar linhas” | Não, a pessoa cola |
+| 2. Acordo | Negociação, renegociação e Fôlego, com botão “Copiar linhas” | Só o Fôlego fechado, no histórico do script. As linhas, a pessoa cola |
 | 3. Gravação | Botão “Gravar”, Lista do SharePoint e fluxo do Power Automate | Sim |
 
-Cada entrega só começa depois que a anterior for aprovada em uso real. **Exceção (26/12/2026):** a entrega 2 foi adiantada a pedido do responsável. As entregas 1 e 2 estão no script, testadas só em página simulada, e aguardam o teste no RD e no ER reais.
+Cada entrega só começa depois que a anterior for aprovada em uso real. **Exceção (26/12/2026):** a entrega 2 foi adiantada a pedido do responsável. As duas estão em produção desde a v13.56.0, testadas só em página simulada. Falta o teste no RD e no ER reais.
 
 **Fora do escopo por enquanto:**
 
@@ -127,7 +127,8 @@ R1 e R3 dependem de detecção e estão em “Futuro: contratos renegociados”.
 - **Modalidades:** só Renegociação e Campanha do Fôlego. A empresa não faz mais PIX semanal nem PIX Automático. A chave PIX e os dados de pagamento continuam nas mensagens.
 - **Etapas:** Pedido, Simulador, Liberado, Mensagens, Parcelas e Planilha. No Fôlego, Simulador e Liberado não se aplicam. Voltar uma etapa não apaga nada. Na Renegociação, nenhuma etapa trava. O Pedido tem um atalho para a linha da Negociação.
 - **Conferência:** mostrar todas as linhas antes de copiar.
-- **Troca de conversa ou de cliente:** com acordo não copiado, perguntar se continua ou descarta, sem mostrar botões de cópia até a escolha. É uma exceção ao P3. Conta como copiado depois de copiar as linhas da planilha; qualquer alteração posterior volta a contar.
+- **Troca de conversa ou de cliente (29/12/2026):** o painel guarda um acordo por conversa, só em memória, copiado ou não. Voltou à conversa, retoma sozinho. Para começar outro na mesma conversa ou descartar um não copiado, perguntar antes. É uma exceção ao P3. Conta como copiado depois de copiar as linhas da planilha; qualquer alteração posterior volta a contar.
+- **Histórico (29/12/2026):** copiar um Fôlego fechado (mensagem do grupo ou linhas da Renegociação) registra no histórico, como no painel atual. Nunca o CPF. Se a proposta já estiver lá, perguntar: atualizar, criar outro ou não registrar. A cópia não depende do registro.
 - **Acordo alterado depois de montar as parcelas:** avisar que as linhas são as antigas, com “Copiar assim mesmo”.
 - **Regras únicas (meta):** o painel do RD e o painel atual devem usar o mesmo cálculo, para não gerar valores diferentes. **Hoje as regras do acordo estão duplicadas, por enquanto:** o painel do RD usa `rnAcordo`, e o atual, as dele. Um teste compara as colunas e as linhas dos dois. Situação e diferenças decididas: seção 7 do plano.
 
@@ -141,7 +142,7 @@ Regras da Renegociação consolidadas em 26/12/2026. **CPF obrigatório e FPD ca
 | A2 | Obrigatórios: nome, proposta, CPF, data do acordo, data escolhida e valor das parcelas. Quantidade é opcional. Entrada diferente da parcela é exceção: campo opcional, recolhido e vazio, nunca preenchido com o valor oferecido. Fora as datas (A3), o que o cliente solicitou começa vazio |
 | A3 | Data do acordo, data escolhida e, no Fôlego, data do pagamento parcial abrem com hoje, com o texto “Vem com hoje: confira”. A pessoa mantém ou altera. A data do acordo não vai para a planilha |
 | A4 | Data da proposta, Filial e Atendente (vendedor da proposta): só leitura quando vêm do ER. Se faltarem, editáveis, com aviso |
-| A5 | FPD calculado e só leitura: SIM = 1ª parcela vencida e nenhum pagamento em nenhuma parcela, nem parcial. Sem a lista de parcelas, em branco e editável. **Difere do painel atual**, que olha só o saldo da 1ª |
+| A5 | FPD calculado e só leitura: SIM = 1ª parcela vencida e nenhum pagamento em nenhuma parcela, nem parcial. Sem a lista de parcelas ou, sem nenhum pagamento, sem a 1ª parcela ou o vencimento dela: em branco e editável. **Difere do painel atual**, que olha só o saldo da 1ª |
 | A6 | “A partir da parcela” é só informação da planilha. Nunca muda o cálculo. Validar que a parcela existe no contrato |
 | A7 | Sem quantidade, o texto do pedido sai assim: “Cliente solicitou parcelas de R$ 200,00, sendo a 1ª (entrada) de R$ 500,00 em 15/01/2027 e as demais a partir de 15/02/2027” |
 
@@ -211,18 +212,20 @@ prestação = saldo × i ÷ (1 − (1 + i)^−q)
 total     = entrada + (q − 1) × prestação arredondada
 ```
 
+Parcelas não pagas com valores diferentes: `saldo` = soma delas.
+
 `q` é a quantidade de parcelas, com a entrada. Na tela, escrever sempre “parcelas”, nunca a letra.
 
 | Código | Regra |
 | --- | --- |
 | S1 | A taxa `i` é fixa em 0,032 (3,2% ao mês) e não é editável |
 | S2 | De 2 a 240 parcelas. Arredondar aos centavos só no fim |
-| S3 | O saldo soma todas as parcelas não pagas e não inclui juros de atraso |
+| S3 | O saldo soma todas as parcelas não pagas, cada uma com o próprio valor, e não inclui juros de atraso. Se a quantidade não bater com a lista do ER e os valores forem diferentes, pedir a prestação: não estimar |
 | S4 | A entrada é a 1ª parcela e não abate o saldo. Vazia, vale uma parcela. Menor que a prestação: aceitar, com aviso |
 | S5 | Mostrar a menor quantidade cuja prestação caiba no valor pedido, uma a menos e uma a mais, para escolher com um clique. Continuam visíveis depois da escolha. Mudou a quantidade, recalcular na hora. Se o valor não cobrir os juros do mês ou passar de 240 parcelas: “Não há prazo possível” |
-| S6 | Ordem da tela: conta em uma frase, com “Corrigir”; quantidade e datas; opções de quantidade; entrada diferente, recolhida; resultado em destaque; “Conferir no Excel (opcional)”, fechado até haver resultado |
+| S6 | Ordem da tela (29/12/2026): conta em uma frase, com “Corrigir”; quantidade e opções; resultado em destaque; datas; entrada diferente, recolhida; “Conferir no Excel (opcional)”, fechado até haver resultado |
 | S7 | Taxa, vencimentos e o aviso “sem juros de atraso” ficam em “Ver detalhes” |
-| S8 | Conferência: mostrar os dados na ordem do Excel, com botão de copiar. O “1º vencimento novo” é a data da entrada. “Qtd Parc Pagas” são as pagas por inteiro mais as parciais consideradas pagas (G6). Valor da compra é opcional |
+| S8 | Conferência: mostrar os dados na ordem do Excel, com botão de copiar. O “1º vencimento novo” é a data da entrada. “Qtd Parc Pagas” são as pagas por inteiro mais as parciais consideradas pagas (G6). Valor da compra é opcional. Parcelas com valores diferentes: a prestação é a média delas, com as casas que o Excel precisa para dar o mesmo saldo |
 | S9 | **Conferir é opcional** (a calculadora ainda está em teste). Valor não conferido ou diferente: aviso “Valor não conferido no Excel”, em uma linha e uma vez por etapa, sem bloquear. Mudou qualquer dado, vale conferir de novo |
 | S10 | A conferência é só da prestação, porque o Excel não tem campo de entrada. Avisar na tela |
 | S11 | No rodapé, “Usar no Liberado” preenche e avança sempre que houver resultado. Só preenche a entrada se ela for diferente da parcela |
@@ -258,6 +261,8 @@ Opções com saldo de 3.372,60: valor pedido de 200,00 dá 25x de 198,02 (vizinh
 | E5 | Passou da validade sem pagamento, ou pago depois dela: aviso “Acordo vencido”, com “Simular novamente”. Não bloquear |
 | E6 | “Simular novamente”: mantém cliente, contrato, pedido e entrada paga. A data do acordo passa a ser hoje. Limpa Liberado, conferência, parcelas, textos editados e “PIX enviado em” |
 | E7 | Se já havia entrada paga: “Entrada de R$ X paga em DD/MM: confira se vale para a nova simulação” |
+| E8 | “Data renegociação”, na planilha: a data da entrada paga, até a pessoa alterar |
+| E9 | Entrada paga com a operação em “Cliente solicitou”: avisar em Parcelas e na mensagem do grupo, com “Mudar para ‘Cliente fechou’”. Não bloquear |
 
 | PIX enviado em | Válido até |
 | --- | --- |
@@ -267,7 +272,7 @@ Opções com saldo de 3.372,60: valor pedido de 200,00 dá 25x de 198,02 (vizinh
 
 #### Mensagens ao cliente (Renegociação)
 
-Só estas linhas mudam em relação ao painel atual. O Fôlego e as mensagens do grupo não mudam.
+Só estas linhas mudam em relação ao painel atual. O Fôlego e as mensagens do grupo não mudam. Em toda confirmação, a pessoa escolhe “Senhor” ou “Senhora”: nenhum vem marcado.
 
 Confirmação:
 
@@ -290,13 +295,14 @@ Valor das demais parcelas: R$ 203,46
 | O que copiar | O que é preciso |
 | --- | --- |
 | Mensagem do pedido e linha da Negociação | Campos obrigatórios do pedido |
-| Confirmação e pagamento | Também o Liberado completo |
+| Confirmação e pagamento | Também o Liberado completo. Na confirmação, o tratamento |
 | Mensagem de acordo realizado | Também a entrada paga, com data e valor |
 | Linhas da Renegociação | Também a entrada paga, o responsável e as parcelas montadas |
 
 - Todo o resto só avisa. Mês repetido, mês vazio, data anterior ao acordo e acordo alterado mostram “Copiar assim mesmo”.
 - Linha da Negociação com “fechou” ou “concluiu” e Liberado incompleto: avisar que “Acordo Realizado” vai em branco.
 - Campo obrigatório vazio **bloqueia** a cópia da planilha. No painel atual, só pede confirmação.
+- Texto da planilha apagado pela pessoa vai em branco, com aviso. Se os dois principais estiverem em branco, pedir “Copiar assim mesmo”.
 
 O arquivo do Excel não entra no repositório: contém dados de cliente.
 
@@ -331,8 +337,8 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 **Regras de construção:**
 
 - Manter três partes separadas: leitura da tela (RD), consulta de dados (ER) e visual. Na troca para a VSOmnia, muda a leitura da tela. Na chegada da régua, muda a consulta.
-- Manter os dados do cliente só em memória. CPF, telefone e valores não vão para logs nem para o armazenamento.
-- Guardar apenas a posição e o tamanho do painel e se ele está minimizado.
+- Manter os dados do cliente só em memória. CPF, telefone e valores não vão para logs nem para o armazenamento. **Exceção (29/12/2026):** o Fôlego fechado vai para o histórico (`mfAcordos`), sem CPF.
+- Fora isso, guardar apenas a posição e o tamanho do painel e se ele está minimizado.
 - Fazer somente consultas ao ER. Encerrar protocolo ou alterar dados fica fora.
 - Não mudar o `@connect` na entrega 1: o ER já está autorizado.
 
@@ -369,6 +375,7 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 - [ ] A nova prestação é igual à do Excel em 10 casos reais, conferidos na tela, sem registrar os dados.
 - [ ] Cada bloqueio e cada aviso da Renegociação foi provocado e visto.
 - [ ] Nenhuma mensagem ao cliente cita o limite interno de dias.
+- [ ] Um Fôlego fechado no RD aparece uma vez no Histórico do painel do ER, sem CPF.
 - [ ] Cada gravação aparece uma única vez no planilhão, mesmo ao tentar de novo.
 - [ ] Duas pessoas gravando ao mesmo tempo não perdem registros.
 
@@ -379,6 +386,7 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 - [x] Guardar a posição, o tamanho e se o painel está minimizado em chaves novas (entrega 1, D1 e D7 do plano). Aprovado em 26/12/2026.
 - [ ] Guardar o limite de dias para a entrada em chave nova (entrega 2, D8 do plano). **Pendente:** até lá, o limite só muda em memória.
 - [x] Mover as funções puras do CAC para o escopo comum, para os dois painéis usarem a mesma leitura das parcelas (entrega 1, D3 do plano). Aprovado em 26/12/2026.
+- [x] Registrar no histórico o Fôlego fechado no RD (entrega 2, D9 do plano). Aprovado em 29/12/2026.
 - [ ] Reorganizar o código para os dois painéis usarem as mesmas regras do acordo (entrega 2).
 - [ ] Autorizar o domínio do SharePoint no script e criar as Listas (entrega 3).
 - [ ] Acrescentar a coluna de código nas abas oficiais (entrega 3).

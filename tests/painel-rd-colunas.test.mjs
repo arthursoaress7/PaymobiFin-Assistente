@@ -56,7 +56,7 @@ describe('linhas copiadas nos dois painéis', { skip: !navegador && 'sem Chrome 
         await p.na(ks => ks.forEach(k => { const s = teste.um('#ac-' + k); if (s) teste.digitar('#ac-' + k, s.options[s.options.length - 1].value); }), ESCOLHAS);
         await ler(); saida[aba] = await copiar();
       }
-      assert.deepEqual(await p.na(() => teste.erros), []); assert.deepEqual(p.rede, []);
+      assert.deepEqual(await p.na(() => teste.erros), []); assert.deepEqual(p.rede, []); saida.historico = await p.na(() => teste.dados.mfAcordos || null);
       return saida;
     } finally { await p.fechar(); }
   }
@@ -87,7 +87,7 @@ describe('linhas copiadas nos dois painéis', { skip: !navegador && 'sem Chrome 
           return teste.copiados.length > n ? teste.copiados.at(-1) : 'não copiou';
         }, aba === 'ren');
       }
-      assert.deepEqual(await p.na(() => teste.erros), []); assert.deepEqual(p.rede, []);
+      assert.deepEqual(await p.na(() => teste.erros), []); assert.deepEqual(p.rede, []); saida.historico = await p.na(() => teste.dados.mfAcordos || null);
       return saida;
     } finally { await p.fechar(); }
   }
@@ -98,7 +98,7 @@ describe('linhas copiadas nos dois painéis', { skip: !navegador && 'sem Chrome 
     if (!caso.mod) Object.assign(v, { data_entrada: v.aceita_data_entrada, proximo_vencimento: v.aceita_proximo_vencimento });   // no RD, calculadas
     const er = await noER(v, caso.mod, caso.res);
     for (const aba of ['neg', 'ren']) assert.deepEqual(linhas(rd[aba], COLUNAS[aba]), linhas(er[aba], COLUNAS[aba]), aba);
-    return rd;
+    return { ...rd, er };
   }
 
   test('Renegociação, contrato inteiro, liberado diferente do pedido', async () => {
@@ -108,5 +108,28 @@ describe('linhas copiadas nos dois painéis', { skip: !navegador && 'sem Chrome 
   });
   test('Renegociação a partir de uma parcela, com entrada de outro valor', () => comparar({ pedido: { abrangencia_tipo: 'apartir', parcela_inicial: '4', valor_parcela_acordo: '250,00', quantidade_parcelas: '6' },
     liberado: { aceita_quantidade_parcelas: '6', aceita_valor_parcela: '260,00', aceita_valor_entrada: '300,00' }, res: { ren: 'fechou' }, paga: { paga_data: D, paga_valor: '300,00' } }));
-  test('Fôlego', () => comparar({ mod: 'folego', pedido: { valor_total_juros: '300,00', valor_pago_parcial: '100,00', data_pagamento: D, data_restante: mes(1, 10) }, res: { ren: 'fechou' } }));
+  test('Fôlego fechado: mesmas linhas, e o registro do histórico é igual ao que o painel atual faz', async () => {
+    const r = await comparar({ mod: 'folego', pedido: { valor_total_juros: '300,00', valor_pago_parcial: '100,00', data_pagamento: D, data_restante: mes(1, 10) }, res: { ren: 'fechou' } });
+    const [doRD, doER] = [r.historico, r.er.historico].map(h => { assert.deepEqual([h.versao, h.itens.length], [1, 1]); return h.itens[0]; });
+    assert.deepEqual(Object.keys(doRD).sort(), Object.keys(doER).sort());
+    // os dois guardam o mesmo acordo; mudam só a identificação, a hora e os campos que o Fôlego não usa
+    const nucleo = ({ id, criadoEm, atualizadoEm, criadoPor, atualizadoPor, valores, ...x }) => x;
+    assert.deepEqual(nucleo(doRD), nucleo(doER));
+    const soNoRD = Object.entries(doRD.valores).filter(([k, x]) => doER.valores[k] !== x).map(([k]) => k);
+    assert.deepEqual([soNoRD, 'prazo_dias_uteis' in doER.valores], [['prazo_dias_uteis'], false]);   // o painel atual só preenche a validade na mensagem de pagamento
+    for (const x of [CPF.a, CPF.a.replace(/\D/g, '')]) assert.equal(JSON.stringify([doRD, doER]).includes(x), false);
+
+    // o painel atual lista o acordo do RD em aberto, abre no Atendimento e copia as mesmas linhas (sem o CPF, que não é guardado)
+    const p = await nav.pagina({ er: true, dados: { ...dados, mfAcordos: r.historico, abaPainel: 'his' } });
+    try {
+      await p.ate(() => /acordos em aberto \(1\)/.test((document.querySelector('#mf-hs-folego') || {}).textContent));
+      const t = await p.na(() => document.querySelector('#mf-hs-folego').textContent); for (const x of ['Proposta 10101 · Cliente Exemplo A', 'Atendente Exemplo', 'Restante R$ 200,00', 'Cliente cumpriu']) assert.ok(t.includes(x), x);
+      await p.na(() => document.querySelector('#mf-hs-lista .mf-hs-item').click());
+      await p.na(() => { window.confirm = () => true; });   // "Substituir os dados do Atendimento?" (o nome da equipe já vem preenchido)
+      await p.na(() => [...document.querySelectorAll('#mf-hs-lista button')].find(b => b.textContent === 'Abrir no Atendimento').click()); await p.dormir(50);
+      await p.na(() => document.querySelector('#mf-at-copiar').click());
+      const copiou = linhas(await p.na(() => teste.copiados.at(-1)), COLUNAS.ren), certas = linhas(r.ren, COLUNAS.ren).map(l => ({ ...l, CPF: '' }));
+      assert.deepEqual(copiou, certas); assert.deepEqual(await p.na(() => teste.erros), []);
+    } finally { await p.fechar(); }
+  });
 });

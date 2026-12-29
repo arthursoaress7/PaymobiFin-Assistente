@@ -73,8 +73,8 @@ Usar sempre `var(--nome)`. Nunca escrever cor solta.
 |---|---|
 | Moldura, topo e alça | `PainelFlutuante`: `pj-painel pj-painel--solto`, `pj-painel__topo` |
 | Tipo de busca, valor, Número Contato | `Campo`: `pj-campo`, `pj-entrada`, `pj-ajuda` |
-| Buscar | `Botao`: `pj-botao` |
-| Ver parcelas, copiar | `pj-botao--secundario`, `pj-botao--texto` |
+| Buscar e a ação principal do rodapé | `Botao`: `pj-botao` |
+| Voltar, avançar, escolher e links de ação | `pj-botao--secundario`, `pj-botao--texto` |
 | Situação da proposta, atraso | `Selo`: `pj-selo` com variação |
 | Contrato original, erro do ER | `Aviso`: `pj-aviso` com variação |
 
@@ -82,7 +82,10 @@ Comportamento do painel:
 
 - Arrastar pela alça e mover com as setas do teclado (16px por toque).
 - Nunca sair da tela, inclusive ao reduzir a janela.
-- Ter rolagem interna quando o conteúdo não couber.
+- Ter rolagem interna quando o conteúdo não couber, e uma só: mensagens e textos longos aparecem inteiros.
+- No acordo, o cabeçalho (cliente e etapas) e o rodapé (ação principal) ficam presos, com uma divisória. Painel com menos de 420px de altura: rolam junto.
+- O campo em foco nunca fica atrás do que está preso.
+- O que cresce ao digitar encolhe a área do meio. O painel não se move sozinho.
 - Minimizar esconde, não apaga. Sempre há um botão para reabrir.
 - Não abrir em cima do campo de mensagem do RD nem do painel atual (`#mf-rd`, canto inferior esquerdo), sempre que a janela permitir. Com a ficha aberta, o painel pode crescer sobre o campo; a pessoa arrasta ou minimiza.
 - Largura de 360px. O padrão do design system é 320px; aqui há mais campos.
@@ -113,28 +116,32 @@ Avisos:
 
 | Situação | Variação | `role` |
 |---|---|---|
-| Dados do contrato original (ER), em toda ficha | `--informacao` | `status` |
+| Dados do contrato original (ER), em toda ficha. Versão menor (`pj-aviso--p`), de 13px | `--informacao` | `status` |
 | Sessão expirada, ER sem resposta | `--perigo` | `alert` |
 | Nenhuma proposta encontrada | `--informacao` | `status` |
 | Falta preencher, acordo mudou, acordo não copiado | `--alerta` | `status` |
 | Cálculo manual, datas a conferir, entrada paga diferente do liberado, acordo vencido | `--alerta` | `status` |
 | Prestação diferente do Excel | `--alerta` | `status` |
+| Entrada paga com a operação em “Cliente solicitou”, textos em branco, proposta que já está no histórico | `--alerta` | `status` |
 
 Acordo:
 
-- Etapas em uma linha de botões: número abaixo de 560px, nome a partir de 560px. Etapa que não se aplica fica tracejada e sem ação, com o motivo no nome acessível.
+- Etapas em uma linha de botões. Abaixo de 560px, a atual mostra número e nome, e as outras, só o número. A partir de 560px, todas mostram o nome. Etapa que não se aplica fica tracejada e sem ação, com o motivo no nome acessível.
 - Campos em duas colunas; três a partir de 560px; uma abaixo de 340px. Rótulos e campos alinhados por linha (`subgrid`).
-- Parcelas: um bloco por linha; a partir de 560px, uma linha por parcela com o rótulo só na primeira.
+- Lista com opções longas ocupa a largura toda.
+- Parcelas: cada linha é um resumo (número, vencimento, valor e situação) que abre os campos. Com problema, vem aberta.
+- Rodapé: um só botão principal, com voltar e avançar ao lado. Abaixo de 560px, os dois são só ícone. Acima dos botões, o que aconteceu ao copiar.
+- Seção que abre: seta à direita, e “(opcional)” em peso normal.
 - Liberado: o valor solicitado aparece como texto de ajuda, sem alerta.
 - Aviso discreto (`rn-discreto`): uma linha de 13px em `--alerta`, com ícone e sem caixa. Usar no “Valor não conferido no Excel”, uma vez por etapa.
 - Campo de exceção fica recolhido; com valor, o título mostra qual é.
 - Escolha sem opção padrão (`rn-escolha`): botões com contorno, e a escolhida em `--acao`. Empilham quando não cabem lado a lado.
 - “Copiar assim mesmo” substitui o texto do botão quando há aviso que não bloqueia.
-- Botão bloqueado usa `aria-disabled` e vem perto do motivo.
-- Simulador: a conta em uma frase; os campos; o resultado em destaque sobre `--superficie-alta`; detalhes e conferência em seções que abrem. Um só botão principal no rodapé.
+- Botão bloqueado usa `aria-disabled`. O clique leva até o motivo.
+- Simulador: a conta em uma frase, com “Corrigir”; a quantidade e as opções; o resultado em destaque sobre `--superficie-alta`; as datas; entrada diferente, detalhes e conferência em seções que abrem.
 - Configurações: botão só com ícone no topo, antes do minimizar. Abre no lugar do conteúdo e “Fechar” volta para onde a pessoa estava.
 
-Ícones: Lucide em SVG embutido, traço de 2px, 18px ao lado de texto e 14px em selo. Ícone sem texto precisa de `aria-label`.
+Ícones: Lucide em SVG embutido, traço de 2px, 18px ao lado de texto e 14px em selo. Ícone sem texto precisa de nome acessível. Setas: para baixo no que abre, para os lados em voltar e avançar.
 
 ## Textos
 
@@ -163,3 +170,6 @@ Acordo:
 | 2026-12-26 | Responsivo pela largura do painel | O painel flutua: a largura da página não diz quanto espaço ele tem |
 | 2026-12-26 | Redimensionar pelas bordas | Quem consulta a lista de parcelas precisa de mais espaço; quem conversa, de menos |
 | 2026-12-26 | Sem mascote e sem fonte embutida na primeira versão | Peso do script e regra de uso do Parcelito |
+| 2026-12-29 | Cabeçalho e rodapé presos no acordo | Ver sempre de quem é o acordo e não rolar até o fim para copiar ou avançar |
+| 2026-12-29 | Plano em linhas que abrem | Com 12 parcelas abertas, a tela passava de 2.500px de altura |
+| 2026-12-29 | Resultado do simulador antes das datas | É o que se olha ao trocar a quantidade |

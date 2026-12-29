@@ -59,7 +59,7 @@ O fluxo segue a **Modalidade** escolhida no card Acordo (`NG_MODALIDADES`). Cada
 | Mensagem p/ grupo | `acordo:entrada` | `acordo:folego` | `acordo:pix` |
 | Confirmação p/ cliente | `confirma:entrada` (`NG_CONFIRMACOES`) | `confirma:folego` | **não tem** (o painel avisa) |
 | Pagamento p/ cliente | `retornoPix` (`AT_RETORNO_MOD`) | `retornoFolego` | **não tem** (o painel avisa) |
-| Registro no histórico | Botão "Registrar" | **Automático** ao copiar a mensagem da etapa do **grupo** ou a linha na Renegociação com "Cliente fechou" (`atFolegoAuto`; Confirmação e Pagamento p/ cliente não registram); concluído no Histórico com "Cliente cumpriu" (passo a passo em [`05-historico.md`](./05-historico.md)) | Botão "Registrar" |
+| Registro no histórico | Botão "Registrar" | **Automático** ao copiar a mensagem da etapa do **grupo** ou a linha na Renegociação com "Cliente fechou" (`atFolegoAuto`; Confirmação e Pagamento p/ cliente não registram); no RD, o painel Parcela Já registra do mesmo jeito; concluído no Histórico com "Cliente cumpriu" (passo a passo em [`05-historico.md`](./05-historico.md)) | Botão "Registrar" |
 
 Todos os textos são editáveis em **Configurações > Gerador de negociações**. Texto personalizado salvo em `negModelos` não recebe mudanças do modelo padrão: é preciso restaurar o padrão.
 
@@ -146,8 +146,8 @@ Linha com campo vazio sai do texto (`ngMontar`). O bloco "Condições solicitada
 ```
 *RENEGOCIAÇÃO — ACORDO REALIZADO*
 
-Nome: KETLYN BARBOSA RAMALHO
-CPF: 47731282830
+Nome: CLIENTE EXEMPLO
+CPF: 00000000000
 Valor Parcela: R$ 210,00
 Vencimento: 10/08/2026 até 10/06/2027
 Parcelas em Atraso: 2 a 12
