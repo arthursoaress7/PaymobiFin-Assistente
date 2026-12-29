@@ -331,9 +331,10 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
     const PG = { pix: 'chave-ficticia', banco: 'Banco Exemplo', agencia: '0000', conta: '00000-0' };
     // contrato de 10, 3 pagas, sem atraso na 1ª em aberto depender do dia: 281,05 como nas tabelas da especificação
     const de10 = (extra = {}) => [cliente('10101', { contas: [{ conta: '9001', contratos: [contrato('70001', { valor: 28105, total: 10, pagas: 3, ...extra })] }] })];
-    const comecar = async (p, conv = 0) => {
-      await abrir(p, conv); await p.ate(() => /^\(11\) 90000000/.test(teste.valor('#rn-contato') || ''));
-      await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, CPF.a); await p.vejo('Fonte: ER');
+    const outro = cliente('10200', { nome: 'Cliente Exemplo B', cpf: CPF.b, contas: [{ conta: '9002', contratos: [contrato('70002', { valor: 20000, total: 10, pagas: 2 })] }] });
+    const comecar = async (p, conv = 0, cpf = CPF.a) => {
+      await abrir(p, conv); await p.ate(f => teste.valor('#rn-contato') === f, '(11) 90000000' + (conv + 1));
+      await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, cpf); await p.vejo('Fonte: ER');
       await p.na(() => teste.clicar('[data-acao=parcelas]')); await p.vejo('Parcelas consultadas às'); await p.na(() => teste.clicar('[data-acao=iniciar]')); await p.vejo('O que o cliente solicitou');
     };
     const por = (p, campos) => p.na(cs => Object.entries(cs).forEach(([k, v]) => teste.digitar('#ac-' + k, v)), campos);
@@ -414,42 +415,89 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       await p.na(() => teste.clicar('.rn-passos [data-acao=config]')); await p.vejo('A data escolhida está dentro do limite de 25 dias');
     }));
 
-    test('troca de conversa: pergunta, sem botão de copiar; ao voltar, retoma; descartar limpa', () => com(base, async p => {
-      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' });
-      await abrir(p, 1); await p.vejo('Acordo não copiado'); await p.vejo('Você trocou de conversa.');
-      assert.equal(await p.na(() => !!teste.um('[data-acao^=copiar], [data-copiar], #rn-msg')), false);
-      await abrir(p, 0); await p.ate(() => teste.valor('#ac-valor_parcela_acordo') === '200,00');
-      assert.doesNotMatch(await p.na(() => teste.texto()), /outra conversa/);
-      await abrir(p, 1); await p.vejo('Acordo não copiado'); await p.dormir(1500); await clicar(p, '[data-acao=continuar]'); await p.vejo('Este acordo é de outra conversa Contato: Contato A, (11) 900000001.');
-      assert.equal(await p.na(() => teste.valor('#ac-contato')), '(11) 900000001');
-      await clicar(p, '[data-acao=ver-ficha]'); await p.vejo('Esta ficha é de outra conversa'); assert.equal(await p.na(() => teste.valor('#rn-contato')), '(11) 900000001');
-      await clicar(p, '[data-acao=nova]'); await p.vejo('Você vai sair deste cliente.'); await clicar(p, '[data-acao=descartar]'); await p.vejo('Busque por CPF, proposta ou nome.');
-      assert.equal(await p.na(() => teste.valor('#rn-contato')), '(11) 900000002'); assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101/);
+    const contato = (p, i) => p.ate(f => teste.valor('#rn-contato') === f, '(11) 90000000' + (i + 1));
+
+    test('troca de conversa: guarda o acordo sem mostrar nada dele; ao voltar, retoma na mesma etapa, sem consultar o ER', () => com(base, async p => {
+      await comecar(p); await por(p, { abrangencia_tipo: 'inteiro', valor_parcela_acordo: '200,00', quantidade_parcelas: '12' }); await ir(p, 'simulador'); await clicar(p, '[data-acao=usar]'); await p.vejo('Vale para mensagens');
+      await abrir(p, 1); await contato(p, 1); await p.vejo('Acordos em andamento (1)');
+      assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101/); assert.equal(await p.na(() => !!teste.um('[data-acao^=copiar], [data-copiar], #rn-msg')), false);
+      const antes = (await pedidos(p)).length;
+      await abrir(p, 0); await p.ate(() => teste.valor('#ac-aceita_valor_parcela') === '200,01');
+      assert.doesNotMatch(await p.na(() => teste.texto()), /outra conversa/); assert.equal((await pedidos(p)).length, antes);
+      await abrir(p, 1); await contato(p, 1); await p.vejo('Acordos em andamento (1)');   // voltar para a lista não duplica
     }));
 
-    test('contato com o mesmo nome e outro telefone não retoma o acordo', () => com({ ...base, conversas: [CONVERSAS[0], CONVERSAS[1], { ...CONVERSAS[1], nome: 'Contato A' }] }, async p => {
-      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await abrir(p, 1); await p.vejo('Acordo não copiado');
-      await abrir(p, 2); await p.dormir(2500); await p.vejo('Acordo não copiado');
-    }));
-
-    test('acordo já copiado não pergunta; alterado depois, pergunta de novo', () => com(base, async p => {
+    test('acordo copiado também fica guardado: o cliente só paga depois', () => com(base, async p => {
       await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await clicar(p, '[data-acao=ver-negociacao]'); await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Acordo copiado');
-      await ir(p, 'pedido'); await por(p, { valor_parcela_acordo: '210,00' }); await abrir(p, 1); await p.vejo('Acordo não copiado');
-      await abrir(p, 0); await p.ate(() => teste.valor('#ac-valor_parcela_acordo') === '210,00'); await por(p, { valor_parcela_acordo: '200,00' });
-      await abrir(p, 1); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000002'); assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|Acordo/);
+      await abrir(p, 1); await contato(p, 1); await clicar(p, '[data-acao=guardados]'); await p.vejo('Acordo copiado');
+      await abrir(p, 0); await p.vejo('1 linha, 30 colunas.'); await p.vejo('Acordo copiado'); await ir(p, 'pedido'); assert.equal(await p.na(() => teste.valor('#ac-valor_parcela_acordo')), '200,00');
+      await por(p, { valor_parcela_acordo: '210,00' }); await abrir(p, 1); await contato(p, 1); await clicar(p, '[data-acao=guardados]'); await p.vejo('Mudou depois de copiar');
+      assert.equal((await pedidos(p)).filter(r => r === 'BuscaCartao').length, 1);   // um protocolo só
+    }));
+
+    test('dois acordos ao mesmo tempo: cada um volta na conversa dele, sem misturar', () => com({ ...base, clientes: [...de10(), outro] }, async p => {
+      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await comecar(p, 1, CPF.b); await por(p, { valor_parcela_acordo: '150,00' });
+      assert.deepEqual(await p.na(() => ['proposta', 'nome', 'contato', 'valor_parcela'].map(k => teste.valor('#ac-' + k))), ['10200', 'Cliente Exemplo B', '(11) 900000002', '200,00']);
+      await abrir(p, 0); await p.ate(() => teste.valor('#ac-valor_parcela_acordo') === '200,00');
+      assert.deepEqual(await p.na(() => ['proposta', 'nome', 'contato', 'valor_parcela'].map(k => teste.valor('#ac-' + k))), ['10101', 'Cliente Exemplo A', '(11) 900000001', '281,05']);
+      await abrir(p, 1); await p.ate(() => teste.valor('#ac-valor_parcela_acordo') === '150,00');
+      await abrir(p, 2); await contato(p, 2); await p.vejo('Acordos em andamento (2)');
+    }));
+
+    test('lista de acordos: só mostra os clientes no clique; continua e descarta', () => com(base, async p => {
+      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await abrir(p, 1); await contato(p, 1);
+      await clicar(p, '[data-acao=guardados]'); await p.vejo('Cliente Exemplo A Proposta 10101, em Pedido. Contato: Contato A, (11) 900000001.'); await p.vejo('Não copiado');
+      await clicar(p, '[data-retomar]'); await p.vejo('Este acordo é de outra conversa Contato: Contato A, (11) 900000001.'); assert.equal(await p.na(() => teste.valor('#ac-contato')), '(11) 900000001');
+      await clicar(p, '[data-acao=ver-ficha]'); await p.vejo('Esta ficha é de outra conversa'); assert.equal(await p.na(() => teste.valor('#rn-contato')), '(11) 900000001');
+      await clicar(p, '[data-acao=nova]'); await p.vejo('Busque por CPF, proposta ou nome.'); assert.equal(await p.na(() => teste.valor('#rn-contato')), '(11) 900000002');   // guarda; o contato é o da conversa aberta
+      await clicar(p, '[data-descartar]'); await p.vejo('Acordo não copiado'); await clicar(p, '[data-acao=continuar]'); await p.vejo('O que o cliente solicitou');
+      await abrir(p, 2); await contato(p, 2); assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101/);   // a lista fecha ao trocar de conversa
+      await clicar(p, '[data-acao=guardados]'); await clicar(p, '[data-descartar]'); await clicar(p, '[data-acao=descartar]'); await p.ate(() => !!teste.um('#rn-valor'));
+      assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101|Acordo/);
+    }));
+
+    test('contato com o mesmo nome e outro telefone não retoma o acordo', () => com({ ...base, conversas: [CONVERSAS[0], CONVERSAS[1], { ...CONVERSAS[1], nome: 'Contato A', fone: '5511900000003' }] }, async p => {
+      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await abrir(p, 1); await contato(p, 1);
+      await abrir(p, 2); await contato(p, 2); await p.dormir(1500); await p.vejo('Acordos em andamento (1)'); assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|Esta conversa tem um acordo/);
+    }));
+
+    test('voltou e começou a digitar antes do telefone: não troca a tela, oferece o acordo', () => com({ ...base, conversas: [{ ...CONVERSAS[0], tempos: [40, 1200, 300] }, CONVERSAS[1]] }, async p => {
+      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await abrir(p, 1); await contato(p, 1);
+      await abrir(p, 0); await p.ate(() => document.querySelector('.nome').textContent === 'Contato A' && teste.valor('#rn-contato') === ''); await p.na(() => teste.digitar('#rn-valor', '000'));
+      await p.vejo('Esta conversa tem um acordo Cliente Exemplo A. Proposta 10101, em Pedido.'); assert.equal(await p.na(() => teste.valor('#rn-valor')), '000');
+      await clicar(p, '[data-acao=retomar]'); await p.ate(() => teste.valor('#ac-valor_parcela_acordo') === '200,00');
+    }));
+
+    test('novo atendimento encerra o acordo copiado; sem copiar, pergunta', () => com(base, async p => {
+      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await clicar(p, '[data-acao=ver-negociacao]'); await clicar(p, '[data-acao=novo]'); await p.vejo('Você vai sair deste cliente.');
+      await clicar(p, '[data-acao=continuar]'); await p.vejo('1 linha, 30 colunas.'); await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Acordo copiado');
+      await clicar(p, '[data-acao=novo]'); await p.vejo('Busque por CPF, proposta ou nome.'); assert.doesNotMatch(await p.na(() => teste.texto()), /Exemplo A|10101|Acordos em andamento/);
+    }));
+
+    test('um acordo por conversa: outra busca guarda; começar outro pergunta antes', () => com({ ...base, clientes: [...de10(), outro] }, async p => {
+      await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await clicar(p, '[data-acao=ver-ficha]'); await clicar(p, '[data-acao=nova]'); await p.vejo('Esta conversa tem um acordo');
+      await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, CPF.b); await p.vejo('Cliente Exemplo B'); await clicar(p, '[data-acao=parcelas]'); await p.vejo('Contrato 70002'); await clicar(p, '[data-acao=iniciar]');
+      await p.vejo('Já há um acordo em andamento Cliente Exemplo A Proposta 10101, contrato 70001. Ainda não copiado.'); await clicar(p, '[data-acao=descartar]'); await p.vejo('contrato 70002');
+      assert.equal(await p.na(() => teste.valor('#ac-valor_parcela_acordo')), ''); await abrir(p, 1); await contato(p, 1); await p.vejo('Acordos em andamento (1)');
+    }));
+
+    test('limite de dias: o acordo guardado continua com o dele', () => com(base, async p => {
+      await comecar(p); await por(p, { data_escolhida: hoje(20) }); await p.vejo('o limite é 20'); await abrir(p, 1); await contato(p, 1);
+      await clicar(p, '[data-acao=config]'); await p.vejo('ficam com o limite que já tinham'); await p.na(() => teste.digitar('#cfg-limite', '25')); await p.na(() => teste.clicar('.rn-passos [data-acao=config]'));
+      await abrir(p, 0); await p.vejo('A data escolhida é o 21º dia do prazo e o limite é 20.'); await clicar(p, '[data-acao=config]'); assert.equal(await p.na(() => teste.valor('#cfg-limite')), '20');
     }));
 
     test('abrir outra conta do CAC não perde o acordo', () => com({ ...base, clientes: [cliente('10101', { contas: [{ conta: '9001', contratos: [contrato('70001')] }, { conta: '9002', contratos: [contrato('70002')] }] })] }, async p => {
       await abrir(p, 0); await p.ate(() => teste.valor('#rn-contato') === '(11) 900000001'); await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, CPF.a); await p.vejo('Fonte: ER');
       await clicar(p, '[data-acao=parcelas]'); await p.vejo('2 contas'); await clicar(p, '[data-conta="0"]'); await p.vejo('Contrato 70001'); await clicar(p, '[data-acao=iniciar]'); await por(p, { valor_parcela_acordo: '200,00' });
       await clicar(p, '[data-acao=ver-ficha]'); await clicar(p, '[data-acao=contas]'); await p.vejo('2 contas'); await p.vejo('Continuar acordo');
-      await clicar(p, '[data-conta="1"]'); await p.vejo('Contrato 70002'); await clicar(p, '[data-acao=iniciar]'); await p.vejo('Acordo não copiado');
+      await clicar(p, '[data-conta="1"]'); await p.vejo('Contrato 70002'); await clicar(p, '[data-acao=iniciar]'); await p.vejo('Já há um acordo em andamento');
       await clicar(p, '[data-acao=continuar]'); await p.vejo('contrato 70001'); assert.equal(await p.na(() => teste.valor('#ac-valor_parcela_acordo')), '200,00');
     }));
 
     test('se a cópia falhar, avisa e o acordo continua como não copiado', () => com({ ...base, cenario: { semCopia: true } }, async p => {
       await comecar(p); await por(p, { valor_parcela_acordo: '200,00' }); await clicar(p, '[data-acao=ver-negociacao]'); await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Não foi possível copiar. Tente de novo.');
-      await abrir(p, 1); await p.vejo('Acordo não copiado');
+      await abrir(p, 1); await contato(p, 1); await clicar(p, '[data-acao=guardados]'); await p.vejo('Não copiado');
     }));
   });
 
