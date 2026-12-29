@@ -139,12 +139,31 @@ Regras da Renegociação consolidadas em 26/12/2026. **CPF obrigatório e FPD ca
 | Código | Regra |
 | --- | --- |
 | A1 | “Operação” começa em “Cliente solicitou”. O bloco do cliente chama “Dados do cliente”. Chaves internas e colunas da planilha não mudam |
-| A2 | Obrigatórios: nome, proposta, CPF, data do acordo, data escolhida e valor das parcelas. Quantidade é opcional. Entrada diferente da parcela é exceção: campo opcional, recolhido e vazio, nunca preenchido com o valor oferecido. Fora as datas (A3), o que o cliente solicitou começa vazio |
+| A2 | Obrigatórios: nome, proposta, CPF, data do acordo, data escolhida e valor das parcelas. Quantidade é opcional. Entrada diferente da parcela é exceção: campo opcional, recolhido e vazio, nunca preenchido com o valor oferecido. Fora as datas (A3), o que o cliente solicitou começa vazio. Quem preenche é a pessoa, à mão ou por “Preencher pela conversa” (I1) |
 | A3 | Data do acordo, data escolhida e, no Fôlego, data do pagamento parcial abrem com hoje, com o texto “Vem com hoje: confira”. A pessoa mantém ou altera. A data do acordo não vai para a planilha |
 | A4 | Data da proposta, Filial e Atendente (vendedor da proposta): só leitura quando vêm do ER. Se faltarem, editáveis, com aviso |
 | A5 | FPD calculado e só leitura: SIM = 1ª parcela vencida e nenhum pagamento em nenhuma parcela, nem parcial. Sem a lista de parcelas ou, sem nenhum pagamento, sem a 1ª parcela ou o vencimento dela: em branco e editável. **Difere do painel atual**, que olha só o saldo da 1ª |
 | A6 | “A partir da parcela” é só informação da planilha. Nunca muda o cálculo. Validar que a parcela existe no contrato |
 | A7 | Sem quantidade, o texto do pedido sai assim: “Cliente solicitou parcelas de R$ 200,00, sendo a 1ª (entrada) de R$ 500,00 em 15/01/2027 e as demais a partir de 15/02/2027” |
+
+#### Preencher pela conversa
+
+A IA (Gemini) lê o atendimento e aponta onde está escrito o que foi negociado. O painel confere e preenche. Aprovado em 29/12/2026 (D10 do plano). Vale para a Renegociação e para o Fôlego.
+
+| Código | Regra |
+| --- | --- |
+| I1 | Só no clique em “Preencher pela conversa”, no Pedido, e só com a conversa do acordo aberta. Nada é enviado sozinho |
+| I2 | Usar a **mesma chave** do Gemini do painel “Encerrar com IA”, pela mesma função. Sem chave, dizer onde salvar, com o botão que abre “Configuração do Gemini” |
+| I3 | Antes de enviar, esconder nome, CPF, telefone e e-mail do cliente, e também outros CPFs e telefones, CNPJ, RG, CEP, nascimento, boleto, link, IMEI e números de proposta e contrato. O nome do contato, do vendedor e de quem atende também sai. Nome, CPF e telefone do acordo continuam vindo do ER e da tela, sem passar pela IA |
+| I4 | Ler do começo ao fim, inclusive as mensagens que o RD só carrega ao rolar, e devolver a rolagem ao lugar. Dizer quantas leu, de que dias, e quantas ficaram de fora por não terem texto |
+| I5 | Um valor só entra se estiver escrito na mensagem e se quem falou podia dizer aquilo: o pedido é do cliente, e o liberado, da equipe. Na dúvida, o campo fica em branco. Vale a versão mais recente |
+| I6 | O Liberado recebe só a resposta da equipe. Se o cliente pediu outra condição depois dela, fica em branco, com aviso. Valor diferente da conta do painel: avisar, com “Usar a conta” |
+| I7 | Cada campo mostra a frase de onde saiu, quem disse e quando. O que o painel calculou (2ª parcela, restante do Fôlego) aparece como calculado |
+| I8 | Nunca trocar o que a pessoa digitou: a sugestão aparece embaixo do campo. A modalidade só muda sozinha se a pessoa ainda não trabalhou no acordo |
+| I9 | “Desfazer” volta o acordo ao que era, sem mexer no que a pessoa mudou depois. “Ler de novo” tira antes o que a leitura anterior pôs |
+| I10 | Cliente que aceitou ou disse que pagou: só avisar, com o botão “Mudar para ‘Cliente fechou’”. Mais de um CPF na conversa ou negociação antiga: avisar |
+
+A IA não lê áudio, foto nem arquivo. Outros dados pessoais escritos no meio do texto, como endereço ou nome de parente, seguem para o Gemini.
 
 #### Tipos de acordo
 
@@ -245,7 +264,7 @@ Opções com saldo de 3.372,60: valor pedido de 200,00 dá 25x de 198,02 (vizinh
 
 | Código | Regra |
 | --- | --- |
-| L1 | Quantidade e valor começam vazios. Entram por “Usar no Liberado” ou à mão, nunca pelo pedido. As datas seguem V1 e V2 |
+| L1 | Quantidade e valor começam vazios. Entram por “Usar no Liberado”, à mão ou pela resposta da equipe na conversa (I6), nunca pelo pedido. As datas seguem V1 e V2, até a equipe ou a pessoa dizer outras |
 | L2 | Todos os valores são editáveis. Mostrar “Solicitado: R$ 200,00” como referência, sem destaque de alerta |
 | L3 | Mudou a quantidade: recalcular a parcela. Se o valor foi digitado à mão, não recalcular: avisar “Valor digitado à mão: não foi recalculado”, com o botão “Recalcular” |
 | L4 | “Acordo Realizado” e “Condições aceitas” só aparecem com o Liberado completo |
@@ -329,15 +348,15 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 | Vendedor e IMEI | Detalhe da proposta (ER) | Implementado |
 | Parcelas, valor e atraso | CAC (ER), pelo CPF do cadastro | Implementado |
 | Chave PIX, conta e responsável pela negociação | Configurações do script neste navegador, só leitura | Implementado |
-| Entrada, acordo e parcelas novas | A pessoa, no painel | Implementado |
+| Entrada, acordo e parcelas novas | A pessoa, no painel, à mão ou pela conversa (I1) | Implementado |
 | Contrato renegociado | Régua ou aba `Renegociação` do planilhão | Sem detecção |
 
 > ⚠️ **Ver parcelas deixa um registro no ER.** Pela documentação do script, cada consulta ao CAC abre um protocolo de atendimento, que o painel não encerra. Por isso ela depende de um clique próprio (F2).
 
 **Regras de construção:**
 
-- Manter três partes separadas: leitura da tela (RD), consulta de dados (ER) e visual. Na troca para a VSOmnia, muda a leitura da tela. Na chegada da régua, muda a consulta.
-- Manter os dados do cliente só em memória. CPF, telefone e valores não vão para logs nem para o armazenamento. **Exceção (29/12/2026):** o Fôlego fechado vai para o histórico (`mfAcordos`), sem CPF.
+- Manter as partes separadas: leitura da tela (RD), consulta de dados (ER), IA e visual. Na troca para a VSOmnia, muda a leitura da tela. Na chegada da régua, muda a consulta.
+- Manter os dados do cliente só em memória. CPF, telefone e valores não vão para logs nem para o armazenamento. **Exceções (29/12/2026):** o Fôlego fechado vai para o histórico (`mfAcordos`), sem CPF, e o texto da conversa vai para o Gemini no clique em “Preencher pela conversa”, sem os dados da I3.
 - Fora isso, guardar apenas a posição e o tamanho do painel e se ele está minimizado.
 - Fazer somente consultas ao ER. Encerrar protocolo ou alterar dados fica fora.
 - Não mudar o `@connect` na entrega 1: o ER já está autorizado.
@@ -348,6 +367,8 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 | --- | --- | --- |
 | Negociar com valores do contrato original | Acordo errado com o cliente | Aviso em toda ficha (R2); detecção futura (R1 e R3) |
 | Registrar no cliente errado | Dados trocados na planilha | Limpar a ficha ao trocar de conversa e exigir conferência |
+| A IA entender errado a conversa | Condição errada no acordo | Só entra o que está escrito, com a frase ao lado de cada campo; a pessoa confere antes de copiar |
+| Chave do Gemini do plano grátis em algum computador | O Google pode usar o texto das conversas | Conferir se o final da chave, em Configurações, é o da chave paga |
 | Protocolos abertos no ER | Acúmulo de registros | Consultar parcelas só por clique e reaproveitar o resultado enquanto a ficha estiver aberta |
 | RD mudar a tela ou ser trocado pela VSOmnia | Painel não abre ou não lê a conversa | Leitura isolada e campos digitáveis |
 | Repositório privado interromper atualizações | Equipe parada em versão antiga | Testar novo endereço de atualização antes de fechar |
@@ -376,6 +397,8 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 - [ ] Cada bloqueio e cada aviso da Renegociação foi provocado e visto.
 - [ ] Nenhuma mensagem ao cliente cita o limite interno de dias.
 - [ ] Um Fôlego fechado no RD aparece uma vez no Histórico do painel do ER, sem CPF.
+- [ ] Em 10 conversas reais, “Preencher pela conversa” acerta cada campo ou o deixa em branco, e lê as mensagens antigas.
+- [ ] O final da chave mostrado em Configurações é o mesmo de “Configuração do Gemini”.
 - [ ] Cada gravação aparece uma única vez no planilhão, mesmo ao tentar de novo.
 - [ ] Duas pessoas gravando ao mesmo tempo não perdem registros.
 
@@ -387,6 +410,7 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 - [ ] Guardar o limite de dias para a entrada em chave nova (entrega 2, D8 do plano). **Pendente:** até lá, o limite só muda em memória.
 - [x] Mover as funções puras do CAC para o escopo comum, para os dois painéis usarem a mesma leitura das parcelas (entrega 1, D3 do plano). Aprovado em 26/12/2026.
 - [x] Registrar no histórico o Fôlego fechado no RD (entrega 2, D9 do plano). Aprovado em 29/12/2026.
+- [x] Enviar a conversa ao Gemini para preencher o acordo, sem os dados da I3 (entrega 2, D10 do plano). Aprovado em 29/12/2026.
 - [ ] Reorganizar o código para os dois painéis usarem as mesmas regras do acordo (entrega 2).
 - [ ] Autorizar o domínio do SharePoint no script e criar as Listas (entrega 3).
 - [ ] Acrescentar a coluna de código nas abas oficiais (entrega 3).

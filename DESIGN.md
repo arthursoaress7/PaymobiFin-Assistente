@@ -123,6 +123,9 @@ Avisos:
 | Cálculo manual, datas a conferir, entrada paga diferente do liberado, acordo vencido | `--alerta` | `status` |
 | Prestação diferente do Excel | `--alerta` | `status` |
 | Entrada paga com a operação em “Cliente solicitou”, textos em branco, proposta que já está no histórico | `--alerta` | `status` |
+| Falta a chave do Gemini; cliente que aceitou ou pagou; conversa sobre a outra modalidade; valor da equipe diferente da simulação | `--alerta` | `status` |
+| A IA não leu a conversa | `--perigo` | `alert` |
+| Nenhuma negociação clara na conversa | `--informacao` | `status` |
 
 Acordo:
 
@@ -133,6 +136,8 @@ Acordo:
 - Rodapé: um só botão principal, com voltar e avançar ao lado. Abaixo de 560px, os dois são só ícone. Acima dos botões, o que aconteceu ao copiar.
 - Seção que abre: seta à direita, e “(opcional)” em peso normal.
 - Liberado: o valor solicitado aparece como texto de ajuda, sem alerta.
+- “Preencher pela conversa” (`rn-ia`): aviso menor sobre `--superficie-alta`, com o ícone de brilho em `--link`. Não usa cor de situação: não é alerta nem sucesso. Um botão secundário antes de ler; depois, “Ler de novo” e “Desfazer” como botões de texto.
+- Campo preenchido pela conversa: embaixo, a frase entre aspas em `--tinta` e, na linha seguinte, quem disse e quando, em `--tinta-suave`. Fica no lugar do “Vem com hoje: confira”. Sem frase, dizer de onde veio (“Calculado pela simulação”).
 - Aviso discreto (`rn-discreto`): uma linha de 13px em `--alerta`, com ícone e sem caixa. Usar no “Valor não conferido no Excel”, uma vez por etapa.
 - Campo de exceção fica recolhido; com valor, o título mostra qual é.
 - Escolha sem opção padrão (`rn-escolha`): botões com contorno, e a escolhida em `--acao`. Empilham quando não cabem lado a lado.
@@ -173,3 +178,4 @@ Acordo:
 | 2026-12-29 | Cabeçalho e rodapé presos no acordo | Ver sempre de quem é o acordo e não rolar até o fim para copiar ou avançar |
 | 2026-12-29 | Plano em linhas que abrem | Com 12 parcelas abertas, a tela passava de 2.500px de altura |
 | 2026-12-29 | Resultado do simulador antes das datas | É o que se olha ao trocar a quantidade |
+| 2026-12-29 | Frase da conversa embaixo de cada campo que a IA preencheu | Conferir sem procurar na conversa |

@@ -12,10 +12,11 @@ Consultar o cliente e preparar o acordo sem sair da conversa. O painel fica em S
 
 | Parte | Faz | Não faz |
 |---|---|---|
-| Conversa (`rnConversa*`) | Lê contato, telefone, CPF e proposta citados | Consultar o ER |
+| Conversa (`rnConversa*`) | Lê contato, telefone, CPF e proposta citados e, no clique, a conversa inteira | Consultar o ER |
 | Dados (`rnDados*`) | Consulta o ER e devolve objetos simples | Tocar na tela |
 | Acordo (`rnAcordo`) | Regras: datas, simulação, parcelas, textos e colunas | Tocar na tela, no ER ou no armazenamento |
 | Histórico (`rnHistorico`) | Regras do registro do Fôlego: o que vai, o que mudou e quando perguntar | Gravar: quem grava é a Tela |
+| IA (`rnIa`) | Esconde os dados do cliente, monta o pedido ao Gemini e confere a resposta | Enviar, guardar ou tocar na tela |
 | Tela (`rnTela*`) | Desenha o painel e trata os cliques | Ler HTML do ER ou do RD |
 
 ---
@@ -144,8 +145,8 @@ Cada aviso é provocado em um teste de `tests/painel-rd-pagina.test.mjs`.
 Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedido, Simulador, Liberado, Mensagens, Parcelas e Planilha. No Fôlego, Simulador e Liberado não se aplicam. As regras estão na [especificação](../painel-rd/especificacao.md); o fluxo, em [15-fluxo-renegociacao](./15-fluxo-renegociacao.md).
 
 - **Valores do ER são sugestão:** todos os campos são editáveis, e o Pedido mostra o aviso do contrato original.
-- **O que o cliente pediu nunca vem preenchido:** valor, quantidade e entrada ficam em branco.
-- **Liberado não herda** valor, quantidade nem entrada do pedido. Só as datas seguem a regra do limite, até serem alteradas.
+- **O que o cliente pediu começa em branco:** valor, quantidade e entrada. A pessoa digita ou clica em [“Preencher pela conversa”](#preencher-pela-conversa).
+- **Liberado não herda** valor, quantidade nem entrada do pedido. Só as datas seguem a regra do limite, até serem alteradas. Pela conversa, só entra o que a equipe respondeu.
 - **Limite de dias para a entrada:** 20, em Configurações. Só em memória (D8 pendente).
 - **Pagamento parcial:** a pessoa escolhe descartar o valor ou considerar a parcela paga antes do cálculo.
 - **Saldo do simulador:** soma o valor de cada parcela não paga, pela lista do ER. Com valores diferentes, o Excel recebe a média delas, que dá o mesmo saldo. Se a quantidade não bate com a lista e os valores são diferentes, o painel pede a prestação.
@@ -179,6 +180,46 @@ Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedi
 | “Novo atendimento” ou “Descartar” com acordo não copiado | Pergunta antes |
 | Mudou o limite de dias em Configurações | Vale para o acordo na tela e os próximos. Os guardados não mudam |
 | Recarregou a página | Os acordos se perdem: nada é gravado |
+
+### Preencher pela conversa
+
+No Pedido, a pessoa clica e a IA (Gemini) aponta onde está escrito o que foi negociado. O painel confere e preenche o Pedido e o Liberado, ou o Fôlego. As regras são I1 a I10 da [especificação](../painel-rd/especificacao.md).
+
+**A chave é a mesma do painel “Encerrar com IA”.** O Parcela Já chama `perguntarIA`, a função da análise, que lê `geminiChave` a cada pedido. Modelos, tentativas e esperas também são os mesmos (ver [11-rd-encerramento](./11-rd-encerramento.md)). Trocou a chave em “Configuração do Gemini”, o próximo pedido já usa a nova. As Configurações do painel mostram os 4 últimos caracteres dela, para comparar entre computadores. O script não sabe se a chave é do plano pago.
+
+| Passo | O que acontece | Função |
+|---|---|---|
+| 1. Ler | Rola a conversa até o começo enquanto o RD trouxer mensagens e devolve a rolagem ao lugar. Confere se ainda é a mesma conversa | `rnConversaInteira` |
+| 2. Esconder | Troca os dados por marcas, como `[CLIENTE]` e `[TELEFONE]`. Valores, datas do acordo e números de parcela ficam | `rnIa.esconder` |
+| 3. Pedir | Envia as mensagens do cliente e da equipe, com número e data. Os avisos do RD não vão | `rnIa.pedido` |
+| 4. Conferir | O valor tem que estar escrito na frase, e a frase, na mensagem de quem podia dizer aquilo. Se não confere, o campo fica em branco | `rnIa.conferir` |
+| 5. Preencher | Só o que a pessoa não digitou. Embaixo de cada campo ficam a frase, quem disse e quando | `encaixar` |
+
+- **Não vai para o Gemini:** nome, CPF, telefone e e-mail do cliente; outros CPFs e telefones; CNPJ, RG, CEP, data de nascimento, boleto e link; IMEI e números da proposta e do contrato; nomes do contato, do vendedor e de quem atende.
+- **Ainda pode ir:** outro dado escrito no meio do texto, como endereço ou nome de parente.
+- **Não é lido:** áudio, foto e arquivo. O painel diz quantos ficaram de fora.
+- **Nada é gravado nem escrito no console.** A leitura fica com o acordo, em memória.
+
+| Situação | O que o painel faz |
+|---|---|
+| Sem chave, ou chave recusada | Diz onde salvar, com o botão que abre “Configuração do Gemini” |
+| Gemini sem resposta, sem limite ou fora do formato | Não muda nada e oferece “Tentar de novo” |
+| Trocou de conversa durante a leitura | Não envia nada |
+| Trocou de conversa enquanto a IA respondia | Guarda a leitura e só preenche quando o acordo dela voltar à tela |
+| O RD redesenhou as mensagens (conversa reaberta) | Espera reconhecer que são da mesma conversa e segue |
+| A pessoa já digitou o campo | Mantém o digitado e mostra embaixo o que está na conversa |
+| A conversa é sobre a outra modalidade | Troca sozinho, se a pessoa ainda não trabalhou no acordo. Se já, avisa, com o botão |
+| A equipe respondeu um valor diferente da conta | “Diferente da simulação”, com “Usar a conta” |
+| A equipe disse a quantidade, mas não o valor | Calcula pela simulação e diz isso no campo |
+| O cliente pediu outra condição depois da resposta da equipe | Liberado em branco, com aviso |
+| O cliente aceitou ou disse que pagou | Só avisa. Quem muda a operação é a pessoa |
+| Mais de um CPF na conversa | Pede para conferir se os valores são deste cliente |
+| Negociação mais de 30 dias antes do fim da conversa (`RN_IA_DIAS`) | Avisa a data dela |
+| Conversa maior que o limite (`RN_IA_MAX_CARACTERES`) | Envia as mensagens mais recentes e diz quantas ficaram de fora |
+| “Desfazer” | Volta o acordo ao que era, menos o que a pessoa mudou depois |
+| “Ler de novo” | Tira o que a leitura anterior pôs e preenche com a nova |
+
+**A confirmar no RD real:** se a rolagem traz as mensagens antigas, como aparecem áudio e foto e se a IA acerta em conversas de verdade. Até aqui, só foi testado com um Gemini falso.
 
 ### Histórico: Fôlego fechado
 
@@ -217,6 +258,7 @@ Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedi
 | `tests/painel-rd-historico.test.mjs` | Regras do registro no histórico, sem CPF |
 | `tests/painel-rd-colunas.test.mjs` | Colunas e linhas copiadas iguais às do painel atual, com os mesmos dados nos dois |
 | `tests/painel-rd-interface.test.mjs` | Cabeçalho e rodapé presos, foco, etapas, plano, duplo clique e botão bloqueado |
+| `tests/painel-rd-ia.test.mjs` | “Preencher pela conversa”: a mesma chave do “Encerrar com IA”, o que é escondido, o que vale da resposta e o preenchimento, com um Gemini falso |
 | `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, da busca à cópia do acordo |
 
-Os três últimos usam o Chrome ou Edge instalado; sem navegador, são pulados. A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD e ER falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste de `painel-rd-pagina` termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada foi gravado além da moldura e do registro do Fôlego, sem CPF.
+Os quatro últimos usam o Chrome ou Edge instalado; sem navegador, a parte em página é pulada. A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD, ER e Gemini falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste de `painel-rd-pagina` termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada foi gravado além da moldura e do registro do Fôlego, sem CPF. Os de `painel-rd-ia` conferem também que nem a conversa nem a chave aparecem no console.

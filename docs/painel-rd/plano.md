@@ -1,6 +1,6 @@
 # Plano — Painel de negociação no RD (Parcela Já)
 
-**Status:** entregas 1 (consulta) e 2 (acordo) em produção desde a v13.56.0 (26/12/2026), testadas só em página simulada. Melhorias de 29/12/2026 na seção 7. Falta a T10: teste no RD e no ER reais, aprovação e piloto. D5 adiada e D8 pendente
+**Status:** entregas 1 (consulta) e 2 (acordo) em produção desde a v13.56.0 (26/12/2026), testadas só em página simulada. Melhorias de 29/12/2026 e T11 (“Preencher pela conversa”) na seção 7. Falta a T10: teste no RD e no ER reais, aprovação e piloto. D5 adiada e D8 pendente
 **Data:** 2026-12-26
 **Base analisada:** `paymobifin-assistente.user.js` da release 13.55.0. O código é o mesmo da `development`, onde o `@version` continua 13.54.1: o número de cada release fica só na `main`. Análise por leitura do código, sem execução no RD ou no ER.
 **Documentos:** `docs/painel-rd/especificacao.md` (PRD, com os códigos B, F, R e P) e `DESIGN.md`.
@@ -19,7 +19,7 @@ Valem acima da autonomia de Categoria A do `instructions.md`, por decisão do re
 4. **Não mexer** na análise e no encerramento com IA do RD, no painel atual do script na tela do ER nem nos dados salvos, fora do que a tarefa disser.
 5. **Só consulta ao ER.** Nenhuma requisição que altere dados. Não encerrar protocolo.
 6. **Dados reais nunca** em código, teste, log, commit, PR ou print. O repositório é público. Testes automáticos usam dados fictícios.
-7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini. **Única exceção:** o Fôlego fechado no histórico, sem CPF (D9).
+7. **Dados do cliente só em memória.** Nada em `GM_setValue`, Pusher ou Gemini. **Duas exceções:** o Fôlego fechado no histórico, sem CPF (D9), e o texto da conversa enviado ao Gemini, só no clique em “Preencher pela conversa” e sem nome, CPF, telefone e e-mail do cliente (D10).
 8. Se algo do plano não bater com o código, **parar e perguntar**.
 9. **Até a T10, os testes são locais:** sem push, PR nem merge. Os commits ficam só no computador, na `feature/painel-rd`, cada um com aprovação. As regras de PR acima valem a partir da T10. **Exceções:** a T3 e a T2 foram publicadas em 26/12/2026, a pedido do responsável, em PRs para a `feature/painel-rd`. No mesmo dia, ele autorizou executar de uma vez a T4 a T8 e o acordo, na `feature/painel-rd-t4-consulta-e-acordo`, e depois pediu o PR único dessa branch para a `feature/painel-rd` (#230). Também a pedido dele, a documentação da T10 e o PR para a `development` foram feitos antes do teste real.
 
@@ -50,8 +50,9 @@ O painel novo já nasce como **Parcela Já**. O nome antigo permanece no resto a
 | D7 | Criar a chave `rnTam` (tamanho do painel) | T3 | Autorizar | Aprovado em 26/12/2026 |
 | D8 | Criar uma chave nova para o limite de dias da entrada (1 a 60, padrão 20) | Entrega 2 | Autorizar, por navegador, como as demais do painel | **Pendente** |
 | D9 | Registrar no histórico (`mfAcordos`) o Fôlego fechado no RD, sem CPF, como o painel do ER já faz | Entrega 2 | Autorizar: sem isso, a equipe não vê o acordo em aberto | Aprovado em 29/12/2026 |
+| D10 | Enviar a conversa ao Gemini para preencher o acordo, sem nome, CPF, telefone e e-mail do cliente, com a mesma chave do “Encerrar com IA” | T11 | Autorizar, só no clique. A chave é a do plano pago | Aprovado em 29/12/2026 |
 
-D1, D3, D5, D7, D8 e D9 são Categoria B (armazenamento e estrutura). As aprovações acima são do responsável por esta tarefa. O responsável informou em 26/12/2026 que o dono do repositório (`arthursoaress7`) lhe deu permissão total: não é preciso confirmar de novo antes dos PRs da T3 e da T7.
+D1, D3, D5, D7, D8, D9 e D10 são Categoria B (armazenamento, estrutura e segurança). As aprovações acima são do responsável por esta tarefa. O responsável informou em 26/12/2026 que o dono do repositório (`arthursoaress7`) lhe deu permissão total: não é preciso confirmar de novo antes dos PRs da T3 e da T7.
 
 ---
 
@@ -87,8 +88,9 @@ Novo módulo com prefixo **`rn`** (registrar no `instructions.md`), iniciado a p
 
 | Parte | Responsabilidade | Não pode |
 |---|---|---|
-| **Conversa** (`rnConversa*`) | Ler contato, telefone, CPF e proposta citados | Consultar o ER |
+| **Conversa** (`rnConversa*`) | Ler contato, telefone, CPF e proposta citados e, no clique, a conversa inteira | Consultar o ER |
 | **Dados** (`rnDados*`) | Buscar no ER e devolver um objeto simples | Tocar na tela |
+| **IA** (`rnIa`) | Esconder os dados do cliente, montar o pedido e conferir cada trecho da resposta | Enviar, guardar ou tocar na tela |
 | **Tela** (`rnTela*`) | Desenhar o painel e tratar cliques | Ler HTML do ER ou do RD |
 
 Na troca para a VSOmnia, muda **Conversa**. Quando a régua entrar, muda **Dados**.
@@ -340,6 +342,11 @@ escopo. Só aponte os problemas; não corrija.
   - Fôlego fechado no histórico (D9);
   - data da renegociação, aviso de operação, tratamento sem padrão, texto apagado em branco e FPD em branco na dúvida;
   - interface nova: cabeçalho e rodapé presos, etapa atual com nome, plano em linhas que abrem e resultado do simulador antes das datas.
+- **T11, “Preencher pela conversa” (29/12/2026)**, aprovada pelo responsável (D10), com PR para a `development`:
+  - a pessoa clica, a IA lê o atendimento e o painel preenche o Pedido, o Liberado (pela resposta da equipe) ou o Fôlego. Requisitos: I1 a I10 da especificação;
+  - usa a **mesma chave** do Gemini do “Encerrar com IA”, pela mesma função (`perguntarIA`). Não há outra chave nem outro campo;
+  - muda duas regras: a conversa pode ir ao Gemini sem os dados do cliente, e o Liberado aceita a resposta da equipe na conversa (L1);
+  - **testada só em página simulada, com um Gemini falso.** A confirmar no RD real: se o painel alcança as mensagens antigas, como aparecem áudio e foto, e se a IA acerta em conversas de verdade.
 - **Duplicação temporária das regras.** As do acordo ficam em `rnAcordo`. Vieram do protótipo em 26/12/2026 e, desde então, só mudam no script. As do painel atual (`atLinhas()`, `atMontarPlano()`, `atRegistrar()`, `NG_MODALIDADES`) não foram alteradas. Enquanto as duas existirem, mudança de regra ou de coluna vale nos dois lugares. `tests/painel-rd-colunas.test.mjs` compara as colunas e as linhas copiadas pelos dois painéis e falha se elas se separarem.
 - **Unificar depois:** separar as regras do painel atual da tela é outra tarefa, com autorização própria.
 - **Protótipo do fluxo** em `prototipos/painel-rd/index.html`, com as regras da Renegociação consolidadas em 26/12/2026 (A1 a A7, V1 a V8, S1 a S11, G1 a G7, L1 a L4 e E1 a E7 da especificação). Aprovado em 26/12/2026. Sem PIX semanal/automático.
