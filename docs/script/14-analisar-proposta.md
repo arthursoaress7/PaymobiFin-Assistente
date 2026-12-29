@@ -48,7 +48,7 @@ O veredito só é **"Tudo certo"** quando **todas** as conferências são ✅. O
 | Análise ER: (cada item) | itens da análise da proposta | ❌ reprovado; ⚠️ pendente |
 | Impeditivo da BMP (KYC) | lista guardada + Fila de Propostas | ❌ com o ícone 🚫 |
 
-**Dados atuais do ER:** a loja pode corrigir o nome ou o nascimento depois da análise, sem o MobFacil rodar de novo (ex.: 5585, GIOVANE corrigido para GIOVANI; 5591, 28/05 corrigido para 28/06). Por isso o lado "proposta" do nome e do nascimento é o que está **agora** na aba Cliente do ER (`dadosCliente`, que passou a ler também a "Data de Nascimento"); a Receita continua sendo o `DadoBiro` do MobFacil. Quando o valor atual difere do que o MobFacil recebeu, o detalhe diz "corrigido no ER depois da análise do MobFacil (o MobFacil recebeu …)". Sem a aba Cliente, vale o que o MobFacil recebeu. O cabeçalho também mostra o nome e o CPF atuais do ER.
+**Dados atuais do ER:** a loja pode corrigir o nome ou o nascimento depois da análise, sem o MobFacil rodar de novo (ex.: 5585, uma letra do nome; 5591, o mês do nascimento). Por isso o lado "proposta" do nome e do nascimento é o que está **agora** na aba Cliente do ER (`dadosCliente`, que passou a ler também a "Data de Nascimento"); a Receita continua sendo o `DadoBiro` do MobFacil. Quando o valor atual difere do que o MobFacil recebeu, o detalhe diz "corrigido no ER depois da análise do MobFacil (o MobFacil recebeu …)". Sem a aba Cliente, vale o que o MobFacil recebeu. O cabeçalho também mostra o nome e o CPF atuais do ER.
 
 **Fluxo P2** (documentos e contato) só existe depois do cadastro completo. Sem ele, sai uma linha só, ❔ "Documentos e contato (fluxo P2)", dizendo se a proposta foi reprovada antes ou ainda não chegou nessa etapa.
 
@@ -85,12 +85,12 @@ Os resultados ficam só na memória da aba (somem ao recarregar).
 
 ## Aprovadas manualmente: motivo da derivação e motivo da aprovação
 
-Toda análise (uma ou em massa) lê também o **histórico** da proposta (`anHistorico`: inclusão, quem aprovou e efetivação) e o **ponto de atendimento** da formalização (`anPontoAtendimento`, no formato da Fila, sem o código). Aprovação **manual** = há "APROVADA" no histórico (o analista, ex.: "ROBERTOTAS I ROBERTO MASTER" vira "ROBERTO MASTER"); só "APROVADOR" = automática. O cabeçalho mostra Ponto de atendimento, Inclusão, Aprovação, Motivo da derivação e, nas manuais, Motivo da aprovação.
+Toda análise (uma ou em massa) lê também o **histórico** da proposta (`anHistorico`: inclusão, quem aprovou e efetivação) e o **ponto de atendimento** da formalização (`anPontoAtendimento`, no formato da Fila, sem o código). Aprovação **manual** = há "APROVADA" no histórico (o analista, ex.: "LOGINEXEMPLO I ANALISTA EXEMPLO" vira "ANALISTA EXEMPLO"); só "APROVADOR" = automática. O cabeçalho mostra Ponto de atendimento, Inclusão, Aprovação, Motivo da derivação e, nas manuais, Motivo da aprovação.
 
 - **Motivo da derivação** (`anDerivacoes`): as mensagens "Derivar mesa/loja" e "Reprovar" do MobFacil (P1, P2 e reanálise, sem repetir), em texto de leitura: documentação ("Documentos Iguais", "para Análise Mesa de Crédito"), nome/CPF não conferidos no documento, nome ou nascimento divergente da Receita, crédito acima do limite do MobFacil, IMEI/modelo não cadastrado.
 - **Motivo da aprovação** (`anMotivoAprovacao`), para cada motivo da derivação, o que a análise confirma:
   - documento: o **CPF** foi encontrado no documento e o facematch e a biometria estão ok = "Documento conferido" (o nome que o MobFacil não leu no documento não impede, ex.: 5491); sem o CPF = ⚠️;
-  - nome / nascimento: o dado atual do ER bate com a Receita ("corrigido no ER"); nome cortado no fim ou **incompleto** (todas as palavras da proposta estão no nome da Receita, ex.: 5508 "LOUISIANA CASTILHO" x "... REGO") é explicado; diferente de verdade = ⚠️;
+  - nome / nascimento: o dado atual do ER bate com a Receita ("corrigido no ER"); nome cortado no fim ou **incompleto** (todas as palavras da proposta estão no nome da Receita, ex.: 5508, faltava o último sobrenome) é explicado; diferente de verdade = ⚠️;
   - crédito: dentro da política da equipe (`CONFIG.FAIXAS`), mesmo acima do limite do MobFacil (ex.: 5536, que foi só por passagens); fora = ⚠️ "Crédito FORA da política";
   - IMEI/modelo não cadastrado no MobFacil: confere o TAC (8 primeiros dígitos do IMEI) na **base de aparelhos da equipe** (`CONFIG.APARELHOS`, planilha de 28/11/2026, 65 modelos): na base = "IMEI na base da equipe (modelo, limite)"; fora = ⚠️ "conferir no site da Paymobi";
   - sem derivação: "aprovada na mesa sem pendência apontada pelo motor".

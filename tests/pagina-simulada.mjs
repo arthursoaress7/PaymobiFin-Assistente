@@ -1,6 +1,6 @@
 // Página simulada do RD para testar o painel Parcela Já no Chrome (ou Edge) instalado, sem pacotes.
 // Com { er: true }, simula a página do ER, onde roda o painel atual: serve para provar que ele continua igual.
-// Nada sai do computador: o navegador roda sem DNS (host-resolver-rules), a página do RD é a daqui e o ER é falso.
+// Nada sai do computador: o navegador roda sem DNS (host-resolver-rules), a página do RD é a daqui e o ER e o Gemini são falsos.
 // Só dados fictícios. As respostas do ER são montadas a partir do que o script já lê, não de uma captura real.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +17,8 @@ const dormir = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---- o que roda dentro da página: armazenamento, requisições e tela do RD falsos ---- */
 function dentroDaPagina() {
-  const t = window.teste = { dados: { erBase: 'https://er.invalid/ErCardWeb' }, gravou: [], apagou: [], pedidos: [], copiados: [], erros: [], cenario: {}, conversas: [] };
+  const t = window.teste = { dados: { erBase: 'https://er.invalid/ErCardWeb' }, gravou: [], apagou: [], pedidos: [], copiados: [], erros: [], logs: [], cenario: {}, conversas: [] };
+  ['log', 'info', 'warn', 'error', 'debug'].forEach(k => { const antes = console[k]; console[k] = (...x) => { t.logs.push(x.map(String).join(' ')); antes.apply(console, x); }; });
   addEventListener('error', ev => t.erros.push(ev.message));
   addEventListener('unhandledrejection', ev => t.erros.push(String(ev.reason)));
   window.GM_getValue = (k, p) => { if (k === t.dados.quebrar) throw new Error('falha de propósito'); return k in t.dados ? structuredClone(t.dados[k]) : p; };
@@ -26,9 +27,9 @@ function dentroDaPagina() {
   window.GM_setClipboard = texto => { if (t.cenario.semCopia) throw new Error('sem acesso'); t.copiados.push(texto); };
   window.GM_info = { script: { version: 'teste' } };
   window.GM_xmlhttpRequest = o => {
-    const u = new URL(o.url), rota = u.pathname.split('/').pop(), p = Object.fromEntries(u.searchParams);
-    t.pedidos.push({ metodo: o.method, rota, p, corpo: o.data || null });
-    const r = t.responder(rota, p) || { status: 404, texto: '' };
+    const u = new URL(o.url), rota = u.pathname.split('/').pop(), p = Object.fromEntries(u.searchParams), ia = u.hostname === 'generativelanguage.googleapis.com';
+    t.pedidos.push({ metodo: o.method, rota, p, corpo: o.data || null, ...(ia && { chave: o.headers['x-goog-api-key'] }) });
+    const r = (ia ? t.gemini(rota, o.data) : t.responder(rota, p)) || { status: 404, texto: '' };
     setTimeout(() => {
       if (r.semRede) return o.onerror({});
       if (r.semTempo) return o.ontimeout({});
@@ -86,12 +87,29 @@ function dentroDaPagina() {
     return null;
   };
 
+  /* Gemini falso. cenario.ia: o que a IA "achou", em [campo, valor, frase] (o número da mensagem sai da conversa enviada), ou uma função que
+     recebe o pedido e devolve a resposta HTTP. */
+  t.gemini = (rota, corpo) => {
+    if (rota === 'models') return { texto: JSON.stringify({ models: ['gemini-2.5-flash-lite', 'gemini-2.5-flash'].map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }) };
+    const pedido = JSON.parse(corpo), ia = t.cenario.ia || [], responde = j => ({ texto: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(j) }] } }] }), atraso: t.cenario.atrasoIa });
+    if (typeof ia === 'function') return ia(pedido, responde, rota);
+    const linhas = pedido.contents[0].parts[0].text.split('\n').filter(x => x[0] === '{').map(x => JSON.parse(x));
+    return responde({ campos: ia.map(([campo, valor, frase]) => ({ campo, valor, frase, mensagem: (linhas.findLast(m => m.texto.includes(frase)) || {}).n || 0 })) });
+  };
+
   /* RD falso: ao trocar de conversa, o nome muda antes do telefone e das mensagens, como no RD */
   t.abrir = i => document.querySelectorAll('[data-testid=calls-list] > div')[i].click();
   t.montarRD = () => {
     document.body.innerHTML = `<div id="fundo" style="font:15px Arial"><div data-testid="calls-list" style="width:220px;float:left">${t.conversas.map(c => `<div><div><p>${c.nome}</p><span>Ontem</span></div></div>`).join('')}</div>
       <div style="margin-left:240px"><div id="topo" style="height:60px"></div>
-      <div id="chat-show-messages" style="height:300px"></div><textarea id="escrever" placeholder="Digite uma mensagem" style="width:500px;height:48px"></textarea></div></div>`;
+      <div id="chat-show-messages" style="height:300px;overflow-y:auto"></div><textarea id="escrever" placeholder="Digite uma mensagem" style="width:500px;height:48px"></textarea></div></div>`;
+    // no começo da conversa, o RD busca as mais antigas: "antigas" da conversa, em páginas (a primeira é a mais recente)
+    const caixa = document.querySelector('#chat-show-messages');
+    caixa.addEventListener('scroll', () => {
+      if (caixa.scrollTop > 0 || t.trazendo || !(t.antigas || []).length) return;
+      t.trazendo = true; const antes = caixa.scrollHeight;
+      setTimeout(() => { t.antigas.shift().slice().reverse().forEach(m => t.chegou(m, true)); if (t.cenario.mantemRolagem) caixa.scrollTop += caixa.scrollHeight - antes; t.trazendo = false; }, 120);
+    });
     let timers = [];
     document.querySelectorAll('[data-testid=calls-list] > div').forEach((el, i) => el.addEventListener('click', () => {
       timers.forEach(clearTimeout);
@@ -99,18 +117,19 @@ function dentroDaPagina() {
       if (!topo.firstChild) topo.innerHTML = '<div data-front-hub="call-header"><p class="nome"></p><p class="fone"></p><button aria-label="Encerrar">Encerrar</button></div>';
       const c = t.conversas[i], [tNome, tFone, tMsg] = c.tempos || [50, 400, 300];
       timers = [setTimeout(() => { document.querySelector('.nome').textContent = c.nome; }, tNome),
-        setTimeout(() => { document.querySelector('.fone').textContent = c.fone; }, tFone), setTimeout(() => t.mensagens(c.msgs), tMsg)];
+        setTimeout(() => { document.querySelector('.fone').textContent = c.fone; }, tFone), setTimeout(() => { t.antigas = [...(c.antigas || [])]; t.mensagens(c.msgs); caixa.scrollTop = caixa.scrollHeight; }, tMsg)];
     }));
   };
   t.mensagens = msgs => {
     const caixa = document.querySelector('#chat-show-messages'); caixa.innerHTML = '';
     msgs.forEach(m => t.chegou(m));
   };
-  t.chegou = m => {
-    const nos = m[0] === '>', el = document.createElement('div'); el.className = 'flex-column';
-    el.innerHTML = `<div class="card"><div class="${nos ? 'bg-message-from-employee' : 'bg-message-from-customer'}"></div></div><span>1 dezembro, 2026 10:33</span>`;
-    el.querySelector('.card > div').textContent = nos ? m.slice(1) : m;
-    document.querySelector('#chat-show-messages').append(el);
+  // m: o texto ou { texto, quando }. ">" no começo é da equipe; "#", aviso do RD; vazio, áudio ou foto
+  t.chegou = (m, emCima) => {
+    const { texto, quando = '1 dezembro, 2026 10:33' } = typeof m === 'string' ? { texto: m } : m, de = { '>': 'bg-message-from-employee', '#': 'aviso' }[texto[0]], el = document.createElement('div'); el.className = 'flex-column';
+    el.innerHTML = `<div class="card"><div class="${de || 'bg-message-from-customer'}"></div></div><span>${quando}</span>`;
+    el.querySelector('.card > div').textContent = de ? texto.slice(1) : texto;
+    document.querySelector('#chat-show-messages')[emCima ? 'prepend' : 'append'](el);
   };
   // atalhos para o painel (Shadow DOM)
   const raiz = () => document.getElementById('parcela-ja').shadowRoot;

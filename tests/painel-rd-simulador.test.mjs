@@ -52,6 +52,20 @@ test('pagamento parcial: descartar, considerar paga ou esperar a escolha', () =>
   assert.deepEqual(R.simularContrato({ ...de10, parcelasPagas: 9, parciais: ['paga'] }).faltam, ['Sem parcelas a renegociar: todas contam como pagas']);
 });
 
+test('parcelas não pagas com valores diferentes: o saldo é a soma delas', () => {
+  const base = { ...de10, parcelasPagas: 3, prestacaoAtual: 10000 }, com = (valores, extra) => R.simularContrato({ ...base, valores, ...extra }), iguais = Array(7).fill(28105);
+  // a 1ª, já paga, tinha outro valor: vale o das que faltam
+  assert.deepEqual([com(iguais).saldo, com(iguais).prestacao, 'maior' in com(iguais)], [196735, 20001, false]);
+  const r = com([50000, ...iguais.slice(1)]);
+  assert.deepEqual([r.saldo, r.menor, r.maior, r.prestacao], [218630, 28105, 50000, R.calcularPrestacao(218630, 12)]);
+  assert.deepEqual(com([50000, ...iguais.slice(1)], { prestacaoAtual: null }), r);   // não precisa da prestação única
+  // considerada paga: quem chama tira o valor dela
+  assert.equal(com([50000, ...iguais.slice(2)], { parciais: ['paga'] }).saldo, 50000 + 5 * 28105);
+  // sem a lista, ou com quantidade que não bate: a prestação atual vale para todas; sem ela, pede
+  for (const valores of [null, iguais.slice(1)]) assert.equal(com(valores).saldo, 70000);
+  assert.deepEqual(com(iguais.slice(1), { prestacaoAtual: null }), { faltam: ['Prestação atual'] });
+});
+
 test('de 2 a 240 parcelas', () => {
   for (const quantidade of [0, 1, 241, 1.5]) assert.equal(R.simularContrato({ ...contrato, quantidade }).faltam.length, 1);
   for (const quantidade of [2, 240]) assert.ok(R.simularContrato({ ...contrato, quantidade }).prestacao);
@@ -121,13 +135,32 @@ test('dia 31 volta depois do mês curto, inclusive em ano bissexto', () => {
 });
 
 test('FPD', () => {
-  const p = (...x) => x.map(([venc, pago]) => ({ venc, pago })), hoje = '2026-12-26';
+  const p = (...x) => x.map(([venc, pago], i) => ({ num: i + 1, venc, pago })), hoje = '2026-12-26';
   assert.equal(R.calcularFpd(p(['2026-12-25', 0], ['2027-01-25', 0]), hoje), 'SIM');
   assert.equal(R.calcularFpd(p(['2026-12-25', 1], ['2027-01-25', 0]), hoje), 'NÃO');
   assert.equal(R.calcularFpd(p(['2026-12-25', 0], ['2027-01-25', 100]), hoje), 'NÃO');
   assert.equal(R.calcularFpd(p(['2026-12-26', 0]), hoje), 'NÃO');
   assert.equal(R.calcularFpd([], hoje), '');
   assert.equal(R.calcularFpd(null, hoje), '');
+  // o ER não trouxe a 1ª parcela, ou o vencimento dela: não dá para dizer SIM. Com qualquer pagamento, é NÃO
+  const semPrimeira = p(['2026-10-25', 0], ['2026-11-25', 0]).slice(1);
+  assert.equal(R.calcularFpd(semPrimeira, hoje), '');
+  assert.equal(R.calcularFpd([...semPrimeira, { num: 3, venc: '2026-12-25', pago: 1 }], hoje), 'NÃO');
+  for (const venc of ['', undefined]) assert.equal(R.calcularFpd(p([venc, 0], ['2026-11-25', 0]), hoje), '');
+});
+
+test('tratamento: começa sem escolha e trava só a confirmação', () => {
+  assert.equal(R.CAMPOS.tratamento[2][0][0], '');
+  const a = novo({ ...lib, tratamento: '' });
+  assert.deepEqual(['grupo', 'confirmacao', 'pagamento'].map(e => R.mensagem(a, e).faltam), [[], ['Tratamento'], []]);
+  a.v.tratamento = 'Senhora'; assert.match(R.mensagem(a, 'confirmacao').texto, /^Senhora Cliente, conforme/);
+});
+
+test('texto da planilha apagado vai em branco; sem mexer, vai o automático', () => {
+  const a = novo(lib), coluna = () => R.linhasPlanilha(a, 'neg', [])[0].slice(15, 18);
+  assert.match(coluna()[2], /^Prosseguimos com 24 parcelas/);
+  a.tx = { acordo: '' }; assert.deepEqual([coluna()[0], coluna()[2]], ['A partir da 3°', '']);
+  a.tx = { acordo: 'Texto da pessoa' }; assert.equal(coluna()[2], 'Texto da pessoa');
 });
 
 const novo = (v, extra) => ({ mod: 'entrada', res: 'solicitou', tx: {}, plano: [], total: 12, limite: 20, pagamento: { chave_pix: 'chave-pix-ficticia' }, ...extra,

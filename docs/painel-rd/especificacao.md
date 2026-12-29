@@ -21,10 +21,10 @@ A equipe conversa com o cliente no RD, mas precisa trocar de tela para consultar
 | Entrega | O que inclui | Grava dados? |
 | --- | --- | --- |
 | 1. Consulta | Painel móvel, busca do cliente e ficha com parcelas e atraso | Não grava na planilha |
-| 2. Acordo | Negociação, renegociação e Fôlego, com botão “Copiar linhas” | Não, a pessoa cola |
+| 2. Acordo | Negociação, renegociação e Fôlego, com botão “Copiar linhas” | Só o Fôlego fechado, no histórico do script. As linhas, a pessoa cola |
 | 3. Gravação | Botão “Gravar”, Lista do SharePoint e fluxo do Power Automate | Sim |
 
-Cada entrega só começa depois que a anterior for aprovada em uso real. **Exceção (26/12/2026):** a entrega 2 foi adiantada a pedido do responsável. As entregas 1 e 2 estão no script, testadas só em página simulada, e aguardam o teste no RD e no ER reais.
+Cada entrega só começa depois que a anterior for aprovada em uso real. **Exceção (26/12/2026):** a entrega 2 foi adiantada a pedido do responsável. As duas estão em produção desde a v13.56.0, testadas só em página simulada. Falta o teste no RD e no ER reais.
 
 **Fora do escopo por enquanto:**
 
@@ -127,7 +127,8 @@ R1 e R3 dependem de detecção e estão em “Futuro: contratos renegociados”.
 - **Modalidades:** só Renegociação e Campanha do Fôlego. A empresa não faz mais PIX semanal nem PIX Automático. A chave PIX e os dados de pagamento continuam nas mensagens.
 - **Etapas:** Pedido, Simulador, Liberado, Mensagens, Parcelas e Planilha. No Fôlego, Simulador e Liberado não se aplicam. Voltar uma etapa não apaga nada. Na Renegociação, nenhuma etapa trava. O Pedido tem um atalho para a linha da Negociação.
 - **Conferência:** mostrar todas as linhas antes de copiar.
-- **Troca de conversa ou de cliente:** com acordo não copiado, perguntar se continua ou descarta, sem mostrar botões de cópia até a escolha. É uma exceção ao P3. Conta como copiado depois de copiar as linhas da planilha; qualquer alteração posterior volta a contar.
+- **Troca de conversa ou de cliente (29/12/2026):** o painel guarda um acordo por conversa, só em memória, copiado ou não. Voltou à conversa, retoma sozinho. Para começar outro na mesma conversa ou descartar um não copiado, perguntar antes. É uma exceção ao P3. Conta como copiado depois de copiar as linhas da planilha; qualquer alteração posterior volta a contar.
+- **Histórico (29/12/2026):** copiar um Fôlego fechado (mensagem do grupo ou linhas da Renegociação) registra no histórico, como no painel atual. Nunca o CPF. Se a proposta já estiver lá, perguntar: atualizar, criar outro ou não registrar. A cópia não depende do registro.
 - **Acordo alterado depois de montar as parcelas:** avisar que as linhas são as antigas, com “Copiar assim mesmo”.
 - **Regras únicas (meta):** o painel do RD e o painel atual devem usar o mesmo cálculo, para não gerar valores diferentes. **Hoje as regras do acordo estão duplicadas, por enquanto:** o painel do RD usa `rnAcordo`, e o atual, as dele. Um teste compara as colunas e as linhas dos dois. Situação e diferenças decididas: seção 7 do plano.
 
@@ -138,12 +139,31 @@ Regras da Renegociação consolidadas em 26/12/2026. **CPF obrigatório e FPD ca
 | Código | Regra |
 | --- | --- |
 | A1 | “Operação” começa em “Cliente solicitou”. O bloco do cliente chama “Dados do cliente”. Chaves internas e colunas da planilha não mudam |
-| A2 | Obrigatórios: nome, proposta, CPF, data do acordo, data escolhida e valor das parcelas. Quantidade é opcional. Entrada diferente da parcela é exceção: campo opcional, recolhido e vazio, nunca preenchido com o valor oferecido. Fora as datas (A3), o que o cliente solicitou começa vazio |
+| A2 | Obrigatórios: nome, proposta, CPF, data do acordo, data escolhida e valor das parcelas. Quantidade é opcional. Entrada diferente da parcela é exceção: campo opcional, recolhido e vazio, nunca preenchido com o valor oferecido. Fora as datas (A3), o que o cliente solicitou começa vazio. Quem preenche é a pessoa, à mão ou por “Preencher pela conversa” (I1) |
 | A3 | Data do acordo, data escolhida e, no Fôlego, data do pagamento parcial abrem com hoje, com o texto “Vem com hoje: confira”. A pessoa mantém ou altera. A data do acordo não vai para a planilha |
 | A4 | Data da proposta, Filial e Atendente (vendedor da proposta): só leitura quando vêm do ER. Se faltarem, editáveis, com aviso |
-| A5 | FPD calculado e só leitura: SIM = 1ª parcela vencida e nenhum pagamento em nenhuma parcela, nem parcial. Sem a lista de parcelas, em branco e editável. **Difere do painel atual**, que olha só o saldo da 1ª |
+| A5 | FPD calculado e só leitura: SIM = 1ª parcela vencida e nenhum pagamento em nenhuma parcela, nem parcial. Sem a lista de parcelas ou, sem nenhum pagamento, sem a 1ª parcela ou o vencimento dela: em branco e editável. **Difere do painel atual**, que olha só o saldo da 1ª |
 | A6 | “A partir da parcela” é só informação da planilha. Nunca muda o cálculo. Validar que a parcela existe no contrato |
 | A7 | Sem quantidade, o texto do pedido sai assim: “Cliente solicitou parcelas de R$ 200,00, sendo a 1ª (entrada) de R$ 500,00 em 15/01/2027 e as demais a partir de 15/02/2027” |
+
+#### Preencher pela conversa
+
+A IA (Gemini) lê o atendimento e aponta onde está escrito o que foi negociado. O painel confere e preenche. Aprovado em 29/12/2026 (D10 do plano). Vale para a Renegociação e para o Fôlego.
+
+| Código | Regra |
+| --- | --- |
+| I1 | Só no clique em “Preencher pela conversa”, no Pedido, e só com a conversa do acordo aberta. Nada é enviado sozinho |
+| I2 | Usar a **mesma chave** do Gemini do painel “Encerrar com IA”, pela mesma função. Sem chave, dizer onde salvar, com o botão que abre “Configuração do Gemini” |
+| I3 | Antes de enviar, esconder nome, CPF, telefone e e-mail do cliente, e também outros CPFs e telefones, CNPJ, RG, CEP, nascimento, boleto, link, IMEI e números de proposta e contrato. O nome do contato, do vendedor e de quem atende também sai. Nome, CPF e telefone do acordo continuam vindo do ER e da tela, sem passar pela IA |
+| I4 | Ler do começo ao fim, inclusive as mensagens que o RD só carrega ao rolar, e devolver a rolagem ao lugar. Dizer quantas leu, de que dias, e quantas ficaram de fora por não terem texto |
+| I5 | Um valor só entra se estiver escrito na mensagem e se quem falou podia dizer aquilo: o pedido é do cliente, e o liberado, da equipe. Na dúvida, o campo fica em branco. Vale a versão mais recente |
+| I6 | O Liberado recebe só a resposta da equipe. Se o cliente pediu outra condição depois dela, fica em branco, com aviso. Valor diferente da conta do painel: avisar, com “Usar a conta” |
+| I7 | Cada campo mostra a frase de onde saiu, quem disse e quando. O que o painel calculou (2ª parcela, restante do Fôlego) aparece como calculado |
+| I8 | Nunca trocar o que a pessoa digitou: a sugestão aparece embaixo do campo. A modalidade só muda sozinha se a pessoa ainda não trabalhou no acordo |
+| I9 | “Desfazer” volta o acordo ao que era, sem mexer no que a pessoa mudou depois. “Ler de novo” tira antes o que a leitura anterior pôs |
+| I10 | Cliente que aceitou ou disse que pagou: só avisar, com o botão “Mudar para ‘Cliente fechou’”. Mais de um CPF na conversa ou negociação antiga: avisar |
+
+A IA não lê áudio, foto nem arquivo. Outros dados pessoais escritos no meio do texto, como endereço ou nome de parente, seguem para o Gemini.
 
 #### Tipos de acordo
 
@@ -211,18 +231,20 @@ prestação = saldo × i ÷ (1 − (1 + i)^−q)
 total     = entrada + (q − 1) × prestação arredondada
 ```
 
+Parcelas não pagas com valores diferentes: `saldo` = soma delas.
+
 `q` é a quantidade de parcelas, com a entrada. Na tela, escrever sempre “parcelas”, nunca a letra.
 
 | Código | Regra |
 | --- | --- |
 | S1 | A taxa `i` é fixa em 0,032 (3,2% ao mês) e não é editável |
 | S2 | De 2 a 240 parcelas. Arredondar aos centavos só no fim |
-| S3 | O saldo soma todas as parcelas não pagas e não inclui juros de atraso |
+| S3 | O saldo soma todas as parcelas não pagas, cada uma com o próprio valor, e não inclui juros de atraso. Se a quantidade não bater com a lista do ER e os valores forem diferentes, pedir a prestação: não estimar |
 | S4 | A entrada é a 1ª parcela e não abate o saldo. Vazia, vale uma parcela. Menor que a prestação: aceitar, com aviso |
 | S5 | Mostrar a menor quantidade cuja prestação caiba no valor pedido, uma a menos e uma a mais, para escolher com um clique. Continuam visíveis depois da escolha. Mudou a quantidade, recalcular na hora. Se o valor não cobrir os juros do mês ou passar de 240 parcelas: “Não há prazo possível” |
-| S6 | Ordem da tela: conta em uma frase, com “Corrigir”; quantidade e datas; opções de quantidade; entrada diferente, recolhida; resultado em destaque; “Conferir no Excel (opcional)”, fechado até haver resultado |
+| S6 | Ordem da tela (29/12/2026): conta em uma frase, com “Corrigir”; quantidade e opções; resultado em destaque; datas; entrada diferente, recolhida; “Conferir no Excel (opcional)”, fechado até haver resultado |
 | S7 | Taxa, vencimentos e o aviso “sem juros de atraso” ficam em “Ver detalhes” |
-| S8 | Conferência: mostrar os dados na ordem do Excel, com botão de copiar. O “1º vencimento novo” é a data da entrada. “Qtd Parc Pagas” são as pagas por inteiro mais as parciais consideradas pagas (G6). Valor da compra é opcional |
+| S8 | Conferência: mostrar os dados na ordem do Excel, com botão de copiar. O “1º vencimento novo” é a data da entrada. “Qtd Parc Pagas” são as pagas por inteiro mais as parciais consideradas pagas (G6). Valor da compra é opcional. Parcelas com valores diferentes: a prestação é a média delas, com as casas que o Excel precisa para dar o mesmo saldo |
 | S9 | **Conferir é opcional** (a calculadora ainda está em teste). Valor não conferido ou diferente: aviso “Valor não conferido no Excel”, em uma linha e uma vez por etapa, sem bloquear. Mudou qualquer dado, vale conferir de novo |
 | S10 | A conferência é só da prestação, porque o Excel não tem campo de entrada. Avisar na tela |
 | S11 | No rodapé, “Usar no Liberado” preenche e avança sempre que houver resultado. Só preenche a entrada se ela for diferente da parcela |
@@ -242,7 +264,7 @@ Opções com saldo de 3.372,60: valor pedido de 200,00 dá 25x de 198,02 (vizinh
 
 | Código | Regra |
 | --- | --- |
-| L1 | Quantidade e valor começam vazios. Entram por “Usar no Liberado” ou à mão, nunca pelo pedido. As datas seguem V1 e V2 |
+| L1 | Quantidade e valor começam vazios. Entram por “Usar no Liberado”, à mão ou pela resposta da equipe na conversa (I6), nunca pelo pedido. As datas seguem V1 e V2, até a equipe ou a pessoa dizer outras |
 | L2 | Todos os valores são editáveis. Mostrar “Solicitado: R$ 200,00” como referência, sem destaque de alerta |
 | L3 | Mudou a quantidade: recalcular a parcela. Se o valor foi digitado à mão, não recalcular: avisar “Valor digitado à mão: não foi recalculado”, com o botão “Recalcular” |
 | L4 | “Acordo Realizado” e “Condições aceitas” só aparecem com o Liberado completo |
@@ -258,6 +280,8 @@ Opções com saldo de 3.372,60: valor pedido de 200,00 dá 25x de 198,02 (vizinh
 | E5 | Passou da validade sem pagamento, ou pago depois dela: aviso “Acordo vencido”, com “Simular novamente”. Não bloquear |
 | E6 | “Simular novamente”: mantém cliente, contrato, pedido e entrada paga. A data do acordo passa a ser hoje. Limpa Liberado, conferência, parcelas, textos editados e “PIX enviado em” |
 | E7 | Se já havia entrada paga: “Entrada de R$ X paga em DD/MM: confira se vale para a nova simulação” |
+| E8 | “Data renegociação”, na planilha: a data da entrada paga, até a pessoa alterar |
+| E9 | Entrada paga com a operação em “Cliente solicitou”: avisar em Parcelas e na mensagem do grupo, com “Mudar para ‘Cliente fechou’”. Não bloquear |
 
 | PIX enviado em | Válido até |
 | --- | --- |
@@ -267,7 +291,7 @@ Opções com saldo de 3.372,60: valor pedido de 200,00 dá 25x de 198,02 (vizinh
 
 #### Mensagens ao cliente (Renegociação)
 
-Só estas linhas mudam em relação ao painel atual. O Fôlego e as mensagens do grupo não mudam.
+Só estas linhas mudam em relação ao painel atual. O Fôlego e as mensagens do grupo não mudam. Em toda confirmação, a pessoa escolhe “Senhor” ou “Senhora”: nenhum vem marcado.
 
 Confirmação:
 
@@ -290,13 +314,14 @@ Valor das demais parcelas: R$ 203,46
 | O que copiar | O que é preciso |
 | --- | --- |
 | Mensagem do pedido e linha da Negociação | Campos obrigatórios do pedido |
-| Confirmação e pagamento | Também o Liberado completo |
+| Confirmação e pagamento | Também o Liberado completo. Na confirmação, o tratamento |
 | Mensagem de acordo realizado | Também a entrada paga, com data e valor |
 | Linhas da Renegociação | Também a entrada paga, o responsável e as parcelas montadas |
 
 - Todo o resto só avisa. Mês repetido, mês vazio, data anterior ao acordo e acordo alterado mostram “Copiar assim mesmo”.
 - Linha da Negociação com “fechou” ou “concluiu” e Liberado incompleto: avisar que “Acordo Realizado” vai em branco.
 - Campo obrigatório vazio **bloqueia** a cópia da planilha. No painel atual, só pede confirmação.
+- Texto da planilha apagado pela pessoa vai em branco, com aviso. Se os dois principais estiverem em branco, pedir “Copiar assim mesmo”.
 
 O arquivo do Excel não entra no repositório: contém dados de cliente.
 
@@ -323,16 +348,16 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 | Vendedor e IMEI | Detalhe da proposta (ER) | Implementado |
 | Parcelas, valor e atraso | CAC (ER), pelo CPF do cadastro | Implementado |
 | Chave PIX, conta e responsável pela negociação | Configurações do script neste navegador, só leitura | Implementado |
-| Entrada, acordo e parcelas novas | A pessoa, no painel | Implementado |
+| Entrada, acordo e parcelas novas | A pessoa, no painel, à mão ou pela conversa (I1) | Implementado |
 | Contrato renegociado | Régua ou aba `Renegociação` do planilhão | Sem detecção |
 
 > ⚠️ **Ver parcelas deixa um registro no ER.** Pela documentação do script, cada consulta ao CAC abre um protocolo de atendimento, que o painel não encerra. Por isso ela depende de um clique próprio (F2).
 
 **Regras de construção:**
 
-- Manter três partes separadas: leitura da tela (RD), consulta de dados (ER) e visual. Na troca para a VSOmnia, muda a leitura da tela. Na chegada da régua, muda a consulta.
-- Manter os dados do cliente só em memória. CPF, telefone e valores não vão para logs nem para o armazenamento.
-- Guardar apenas a posição e o tamanho do painel e se ele está minimizado.
+- Manter as partes separadas: leitura da tela (RD), consulta de dados (ER), IA e visual. Na troca para a VSOmnia, muda a leitura da tela. Na chegada da régua, muda a consulta.
+- Manter os dados do cliente só em memória. CPF, telefone e valores não vão para logs nem para o armazenamento. **Exceções (29/12/2026):** o Fôlego fechado vai para o histórico (`mfAcordos`), sem CPF, e o texto da conversa vai para o Gemini no clique em “Preencher pela conversa”, sem os dados da I3.
+- Fora isso, guardar apenas a posição e o tamanho do painel e se ele está minimizado.
 - Fazer somente consultas ao ER. Encerrar protocolo ou alterar dados fica fora.
 - Não mudar o `@connect` na entrega 1: o ER já está autorizado.
 
@@ -342,6 +367,8 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 | --- | --- | --- |
 | Negociar com valores do contrato original | Acordo errado com o cliente | Aviso em toda ficha (R2); detecção futura (R1 e R3) |
 | Registrar no cliente errado | Dados trocados na planilha | Limpar a ficha ao trocar de conversa e exigir conferência |
+| A IA entender errado a conversa | Condição errada no acordo | Só entra o que está escrito, com a frase ao lado de cada campo; a pessoa confere antes de copiar |
+| Chave do Gemini do plano grátis em algum computador | O Google pode usar o texto das conversas | Conferir se o final da chave, em Configurações, é o da chave paga |
 | Protocolos abertos no ER | Acúmulo de registros | Consultar parcelas só por clique e reaproveitar o resultado enquanto a ficha estiver aberta |
 | RD mudar a tela ou ser trocado pela VSOmnia | Painel não abre ou não lê a conversa | Leitura isolada e campos digitáveis |
 | Repositório privado interromper atualizações | Equipe parada em versão antiga | Testar novo endereço de atualização antes de fechar |
@@ -369,6 +396,9 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 - [ ] A nova prestação é igual à do Excel em 10 casos reais, conferidos na tela, sem registrar os dados.
 - [ ] Cada bloqueio e cada aviso da Renegociação foi provocado e visto.
 - [ ] Nenhuma mensagem ao cliente cita o limite interno de dias.
+- [ ] Um Fôlego fechado no RD aparece uma vez no Histórico do painel do ER, sem CPF.
+- [ ] Em 10 conversas reais, “Preencher pela conversa” acerta cada campo ou o deixa em branco, e lê as mensagens antigas.
+- [ ] O final da chave mostrado em Configurações é o mesmo de “Configuração do Gemini”.
 - [ ] Cada gravação aparece uma única vez no planilhão, mesmo ao tentar de novo.
 - [ ] Duas pessoas gravando ao mesmo tempo não perdem registros.
 
@@ -379,6 +409,8 @@ Fontes usadas pelo painel do RD, conferidas no código em 26/12/2026. Testadas s
 - [x] Guardar a posição, o tamanho e se o painel está minimizado em chaves novas (entrega 1, D1 e D7 do plano). Aprovado em 26/12/2026.
 - [ ] Guardar o limite de dias para a entrada em chave nova (entrega 2, D8 do plano). **Pendente:** até lá, o limite só muda em memória.
 - [x] Mover as funções puras do CAC para o escopo comum, para os dois painéis usarem a mesma leitura das parcelas (entrega 1, D3 do plano). Aprovado em 26/12/2026.
+- [x] Registrar no histórico o Fôlego fechado no RD (entrega 2, D9 do plano). Aprovado em 29/12/2026.
+- [x] Enviar a conversa ao Gemini para preencher o acordo, sem os dados da I3 (entrega 2, D10 do plano). Aprovado em 29/12/2026.
 - [ ] Reorganizar o código para os dois painéis usarem as mesmas regras do acordo (entrega 2).
 - [ ] Autorizar o domínio do SharePoint no script e criar as Listas (entrega 3).
 - [ ] Acrescentar a coluna de código nas abas oficiais (entrega 3).
