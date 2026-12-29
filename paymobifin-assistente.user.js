@@ -9898,7 +9898,7 @@
           e-mail do texto e pede ao Gemini a tabulação (SÓ as categorias PaymobiFin de RD_CATEGORIAS) e os campos da
           planilha de encerramento. Nada é encerrado nesta etapa.
        2) Encerrar: depois de o funcionário revisar (e poder trocar a categoria), encerra os marcados pelo fluxo da
-          própria tela (Encerrar > categoria > Encerrar) e guarda a linha da planilha (A–M) para copiar.
+          própria tela (Encerrar > categoria > Encerrar) e guarda a linha da planilha (A–N) para copiar.
      Chave do Gemini: só neste navegador (GM 'geminiChave'), nunca no código. Modelo: escolhido sozinho entre os
      "flash" disponíveis para a chave a cada vez que a página abre (sempre automático; não há campo de modelo).
      O painel Parcela Já usa esta mesma chave, pela mesma função (perguntarIA).
@@ -9912,7 +9912,9 @@
     'PaymobiFin - Solicitação Indevida', 'Paymobifin - venda realizada com erro de loja',
   ];   // "PaymobiFin - Teste" fica de fora de propósito
   const RD_CADEADO = 'Janela de 24 horas fechada';
+  /* rn:puro:inicio (testada em tests/rd-encerramento.test.mjs) */
   const RD_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  /* rn:puro:fim */
 
   function iniciarRD() {
     if (document.getElementById('mf-rd')) return;
@@ -10223,11 +10225,11 @@
     opParadas.append(chkParadas, el('span', '', 'Incluir conversas sem cadeado paradas há mais de ' + CONFIG.RD_HORAS_JANELA + ' h (pela data da última mensagem na lista)'));
     const linhaAux = estilo(el('div'), c => 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:9px;border-top:1px solid ' + c.borda);
     const btCopiar = botao('mini', 'Copiar linhas da planilha');
-    btCopiar.title = 'Copia as linhas (colunas A a M) dos atendimentos encerrados hoje que ainda não foram copiados';
+    btCopiar.title = 'Copia as linhas (colunas A a N) dos atendimentos encerrados que ainda não foram copiados. Elas ficam guardadas até o "Limpar lista"';
     const btParar = botao('mini', 'Parar');
     btParar.title = 'Para a análise ou o encerramento depois da conversa atual';
     const btLimpar = botao('miniPerigo', 'Limpar lista', 'margin-left:auto');
-    btLimpar.title = 'Apaga a lista de conversas analisadas hoje e as linhas da planilha (pede confirmação)';
+    btLimpar.title = 'Apaga a lista de conversas analisadas e as linhas da planilha (pede confirmação)';
     linhaAux.append(btCopiar, btParar, btLimpar);
     acoes.append(linhaPrincipal, opParadas, linhaAux);
     // lista: título com os contadores do dia e os cartões das conversas
@@ -10242,8 +10244,12 @@
     btTema.onclick = () => { rdTema = rdTema === 'escuro' ? 'claro' : 'escuro'; GM_setValue('rdTema', rdTema); repintar(); };
     pintarBotaoTema();
 
-    /* ---- dados guardados (sobrevivem a recarregar a página; ficam só os de hoje) ---- */
-    const analises = () => { const a = GM_getValue('rdAnalises', null); return a && a.dia === rdHoje() ? a.itens : []; };
+    /* ---- dados guardados (sobrevivem a recarregar a página e à virada do dia; só o "Limpar lista" apaga) ----
+       Cada análise e cada linha leva o seu dia (as gravadas antes disso ficam com o dia do conjunto). */
+    const analises = () => { const a = GM_getValue('rdAnalises', null); return a ? (a.itens || []).map(x => ({ dia: a.dia, ...x })) : []; };
+    // a análise que vale para a conversa. Encerrada em outro dia não conta: se o contato voltou à lista, é um atendimento novo
+    const encerradaAntes = a => !!a.encerrado && a.dia !== rdHoje();
+    const analiseDe = nome => analises().find(a => a.chave === nome && !encerradaAntes(a)) || null;
     // a 13.8 gravava a falha ao encerrar como erro da análise ("Não encerrado: ..."): volta a ser analisada e marcada
     try {
       const a = GM_getValue('rdAnalises', null);
@@ -10253,16 +10259,18 @@
       }
     } catch (_) {}
     const guardarAnalises = itens => GM_setValue('rdAnalises', { dia: rdHoje(), itens });
-    // linhas da planilha dos encerrados do dia: { cols: [A..M], copiada }. "Copiar" leva só as ainda não copiadas
+    const juntarAnalise = reg => guardarAnalises([...analises().filter(a => a.chave !== reg.chave), reg]);   // uma por conversa: troca a anterior
+    // linhas da planilha dos encerrados: { cols: [A..N], copiada, dia }. "Copiar" leva só as ainda não copiadas
     // (antes copiava todas a cada clique e repetia na planilha). Linhas no formato antigo (só a lista de colunas) contam
-    // como já copiadas.
-    const linhasHoje = () => {
+    // como já copiadas. Linhas com 13 colunas são de antes da coluna Horário (M): entra N/A no lugar dela, para o Tipo cair na N.
+    const comHorario = cols => (cols.length === 13 ? [...cols.slice(0, 12), 'N/A', cols[12]] : cols);
+    const linhasGuardadas = () => {
       const l = GM_getValue('rdLinhas', null);
-      return l && l.dia === rdHoje() ? (l.linhas || []).map(x => (Array.isArray(x) ? { cols: x, copiada: true } : x)) : [];
+      return l ? (l.linhas || []).map(x => (Array.isArray(x) ? { cols: x, copiada: true } : x)).map(x => ({ dia: l.dia, ...x, cols: comHorario(x.cols) })) : [];
     };
     const gravarLinhas = linhas => GM_setValue('rdLinhas', { dia: rdHoje(), linhas });
-    const guardarLinha = cols => gravarLinhas([...linhasHoje(), { cols, copiada: false }]);
-    const pintarCopiar = () => { const n = linhasHoje().filter(x => !x.copiada).length; btCopiar.textContent = 'Copiar linhas da planilha' + (n ? ' (' + n + (n === 1 ? ' nova)' : ' novas)') : ''); };
+    const guardarLinha = cols => gravarLinhas([...linhasGuardadas(), { cols, copiada: false, dia: rdHoje() }]);
+    const pintarCopiar = () => { const n = linhasGuardadas().filter(x => !x.copiada).length; btCopiar.textContent = 'Copiar linhas da planilha' + (n ? ' (' + n + (n === 1 ? ' nova)' : ' novas)') : ''); };
 
     // avisos da análise (juntos por " · " em it.aviso) separados e classificados para o cartão. Nada é escondido:
     // cada aviso continua com o texto inteiro, só ganha cor e ordem (divergências primeiro).
@@ -10308,17 +10316,19 @@
       const itens = analises();
       // título da lista com os números do dia
       const n = { tot: itens.length, marc: itens.filter(x => x.marcado && !x.encerrado && !x.erro).length, enc: itens.filter(x => x.encerrado).length, erro: itens.filter(x => x.erro || (x.erroEncerrar && !x.encerrado)).length };
-      cabLista.append(el('span', 'font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:' + c.txt3 + ';margin-right:4px', 'Conversas de hoje'));
+      cabLista.append(el('span', 'font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:' + c.txt3 + ';margin-right:4px', 'Conversas analisadas'));
       if (n.tot) {
         cabLista.append(el('span', chipCss(c.txt2, c.sup, c.borda2), n.tot + ' analisada' + (n.tot > 1 ? 's' : '')), el('span', chipCss(c.priTxt, c.priSuave, c.priBorda), n.marc + ' marcada' + (n.marc === 1 ? '' : 's')));
         if (n.enc) cabLista.append(el('span', chipCss(c.okTxt, c.okSuave, c.okBorda), n.enc + ' encerrada' + (n.enc > 1 ? 's' : '')));
         if (n.erro) cabLista.append(el('span', chipCss(c.perigoTxt, c.perigoSuave, c.perigoBorda), n.erro + ' com erro'));
       }
-      if (!itens.length) { tabela.append(el('div', 'font-size:12px;color:' + c.txt3 + ';padding:14px;text-align:center;border:1px dashed ' + c.borda2 + ';border-radius:12px', 'Nenhuma conversa analisada hoje. Clique em "1. Analisar".')); return; }
+      if (!itens.length) { tabela.append(el('div', 'font-size:12px;color:' + c.txt3 + ';padding:14px;text-align:center;border:1px dashed ' + c.borda2 + ';border-radius:12px', 'Nenhuma conversa na lista. Clique em "1. Analisar".')); return; }
       const rot = t => el('span', 'flex:none;width:84px;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.03em;color:' + c.txt3 + ';padding-top:1px', t);
       const linhaInfo = (titulo, valor) => { const d = el('div', 'display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:' + c.txt); d.append(rot(titulo), el('span', 'flex:1;min-width:0;word-break:break-word', valor)); return d; };
       const campoCss = 'box-sizing:border-box;padding:7px 9px;border:1px solid ' + c.borda2 + ';border-radius:8px;background:' + c.campo + ';color:' + c.txt + ';font:12.5px ' + FONTE;
       itens.forEach((it, i) => {
+        // encerrada em outro dia: só uma linha (a da planilha continua guardada)
+        if (encerradaAntes(it)) { tabela.append(el('div', 'font-size:12px;color:' + c.txt3 + ';padding:4px 12px', '✓ ' + it.nome + ' · encerrada em ' + it.dia + ' · ' + it.tabulacao)); return; }
         const avs = avisosDe(it.aviso);
         const [sitTipo, sitTxt] = situacaoDe(it, avs);
         const [sc, sf, sb] = corSit(sitTipo, c);
@@ -10330,7 +10340,7 @@
         marca.onchange = () => { const x = analises(); x[i].marcado = marca.checked; guardarAnalises(x); desenhar(); };
         const quem = el('div', 'flex:1;min-width:0');
         quem.append(el('div', 'font-weight:650;font-size:13px;color:' + c.txt + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap', it.nome),
-          el('div', 'font-size:11.5px;color:' + c.txt3 + ';font-variant-numeric:tabular-nums', it.telefone || 'sem telefone'));
+          el('div', 'font-size:11.5px;color:' + c.txt3 + ';font-variant-numeric:tabular-nums', (it.telefone || 'sem telefone') + (it.horario ? ' · chamou em ' + it.data + ' às ' + it.horario : '') + (it.dia !== rdHoje() ? ' · analisada em ' + it.dia : '')));
         const lado = el('div', 'display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;max-width:52%');
         lado.append(el('span', chipCss(sc, sf, sb), sitTxt));
         if (motivoTxt(it)) lado.append(el('span', 'font-size:11px;color:' + c.txt3 + ';text-align:right', motivoTxt(it)));
@@ -10342,10 +10352,10 @@
         RD_CATEGORIAS.forEach(cat => { const o = document.createElement('option'); o.value = cat; o.textContent = cat; sel.appendChild(o); });
         sel.value = it.tabulacao; sel.disabled = !!it.encerrado; sel.title = 'Tabulação (categoria de encerramento no RD)';
         sel.onchange = () => { const x = analises(); x[i].tabulacao = sel.value; guardarAnalises(x); };
-        // tipo do atendimento (coluna M): dá para corrigir antes de encerrar
+        // tipo do atendimento (coluna N): dá para corrigir antes de encerrar
         const selTipo = el('select', campoCss + ';padding:5px 8px');
         ['Cliente', 'Lojista'].forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = t; selTipo.appendChild(o); });
-        selTipo.value = it.tipo || 'Cliente'; selTipo.disabled = !!it.encerrado; selTipo.title = 'Tipo do atendimento (coluna M da planilha)';
+        selTipo.value = it.tipo || 'Cliente'; selTipo.disabled = !!it.encerrado; selTipo.title = 'Tipo do atendimento (coluna N da planilha)';
         selTipo.onchange = () => { const x = analises(); x[i].tipo = selTipo.value; x[i].tipoPor = 'escolhido na revisão'; guardarAnalises(x); desenhar(); };
         const linTipo = el('div', 'display:flex;align-items:center;gap:8px;font-size:11.5px;color:' + c.txt3);
         linTipo.append(selTipo, el('span', '', it.tipoPor ? 'tipo ' + it.tipoPor : ''));
@@ -10391,7 +10401,7 @@
             const x = analises(), j = x.findIndex(y => y.chave === it.chave);
             if (j < 0) return;
             guardarLinha(linhaPlanilha(x[j])); pintarCopiar();
-            x[j].encerrado = true; x[j].encerradoFora = true; x[j].marcado = false; delete x[j].sumiu; delete x[j].erroEncerrar;
+            x[j].encerrado = true; x[j].encerradoFora = true; x[j].dia = rdHoje(); x[j].marcado = false; delete x[j].sumiu; delete x[j].erroEncerrar;
             guardarAnalises(x); desenhar();
             status('Linha de ' + it.nome + ' incluída na planilha. Clique em "Copiar linhas da planilha" para levar à planilha.');
           };
@@ -10516,7 +10526,7 @@
       vigiarTopo();
       const daAnterior = () => (topoAnterior.nome && topoAnterior.nome !== nome ? topoAnterior.tels : []);
       const outra = x => [...telsAntesDaAbertura, ...daAnterior()].some(t => fim8Tel(t) === fim8Tel(x)) ? 'a conversa aberta antes'
-        : ((analises().find(a => a.chave !== nome && a.telefone && fim8Tel(a.telefone) === fim8Tel(x)) || {}).nome || '');
+        : ((analises().find(a => a.dia === rdHoje() && a.chave !== nome && a.telefone && fim8Tel(a.telefone) === fim8Tel(x)) || {}).nome || '');
       // (para na hora se o funcionário abrir outra conversa: quem chamou confere e avisa)
       const bom = await esperar(() => { vigiarTopo(); if (!abertaE(nome)) return '-'; return telefonesAbertos().find(x => !outra(x)); }, CONFIG.RD_ESPERA_TELEFONE);
       if (bom === '-') return { telefone: '' };
@@ -10611,6 +10621,26 @@
       return r;
     };
     const propostaDe = msgs => { for (const m of msgs) { const x = m.texto.match(/proposta\D{0,20}(\d{4,6})\b/i); if (x) return x[1]; } return ''; };
+    // "Atendente - 7 novembro, 2026 10:33" → data e hora da mensagem (null se o RD não mostrou)
+    const momentoDe = meta => {
+      const x = String(meta || '').toLowerCase().match(/(\d{1,2})\s+([a-zç]+),?\s+(\d{4})\s+(\d{1,2}):(\d{2})/), mes = x ? RD_MESES.indexOf(x[2]) : -1;
+      return mes < 0 ? null : new Date(+x[3], mes, +x[1], +x[4], +x[5]);
+    };
+    // Quando o cliente chamou neste contato (coluna Horário). A conversa do RD traz também os contatos antigos: volta a partir da última
+    // mensagem do cliente até achar uma pausa de pausaH horas (de qualquer lado) e fica com a primeira mensagem dele depois da pausa.
+    const contatoDe = (msgs, pausaH) => {
+      const l = msgs.filter(m => m.quem !== 'Sistema').map(m => ({ quem: m.quem, em: momentoDe(m.meta) })).filter(m => m.em);
+      let chamou = null, seguinte = null;
+      for (let i = l.length - 1; i >= 0; i--) {
+        if (chamou && seguinte - l[i].em >= pausaH * 36e5) break;
+        if (l[i].quem === 'Cliente') chamou = l[i].em;
+        seguinte = l[i].em;
+      }
+      return chamou;
+    };
+    // hora (ms) da última mensagem do cliente; 0 sem nenhuma
+    const ultimaDoCliente = msgs => msgs.reduce((u, m) => Math.max(u, m.quem === 'Cliente' ? +(momentoDe(m.meta) || 0) : 0), 0);
+    const horaDe = d => (d ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '');
     /* rn:puro:fim */
     const dataDe = msgs => {
       for (let i = msgs.length - 1; i >= 0; i--) {
@@ -11032,7 +11062,7 @@
     // abre a conversa, lê mensagens e Perfil, pede ao Gemini, cruza com o ER; devolve o registro da revisão (com erro, se falhar)
     // aoLer: avisado quando a leitura da conversa terminou (dali em diante o funcionário já pode abrir outra conversa)
     async function analisarItem(it, nome, rotulo, motivo, aoLer) {
-      const reg = { chave: nome, nome: (it.querySelector('p') || {}).textContent.trim(), etiquetas: etiquetasDoItem(it), marcado: true, motivo: motivo || motivoDoItem(it) };
+      const reg = { chave: nome, dia: rdHoje(), nome: (it.querySelector('p') || {}).textContent.trim(), etiquetas: etiquetasDoItem(it), marcado: true, motivo: motivo || motivoDoItem(it) };
       try {
         if (!(await abrirConversa(it))) throw new Error('a conversa não abriu');
         // leitura (tudo que depende da conversa aberta): mensagens, telefone e Perfil. Se a conversa for trocada no meio,
@@ -11065,6 +11095,9 @@
         // Nome do cliente na planilha: o do ER quando o cruzamento acha o cliente (logo abaixo); senão é SEMPRE o nome do
         // contato no RD (o do Perfil; sem Perfil, o da lista), mesmo que o cliente não tenha dito o nome na conversa
         const nomeContato = String(perfil.nome || '').trim() || reg.nome || '';
+        // Data Contato e Horário saem da mesma mensagem: a que abriu este contato. Sem mensagem do cliente, a data é a da última mensagem
+        const chamou = contatoDe(todasMsgs, CONFIG.RD_HORAS_JANELA);
+        reg.ultimaCliente = ultimaDoCliente(todasMsgs);
         const avisos = tel.aviso ? [tel.aviso] : [];
         if (cpfPerfil && cpfConversa && cpfPerfil !== cpfConversa) avisos.push('CPF da conversa (' + cpfConversa + ') é diferente do CPF do Perfil (' + cpfPerfil + ')');
         // Solicitação/Observações que culpam o atendimento: a observação vira a própria solicitação (o pedido do cliente)
@@ -11073,7 +11106,7 @@
         if (sol.trocado || obs.trocado) avisos.push('a IA escreveu que o atendimento não respondeu; troquei pelo assunto da conversa (confira a solicitação e a observação)');
         j.solicitacao = sol.texto; j.observacoes = obs.texto;
         Object.assign(reg, { tabulacao: j.tabulacao, solicitacao: (j.solicitacao || 'N/A').trim(), observacoes: (j.observacoes || 'N/A').trim(), tipo: j.tipo_atendimento || 'Cliente',
-          nomeCliente: nomeContato, cpf: cpfPerfil || cpfConversa || fmtCpf(cpfsSemDv[0]), proposta: propostaDe(todasMsgs), data: dataDe(msgs) });
+          nomeCliente: nomeContato, cpf: cpfPerfil || cpfConversa || fmtCpf(cpfsSemDv[0]), proposta: propostaDe(todasMsgs), data: chamou ? chamou.toLocaleDateString('pt-BR') : dataDe(msgs), horario: horaDe(chamou) });
         // cruzamento com o ER (Mesa de Crédito): proposta, nome, filial e vendedor
         status(rotulo + ' (consultando o ER)...');
         const nomeIA = (j.nome_cliente || '').trim();
@@ -11107,14 +11140,17 @@
       if (erFora) return status('Não analisei: ' + erFora);
       // as que deram erro voltam para a fila (as encerradas e as analisadas sem erro ficam como estão)
       // também voltam as que ficaram sem os dados do ER porque o ER não estava disponível (endereço, sessão ou rede)
-      const refazer = a => !a.encerrado && (a.erro || /ER: (abra o ER|sessão do ER expirada|o ER não respondeu|resposta do ER sem a lista|a conta \S+, que está logada no ER)/.test(a.aviso || ''));
+      // de outro dia, só se ela está vencida agora: o cliente pode ter voltado a conversar
+      const vencidas = new Set(itensExpirados().map(nomeDoItem));
+      const refazer = a => !a.encerrado && (a.dia === rdHoje() || vencidas.has(a.chave)) && (a.erro || /ER: (abra o ER|sessão do ER expirada|o ER não respondeu|resposta do ER sem a lista|a conta \S+, que está logada no ER)/.test(a.aviso || ''));
       // as escolhidas antes das 24 h não estão entre as vencidas: voltam para a fila pelo nome, com o mesmo motivo
       const refeitas = analises().filter(refazer);
       if (refeitas.length) guardarAnalises(analises().filter(a => !refazer(a)));
       const motivoAntes = new Map(refeitas.map(a => [a.chave, a.motivo]));
-      const jaFeitos = new Set(analises().map(a => a.chave));
+      // encerrada ou saída da lista em outro dia, e agora na lista de novo: é analisada de novo
+      const jaFeitos = new Set(analises().filter(a => a.dia === rdHoje() || !(a.encerrado || saiuDoRD(a))).map(a => a.chave));
       const fila = [...new Set([...itensExpirados().map(nomeDoItem), ...refeitas.map(a => a.chave)])].filter(n => n && !jaFeitos.has(n));
-      if (!fila.length) return status('Nenhum atendimento vencido novo para analisar (os já analisados hoje estão abaixo).');
+      if (!fila.length) return status('Nenhum atendimento vencido novo para analisar (os já analisados estão abaixo).');
       rdRodando = true; rdParar = false;
       let feitos = 0, semResposta = 0;
       try {
@@ -11125,7 +11161,7 @@
           const mod = modeloAuto;
           status('Analisando ' + (feitos + 1) + ' de ' + fila.length + ': ' + nome + '...' + (mod ? '\nModelo: ' + mod : ''));
           const reg = await analisarItem(it, nome, 'Analisando ' + (feitos + 1) + ' de ' + fila.length + ': ' + nome, motivoAntes.get(nome));
-          guardarAnalises([...analises(), reg]);
+          juntarAnalise(reg);
           desenhar();
           feitos++;
           // o ER caiu no meio (sessão expirou, conta trocada...): para em vez de seguir sem proposta, vendedor e filial
@@ -11169,16 +11205,16 @@
       if (!it) return status('Análise: abra no RD a conversa que quer encerrar (ela precisa estar na lista "Meus atendimentos") e clique de novo.');
       const nome = nomeDoItem(it);
       if (emAnalise.has(nome)) return status('Análise da conversa aberta: ' + nome + ' já está sendo analisada.');
-      const ja = analises().find(a => a.chave === nome);
-      if (ja && !ja.erro) return status('Análise da conversa aberta: ' + (ja.encerrado ? 'esta conversa já foi encerrada hoje pelo painel.' : 'esta conversa já está na lista, pronta para revisar e encerrar.'));
-      if (ja) guardarAnalises(analises().filter(a => a.chave !== nome));   // tinha dado erro: analisa de novo
+      const ja = analiseDe(nome);
+      if (ja && !ja.erro && ja.dia === rdHoje()) return status('Análise da conversa aberta: ' + (ja.encerrado ? 'esta conversa já foi encerrada hoje pelo painel.' : 'esta conversa já está na lista, pronta para revisar e encerrar.'));
+      // tinha dado erro, ou é de outro dia: analisa de novo (juntarAnalise troca a anterior)
       rdAbertas++; rdLendo = true; emAnalise.add(nome);
       const fimLeitura = () => { if (!rdLendo) return; rdLendo = false; if (opc.aoLer) opc.aoLer(); };
       status('Analisando a conversa aberta: ' + nome + '...');
       try {
         const reg = await analisarItem(it, nome, 'Analisando a conversa aberta: ' + nome, motivoDoItem(it) || 'escolhida antes das 24 h', fimLeitura);
         fimLeitura();
-        guardarAnalises([...analises(), reg]);
+        juntarAnalise(reg);
         desenhar();
         status('Análise da conversa aberta: ' + (reg.erro ? 'não deu para analisar ' + reg.nome + ': ' + reg.erro + '.' : reg.nome + ' entrou na lista (marcada). Revise e clique em "2. Encerrar marcados".'));
       } finally { fimLeitura(); rdAbertas--; emAnalise.delete(nome); rdMarcarSegundoPlano(); }
@@ -11195,10 +11231,11 @@
     document.body.appendChild(btIA);
     // situação da conversa aberta: lendo (espere) · em análise · já na lista / encerrada · com erro · livre
     const pintarBotaoIA = () => {
-      const nome = nomeNoTopo(), a = nome ? analises().find(x => x.chave === nome) : null;
+      const nome = nomeNoTopo(), a = nome ? analiseDe(nome) : null;
       const [txt, ocupado, dica] = rdLendo ? ['⏳ Lendo a conversa…', true, 'Lendo as mensagens e o Perfil: espere terminar antes de trocar de conversa.']
         : nome && emAnalise.has(nome) ? ['⏳ Analisando…', true, 'A IA está analisando esta conversa. Pode abrir outra conversa enquanto isso.']
         : a && a.encerrado ? ['✓ Encerrada hoje', false, 'Esta conversa já foi encerrada hoje pelo painel.']
+        : a && !a.erro && a.dia !== rdHoje() ? ['✓ Na lista (' + a.dia.slice(0, 5) + ')', false, 'Analisada em ' + a.dia + ' e ainda não encerrada. Clique para analisar de novo.']
         : a && !a.erro ? ['✓ Na lista', false, 'Esta conversa já está na lista do painel, pronta para revisar e encerrar (botão do canto).']
         : a && a.erro ? ['⚠ Analisar de novo', false, 'A última análise deu erro: ' + a.erro + '. Clique para analisar de novo.']
         : ['✨ Analisar (IA)', false, BT_IA_DICA];
@@ -11315,7 +11352,7 @@
     const linhaPlanilha = a => {
       const etiqueta = (a.etiquetas || []).find(t => /^(xpanse|mundo amarelo)/i.test(t)) || 'N/A';
       const tel = String(a.telefone || '').replace(/^55(?=\d{10,11}$)/, '');
-      return [tel || 'N/A', a.data || rdHoje(), etiqueta, a.solicitacao || 'N/A', a.proposta || 'N/A', a.nomeCliente || 'N/A', a.cpf || 'N/A', a.vendedor || 'N/A', a.filial || 'N/A', 'RD', a.observacoes || 'N/A', a.tabulacao, a.tipo || 'Cliente'];
+      return [tel || 'N/A', a.data || rdHoje(), etiqueta, a.solicitacao || 'N/A', a.proposta || 'N/A', a.nomeCliente || 'N/A', a.cpf || 'N/A', a.vendedor || 'N/A', a.filial || 'N/A', 'RD', a.observacoes || 'N/A', a.tabulacao, a.horario || 'N/A', a.tipo || 'Cliente'];
     };
     btEncerrar.onclick = async () => {
       if (rdRodando) return;
@@ -11339,15 +11376,18 @@
             if (!(await abrirConversa(it))) throw new Error('a conversa não abriu');
             // o RD troca o nome no topo antes do telefone (o da conversa anterior fica alguns instantes): espera o telefone certo
             if (!(await esperar(() => { vigiarTopo(); return telefoneConfere(a.telefone); }))) throw new Error('a conversa aberta não é a analisada (telefone no topo …' + telefonesAbertos().map(t => t.slice(-4)).join(', …') + '; analisada …' + String(a.telefone).slice(-4) + ')');
+            // analisada em outro dia: se o cliente escreveu depois, a tabulação pode não valer mais. Não encerra; pede outra análise
+            if (a.dia !== rdHoje() && !(a.ultimaCliente >= ultimaDoCliente(lerMensagens(true)))) { const e = new Error((a.ultimaCliente == null ? 'a análise de ' + a.dia + ' é de uma versão anterior e não dá para conferir se o cliente escreveu depois' : 'o cliente escreveu depois da análise de ' + a.dia) + '. Nada foi encerrado: analise esta conversa de novo'); e.mudou = true; throw e; }
             await encerrarAberto(a.tabulacao, a.chave);
             guardarLinha(linhaPlanilha(a)); pintarCopiar();
-            x[i].encerrado = true; delete x[i].erroEncerrar; delete x[i].sumiu; ok++;
+            x[i].encerrado = true; x[i].dia = rdHoje(); delete x[i].erroEncerrar; delete x[i].sumiu; ok++;
           } catch (e) {
             if (e.depoisDeConfirmar && !itemPorNome(a.chave)) {
               // confirmou e a conversa saiu da lista: o RD encerrou (só a janela demorou a fechar) — conta e vai para a planilha
               guardarLinha(linhaPlanilha(a)); pintarCopiar();
-              x[i].encerrado = true; delete x[i].erroEncerrar; delete x[i].sumiu; ok++;
-            } else if (e.sumiu) { x[i].sumiu = true; x[i].marcado = false; x[i].erroEncerrar = e.message; falhas++; }
+              x[i].encerrado = true; x[i].dia = rdHoje(); delete x[i].erroEncerrar; delete x[i].sumiu; ok++;
+            } else if (e.mudou) { x[i].erro = e.message; x[i].marcado = false; delete x[i].erroEncerrar; falhas++; }
+            else if (e.sumiu) { x[i].sumiu = true; x[i].marcado = false; x[i].erroEncerrar = e.message; falhas++; }
             else { x[i].erroEncerrar = e.message; falhas++; }   // continua analisada e marcada: dá para tentar encerrar de novo
           }
           guardarAnalises(x); desenhar();
@@ -11363,26 +11403,27 @@
     const celulaTsv = v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').replace(/["“”]/g, '').replace(/\s{2,}/g, ' ').trim() || 'N/A';
     const tsv = linhas => linhas.map(x => x.cols.map(celulaTsv).join('\t')).join('\n');
     btCopiar.onclick = () => {
-      const todas = linhasHoje();
-      if (!todas.length) return status('Nenhum atendimento encerrado hoje por aqui.');
+      const todas = linhasGuardadas();
+      if (!todas.length) return status('Nenhuma linha guardada: nenhum atendimento encerrado por aqui desde o último "Limpar lista".');
       const novas = todas.filter(x => !x.copiada);
       if (!novas.length) {
         // nada novo: só copia de novo se o funcionário pedir (ex.: perdeu a colagem)
-        if (!confirm('Nenhuma linha nova desde a última cópia (as ' + todas.length + ' de hoje já foram copiadas).\n\nCopiar de novo as ' + todas.length + ' linhas de hoje? Se já colou na planilha, elas vão ficar repetidas.')) return status('Nada copiado: as linhas de hoje já tinham sido copiadas.');
+        const de = todas[0].dia, ate = todas[todas.length - 1].dia, periodo = de === ate ? 'de ' + de : 'de ' + de + ' a ' + ate;
+        if (!confirm('Nenhuma linha nova desde a última cópia.\n\nCopiar de novo TODAS as ' + todas.length + ' linhas guardadas (' + periodo + ')? As que você já colou na planilha vão ficar repetidas.\n\nSe já colou tudo, clique em Cancelar e depois em "Limpar lista".')) return status('Nada copiado: as linhas guardadas já tinham sido copiadas.');
         GM_setClipboard(tsv(todas), 'text');
-        return status(todas.length + ' linha(s) de hoje copiada(s) de novo (A a M). Atenção para não colar repetido.');
+        return status(todas.length + ' linha(s) copiada(s) de novo (A a N), ' + periodo + '. Atenção para não colar repetido.');
       }
       GM_setClipboard(tsv(novas), 'text');
       gravarLinhas(todas.map(x => ({ ...x, copiada: true })));
       pintarCopiar();
-      status(novas.length + ' linha(s) nova(s) copiada(s) (colunas A a M da planilha de encerramento). Cole com Ctrl+Shift+V abaixo da última linha.' +
-        (todas.length > novas.length ? ' As ' + (todas.length - novas.length) + ' que já tinham sido copiadas não foram de novo.' : ''));
+      status(novas.length + ' linha(s) nova(s) copiada(s) (colunas A a N da planilha de encerramento). Cole com Ctrl+Shift+V abaixo da última linha.' +
+        (todas.length > novas.length ? ' As ' + (todas.length - novas.length) + ' que já tinham sido copiadas não foram de novo.' : '') + ' As linhas ficam guardadas aqui até você clicar em "Limpar lista".');
     };
     btLimpar.onclick = () => {
       if (rdRodando) return;
       if (rdAbertas) return status('Aguarde: ' + rdAbertas + ' análise(s) do botão "Analisar (IA)" ainda em andamento.');
-      const pendentes = linhasHoje().filter(x => !x.copiada).length;
-      if (!confirm('Limpar a lista de conversas analisadas hoje e as linhas da planilha?' +
+      const pendentes = linhasGuardadas().filter(x => !x.copiada).length;
+      if (!confirm('Limpar a lista de conversas analisadas e as linhas da planilha?' +
         (pendentes ? '\n\nAtenção: ' + pendentes + ' linha(s) de atendimentos encerrados ainda NÃO foram copiadas e vão ser perdidas. Clique em Cancelar e use "Copiar linhas da planilha" antes.' : ''))) return;
       GM_deleteValue('rdAnalises'); GM_deleteValue('rdLinhas'); desenhar(); pintarCopiar(); rdContar();
     };
