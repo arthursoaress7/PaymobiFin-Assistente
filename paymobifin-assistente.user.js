@@ -13260,12 +13260,9 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       const tipo = ev.target.value, valor = sugerido(tipo);
       seq++; falar(''); Object.assign(e, { tipo, valor, sugerido: !!valor, mexeu: true, fase: 'busca', erro: '', erroCampo: '', lista: [] }); desenhar('#rn-tipo');
     });
-    let clicado = '';   // o botão do clique anterior
     raiz.addEventListener('click', ev => {
-      const b = ev.target.closest('button'), este = b && JSON.stringify(b.dataset);
-      // o rodapé troca de botão no mesmo lugar: o 2º clique de um duplo não vale para o botão que acabou de aparecer
-      if (!b || (ev.detail > 1 && este !== clicado)) return;
-      clicado = este;
+      const b = ev.target.closest('button');
+      if (!b || ev.detail > 1) return;   // o 2º clique de um duplo não vale: no mesmo lugar já pode estar outro botão
       if (b.getAttribute('aria-disabled') === 'true') return mostrarMotivo(b);
       if (!emConfig && (e.fase === 'acordo' || b.closest('.rn-corpo')) && cliqueAcordo(b)) return;
       if (b.dataset.copiar) return copiarValor(b);

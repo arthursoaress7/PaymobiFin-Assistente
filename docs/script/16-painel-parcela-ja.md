@@ -28,7 +28,7 @@ Arrastar pelo topo ou com as setas, redimensionar pelas bordas, minimizar e reab
 - **Campo em foco:** nunca fica atrás do cabeçalho nem do rodapé (`folgas()`).
 - **Aviso que aparece ao digitar:** encolhe a área do meio. O painel não muda de lugar nem sai da janela.
 - **Botão bloqueado:** o clique leva até o motivo, que também é anunciado ao leitor de tela.
-- **Duplo clique:** o 2º clique não vale para um botão que acabou de aparecer no mesmo lugar.
+- **Duplo clique:** o 2º clique não vale. No mesmo lugar já pode estar outro botão.
 
 ---
 

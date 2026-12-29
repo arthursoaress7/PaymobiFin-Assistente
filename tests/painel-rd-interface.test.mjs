@@ -88,6 +88,20 @@ describe('interface do painel no RD', { skip: !navegador && 'sem Chrome nem Edge
     await mouse(p, '.rn-passos [data-acao="et:planilha"]'); assert.equal(await etapa(p), 'Planilha');
   }));
 
+  test('duplo clique em "Descartar" tira só um acordo da lista: o de baixo sobe para o mesmo lugar', () => com({
+    altura: 1000, clientes: [...de10(), cliente('10200', { cpf: CPF.b, nome: 'Cliente Exemplo B', contas: [{ conta: '9002', contratos: [contrato('70002', { valor: 20000, total: 10, pagas: 3 })] }] })],
+    conversas: ['a', 'b', ''].map((x, i) => conversa('Contato ' + (i + 1), '551190000000' + (i + 1), [x ? 'É ' + CPF[x] : 'Oi']))
+  }, async p => {
+    const abrir = async i => { await p.na(n => teste.abrir(n), i); await p.ate(f => teste.valor('#rn-contato') === f, '(11) 90000000' + (i + 1)); };
+    for (const [i, x] of ['a', 'b'].entries()) {
+      await abrir(i); await p.na(v => { teste.digitar('#rn-valor', v); teste.clicar('#rn-buscar'); }, CPF[x]); await p.vejo('Fonte: ER');
+      await clicar(p, '[data-acao=parcelas]'); await p.vejo('Parcelas consultadas às'); await clicar(p, '[data-acao=iniciar]'); await por(p, { valor_parcela_acordo: '200,00' });
+      await clicar(p, '[data-acao=ver-negociacao]'); await clicar(p, '[data-acao=copiar-planilha]'); await p.vejo('Acordo copiado');
+    }
+    await abrir(2); await clicar(p, '[data-acao=guardados]'); await mouse(p, '[data-descartar]', 2);
+    await p.dormir(200); await p.vejo('Acordos em andamento (1)'); await p.vejo('Cliente Exemplo A');
+  }));
+
   test('o conteúdo cresce enquanto a pessoa digita: o painel não sai do lugar nem da janela', () => com({}, async p => {
     await liberado(p); await ir(p, 'parcelas');
     const caixa = () => p.na(() => { const r = teste.um('.rn-moldura').getBoundingClientRect(); return [r.top, innerHeight - r.bottom, teste.um('.rn-corpo').scrollHeight].map(Math.round); });
