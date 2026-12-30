@@ -39,6 +39,50 @@ describe('interface do painel no RD', { skip: !navegador && 'sem Chrome nem Edge
     for (let n = 1; n <= vezes; n++) for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: n });
   }
 
+  // aperta no meio do elemento, anda dx e dy com o botão apertado e solta
+  async function arrastar(p, s, dx, dy) {
+    const [x, y] = await p.na(q => { const r = teste.um(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, s);
+    const m = (type, i, buttons) => p.cdp('Input.dispatchMouseEvent', { type, x: x + dx * i, y: y + dy * i, button: 'left', buttons, clickCount: 1 });
+    await m('mousePressed', 0, 1); for (const i of [0.25, 0.5, 0.75, 1]) await m('mouseMoved', i, 1); await m('mouseReleased', 1, 0);
+  }
+
+  test('minimizado, o painel também é arrastado; o clique continua abrindo', () => com({}, async p => {
+    const onde = s => p.na(q => { const r = teste.um(q).getBoundingClientRect(); return [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom].map(Math.round); }, s);
+    const fechado = () => p.na(() => !teste.um('.rn-reabrir').hidden && teste.um('.rn-moldura').hidden), salva = () => p.na(() => teste.dados.rnPos), B = '.rn-reabrir';
+    const noCanto = async () => assert.ok((await onde(B)).slice(2).every(v => v === 8 || v === 9), 'fora do canto: ' + await onde(B));   // 8px de folga; a largura do botão tem fração
+    await clicar(p, '[data-acao=minimizar]'); assert.ok(await fechado());
+    const antes = await onde(B); await arrastar(p, B, -300, 200);
+    const depois = await onde(B); assert.deepEqual(depois.slice(0, 2), [antes[0] - 300, antes[1] + 200]);
+    assert.ok(await fechado(), 'soltar não abre'); assert.deepEqual(await salva(), { x: depois[0], y: depois[1] });
+    // a mão treme um pouco no clique: abre, e o lugar não muda
+    await arrastar(p, B, 1, 1); assert.ok(!(await fechado())); assert.equal((await onde('.rn-moldura'))[0], depois[0]); assert.deepEqual(await salva(), { x: depois[0], y: depois[1] });
+    // minimizado de novo, volta para onde foi deixado
+    await clicar(p, '[data-acao=minimizar]'); assert.deepEqual(await onde(B), depois);
+    // não sai da janela. Aberto dali, o painel cabe inteiro; minimizado, o botão volta para o canto
+    await arrastar(p, B, 3000, 3000); await noCanto();
+    await mouse(p, B); assert.ok(!(await fechado())); assert.ok((await onde('.rn-moldura')).every(v => v >= 8), 'fora da janela');
+    await clicar(p, '[data-acao=minimizar]'); await noCanto();
+    // teclado: a seta move 16px, sem abrir; Enter abre, mesmo logo depois de arrastar
+    const canto = await onde(B); await p.tecla('ArrowLeft'); await p.tecla('ArrowUp');
+    assert.deepEqual((await onde(B)).slice(0, 2), [canto[0] - 16, canto[1] - 16]); assert.ok(await fechado()); assert.deepEqual(await salva(), { x: canto[0] - 16, y: canto[1] - 16 });
+    await arrastar(p, B, -100, -100); assert.ok(await fechado());
+    for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) });
+    assert.ok(!(await fechado()), 'Enter abre');
+  }));
+
+  test('página recarregada: o botão continua onde foi deixado, e o painel abre dali', () => com({ dados: { ...base.dados, rnPos: { x: 590, y: 230 }, rnMin: true } }, async p => {
+    const onde = s => p.na(q => { const r = teste.um(q).getBoundingClientRect(); return [r.left, r.top].map(Math.round); }, s);
+    assert.ok(await p.na(() => !teste.um('.rn-reabrir').hidden)); assert.deepEqual(await onde('.rn-reabrir'), [590, 230]);
+    await mouse(p, '.rn-reabrir'); assert.deepEqual(await onde('.rn-moldura'), [590, 230]);
+  }));
+
+  test('aberto, o painel é arrastado pelo topo; os botões do topo não arrastam', () => com({}, async p => {
+    const onde = () => p.na(() => { const r = teste.um('.rn-moldura').getBoundingClientRect(); return [r.left, r.top].map(Math.round); });
+    const antes = await onde(); await arrastar(p, '.pj-painel__topo h3', -250, 60);
+    assert.deepEqual(await onde(), [antes[0] - 250, antes[1] + 60]); assert.deepEqual(await p.na(() => teste.dados.rnPos), { x: antes[0] - 250, y: antes[1] + 60 });
+    await arrastar(p, '[data-acao=minimizar]', -100, 0); assert.deepEqual(await onde(), [antes[0] - 250, antes[1] + 60]);
+  }));
+
   test('cliente, etapas e ação principal ficam à vista com a tela rolada; no painel baixo, rolam junto', () => com({}, async p => {
     await acordo(p);
     const medir = () => p.na(() => { const [corpo, cima, baixo] = ['.rn-corpo', '.rn-cabeca', '.rn-passos'].map(s => teste.um(s).getBoundingClientRect()); return { rola: teste.um('.rn-corpo').scrollTop, cima: Math.round(cima.top - corpo.top), baixo: Math.round(corpo.bottom - baixo.bottom) }; });

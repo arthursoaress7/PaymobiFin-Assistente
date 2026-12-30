@@ -567,7 +567,7 @@ O módulo de geração de acordos (`at*`) já possui:
 
 - [ ] **P4.20 — Renegociação sem voltar ao Pedido, 7 tabulações e painel minimizado móvel**
 
-  **Status:** Especificada em 29/12/2026. Falta o protótipo; nada foi implementado  
+  **Status:** Especificada em 29/12/2026. O painel minimizado móvel (melhoria 3) foi feito em 30/12/2026, antes do protótipo, e testado só em página simulada. As outras duas esperam o protótipo  
   **Objetivo:** reduzir retrabalho na renegociação pelo painel Parcela Já e padronizar a tabulação do fechamento de atendimento.  
   **Problema:** para mudar a operação do acordo, a pessoa volta à primeira etapa; as 18 categorias de encerramento se repetem; o botão do painel minimizado não pode ser movido.  
   **Documento:** [`especificacao.md`](./docs/renegociacao-tabulacoes/especificacao.md) (requisitos R1 a R12, riscos e critérios de aceite).  

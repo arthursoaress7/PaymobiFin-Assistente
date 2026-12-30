@@ -5,9 +5,9 @@
 ## Estado atual
 
 - **Funciona:** script em produção, com o painel Parcela Já no RD desde a v13.56.0 (26/12/2026): consulta (entrega 1) e acordo (entrega 2). O painel só foi testado em página simulada: não há registro de teste no RD e no ER reais.
-- **Melhorias de 29/12/2026:** oito correções, a interface nova e o “Preencher pela conversa” (T11), com IA. Lista na seção 7 do plano. Chegam à equipe pelo PR de release. A IA só foi testada com um Gemini falso.
+- **Melhorias de 29/12/2026:** oito correções, a interface nova e o “Preencher pela conversa” (T11), com IA. Lista na seção 7 do plano. Em produção desde a v13.57.0. A IA só foi testada com um Gemini falso.
 - **Próximo passo (T10):** conferir a consulta, o acordo e o preenchimento pela conversa no RD e no ER reais, com a versão da `development` e uma ou duas pessoas, antes de integrar o PR de release.
-- **Especificada, sem código (P4.20):** renegociação sem voltar ao Pedido, 7 tabulações no fechamento e painel minimizado móvel. Começa pelo protótipo.
+- **Especificada, sem código (P4.20):** renegociação sem voltar ao Pedido e 7 tabulações no fechamento. Começa pelo protótipo. O painel minimizado móvel, da mesma tarefa, foi feito em 30/12/2026, sem protótipo.
 
 ## Decisões
 

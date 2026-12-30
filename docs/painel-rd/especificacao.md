@@ -96,7 +96,7 @@ R1 e R3 dependem de detecção e estão em “Futuro: contratos renegociados”.
 
 | Código | Requisito |
 | --- | --- |
-| P1 | Arrastar pela barra do título, sem sair da tela |
+| P1 | Arrastar pela barra do título ou, minimizado, pelo próprio botão, sem sair da tela |
 | P2 | Minimizar e reabrir na última posição |
 | P3 | Limpar a ficha ao trocar de conversa |
 | P4 | Não cobrir de forma fixa o campo de mensagem do RD |
