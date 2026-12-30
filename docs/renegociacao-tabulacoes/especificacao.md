@@ -1,6 +1,6 @@
 # Feature: renegociação e tabulações de atendimento
 
-> 29/12/2026 · Tarefa **P4.20** do [`PRIORIDADES.md`](../../PRIORIDADES.md). Situação: especificada; nada foi implementado.
+> 29/12/2026 · Tarefa **P4.20** do [`PRIORIDADES.md`](../../PRIORIDADES.md). Situação: especificada. Só a melhoria 3 foi implementada (30/12/2026).
 
 ## Objetivo
 
@@ -83,6 +83,8 @@ Por isso, a ordem é: cadastrar no RD, copiar os nomes exatos, publicar o script
 ## Melhoria 3: mover o Parcela Já minimizado
 
 O botão “Abrir Parcela Já” passa a ser arrastável, sem precisar abrir a janela. Hoje só o topo do painel aberto pode ser arrastado: para tirar o botão da frente da conversa, é preciso abrir, mover e minimizar de novo.
+
+**Feita em 30/12/2026**, antes do protótipo, a pedido da equipe. Atende de R9 a R12 em página simulada; falta conferir no RD real. Como funciona: [Moldura do painel](../script/16-painel-parcela-ja.md#moldura).
 
 | Requisito | Comportamento esperado |
 | --- | --- |

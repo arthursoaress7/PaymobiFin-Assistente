@@ -80,7 +80,7 @@ Usar sempre `var(--nome)`. Nunca escrever cor solta.
 
 Comportamento do painel:
 
-- Arrastar pela alça e mover com as setas do teclado (16px por toque).
+- Arrastar pela alça e mover com as setas do teclado (16px por toque). Minimizado, arrastar pelo próprio botão: soltar não abre.
 - Nunca sair da tela, inclusive ao reduzir a janela.
 - Ter rolagem interna quando o conteúdo não couber, e uma só: mensagens e textos longos aparecem inteiros.
 - No acordo, o cabeçalho (cliente e etapas) e o rodapé (ação principal) ficam presos, com uma divisória. Painel com menos de 420px de altura: rolam junto.

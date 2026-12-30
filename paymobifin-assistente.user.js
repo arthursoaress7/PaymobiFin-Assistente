@@ -3,7 +3,7 @@
 // @name:pt-BR   PaymobiFin - Assistente
 // @name:pt      PaymobiFin - Assistente
 // @namespace    mobfacil-planilha
-// @version      13.58.0
+// @version      13.58.1
 // @author       Arthur
 // @description  PaymobiFin - Assistente: atendimento (negociação e renegociação), histórico da equipe, lembretes, relatórios, CCBs e troca rápida de contas
 // @include      /^https?:\/\/paymobi(-app)?\.ercard\.com\.br(:\d+)?\/.*/
@@ -31,7 +31,7 @@
   'use strict';
 
   // versão: lida do cabeçalho (@version) pelo Tampermonkey; o número só existe num lugar
-  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.58.0');
+  const VERSAO = 'v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '13.58.1');
   const TITULO = 'PaymobiFin - Assistente';
   const CONFIG = {
     TEMPO_MAX: 120,         // s máximos por proposta (janela principal)
@@ -12536,8 +12536,9 @@
 .rn-tabela thead th{border-top:0;background:var(--superficie-alta);color:var(--tinta-suave);font-weight:600;white-space:normal;vertical-align:bottom}
 .rn-tabela tr>:first-child{padding-left:var(--espaco-2)}.rn-tabela tr>:last-child{padding-right:var(--espaco-2)}
 .rn-tabela .rn-dir{text-align:right}
-.rn-reabrir{position:fixed;z-index:2147483000;width:max-content;max-width:calc(100vw - 16px);white-space:nowrap;display:inline-flex;align-items:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:2px solid var(--dourado);border-radius:var(--raio-pilula);background:var(--verde-marca);color:var(--branco-marca);box-shadow:var(--sombra-2);font:600 15px/22px var(--font-sans);cursor:pointer}
+.rn-reabrir{position:fixed;z-index:2147483000;width:max-content;max-width:calc(100vw - 16px);white-space:nowrap;display:inline-flex;align-items:center;gap:var(--espaco-2);min-height:40px;padding:8px 16px;border:2px solid var(--dourado);border-radius:var(--raio-pilula);background:var(--verde-marca);color:var(--branco-marca);box-shadow:var(--sombra-2);font:600 15px/22px var(--font-sans);cursor:pointer;touch-action:none;user-select:none}
 .rn-reabrir:hover{background:var(--verde-profundo)}
+.rn-reabrir:active{cursor:grabbing}
 .rn-so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Acordo */
 .rn-bloco h5{margin:var(--espaco-1) 0 0;font:600 15px/22px var(--font-sans)}
@@ -12725,7 +12726,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
         <div class="rn-corpo"></div>
       </section>${ALCAS.map(htmlAlca).join('')}</div>
       <div class="rn-escudo" hidden></div>
-      <button type="button" class="rn-reabrir" data-acao="reabrir" hidden>${ic('abrir')}Abrir Parcela Já</button>
+      <button type="button" class="rn-reabrir" data-acao="reabrir" title="Arraste ou use as setas para mover" hidden>${ic('abrir')}Abrir Parcela Já</button>
       <div class="rn-so-leitor" role="status" id="rn-fala"></div></div>`;
     // folha montada por código: não depende de <style> liberado pelo site; sem suporte, usa <style>
     try { const folha = new CSSStyleSheet(); folha.replaceSync(RN_CSS); raiz.adoptedStyleSheets = [folha]; }
@@ -12741,9 +12742,10 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     const salvarPos = () => GM_setValue('rnPos', pos);
     const salvarTam = () => { if (tam.w == null && tam.h == null) GM_deleteValue('rnTam'); else GM_setValue('rnTam', tam); };
 
+    const naTela = () => (painel.hidden ? reabrir : moldura);   // o painel ou, minimizado, o botão: os dois usam a mesma posição
     // pos e tam guardam o que a pessoa escolheu; aqui só a exibição se ajusta à janela (o CSS limita o tamanho)
     function posicionar() {
-      const alvo = painel.hidden ? reabrir : moldura;
+      const alvo = naTela();
       painel.style.width = tam.w ? tam.w + 'px' : ''; painel.style.height = tam.h ? tam.h + 'px' : ''; painel.style.maxHeight = '';
       const r = alvo.getBoundingClientRect(), p = rnTelaCaber(pos, r, janela());
       alvo.style.left = p.x + 'px'; alvo.style.top = p.y + 'px';
@@ -13818,21 +13820,30 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     raiz.addEventListener('focusout', soltarTecla);
     const seta = ev => ({ ArrowLeft: [-RN_TELA.PASSO, 0], ArrowRight: [RN_TELA.PASSO, 0], ArrowUp: [0, -RN_TELA.PASSO], ArrowDown: [0, RN_TELA.PASSO] }[ev.key]);
 
-    /* ---- mover ---- */
-    function mover(x, y) { pos = rnTelaCaber({ x, y }, moldura.getBoundingClientRect(), janela()); posicionar(); }
-    let arrasto = null;
-    topo.addEventListener('pointerdown', ev => {
-      if (ev.button !== 0 || ev.target.closest('button')) return;
-      arrasto = { dx: ev.clientX - moldura.offsetLeft, dy: ev.clientY - moldura.offsetTop, moveu: false };
-      topo.setPointerCapture(ev.pointerId);
+    /* ---- mover: pelo topo ou, minimizado, pelo próprio botão ---- */
+    function mover(x, y) { pos = rnTelaCaber({ x, y }, naTela().getBoundingClientRect(), janela()); posicionar(); }
+    let arrasto = null, arrastou = false;
+    [topo, reabrir].forEach(el => {
+      el.addEventListener('pointerdown', ev => {
+        const b = ev.target.closest('button'), alvo = naTela();
+        arrastou = false;
+        if (ev.button !== 0 || (b && b !== el)) return;
+        arrasto = { x0: ev.clientX, y0: ev.clientY, dx: ev.clientX - alvo.offsetLeft, dy: ev.clientY - alvo.offsetTop };
+        el.setPointerCapture(ev.pointerId);
+      });
+      el.addEventListener('pointermove', ev => {
+        if (!arrasto || (!arrastou && Math.abs(ev.clientX - arrasto.x0) + Math.abs(ev.clientY - arrasto.y0) < 3)) return;   // a mão treme: ainda é um clique
+        arrastou = true; mover(ev.clientX - arrasto.dx, ev.clientY - arrasto.dy);
+      });
+      el.addEventListener('lostpointercapture', () => { if (arrasto && arrastou) salvarPos(); arrasto = null; });
+      el.addEventListener('keydown', ev => {
+        const k = ev.target === el && seta(ev), alvo = naTela();
+        if (!k) return;
+        ev.preventDefault(); mover(alvo.offsetLeft + k[0], alvo.offsetTop + k[1]); porTecla = salvarPos;
+      });
     });
-    topo.addEventListener('pointermove', ev => { if (arrasto) { arrasto.moveu = true; mover(ev.clientX - arrasto.dx, ev.clientY - arrasto.dy); } });
-    topo.addEventListener('lostpointercapture', () => { if (arrasto && arrasto.moveu) salvarPos(); arrasto = null; });
-    topo.addEventListener('keydown', ev => {
-      const k = ev.target === topo && seta(ev);
-      if (!k) return;
-      ev.preventDefault(); mover(moldura.offsetLeft + k[0], moldura.offsetTop + k[1]); porTecla = salvarPos;
-    });
+    // soltar o botão depois de arrastar também gera um clique: esse não abre. O do teclado tem detail 0 e sempre vale
+    reabrir.addEventListener('click', ev => { if (arrastou && ev.detail) ev.stopPropagation(); });
 
     /* ---- redimensionar ---- */
     const salvarTudo = () => { salvarTam(); salvarPos(); };   // puxar pela esquerda muda também a posição
