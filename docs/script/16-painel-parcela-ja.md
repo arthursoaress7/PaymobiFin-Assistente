@@ -23,7 +23,7 @@ Consultar o cliente e preparar o acordo sem sair da conversa. O painel fica em S
 
 ## Moldura
 
-Arrastar pelo topo ou com as setas, redimensionar pelas bordas, minimizar e reabrir. Guarda só `rnPos`, `rnTam` e `rnMin`. **Nenhum dado de cliente é gravado:** tudo fica em memória e some ao recarregar a página. A única exceção é o [Fôlego fechado](#histórico-fôlego-fechado).
+Arrastar pelo topo ou com as setas, redimensionar pelas bordas, minimizar e reabrir. Minimizado, o painel vira o botão “Abrir Parcela Já”, que também é arrastado: o clique abre, arrastar só move. Os dois usam a mesma posição. Guarda só `rnPos`, `rnTam` e `rnMin`. **Nenhum dado de cliente é gravado:** tudo fica em memória e some ao recarregar a página. A única exceção é o [Fôlego fechado](#histórico-fôlego-fechado).
 
 - **Sempre à vista:** no acordo, o cabeçalho (cliente, proposta, contrato e etapas) e o rodapé (ação principal) ficam presos, e só o meio rola. Com menos de 420px de altura (`ALT_PRESO`), os dois rolam junto.
 - **Campo em foco:** nunca fica atrás do cabeçalho nem do rodapé (`folgas()`).
@@ -257,7 +257,7 @@ No Pedido, a pessoa clica e a IA (Gemini) aponta onde está escrito o que foi ne
 | `tests/painel-rd-simulador.test.mjs` | Regras do acordo: datas, simulação, parcelas, bloqueios e textos |
 | `tests/painel-rd-historico.test.mjs` | Regras do registro no histórico, sem CPF |
 | `tests/painel-rd-colunas.test.mjs` | Colunas e linhas copiadas iguais às do painel atual, com os mesmos dados nos dois |
-| `tests/painel-rd-interface.test.mjs` | Cabeçalho e rodapé presos, foco, etapas, plano, duplo clique e botão bloqueado |
+| `tests/painel-rd-interface.test.mjs` | Arrastar o painel, aberto e minimizado, cabeçalho e rodapé presos, foco, etapas, plano, duplo clique e botão bloqueado |
 | `tests/painel-rd-ia.test.mjs` | “Preencher pela conversa”: a mesma chave do “Encerrar com IA”, o que é escondido, o que vale da resposta e o preenchimento, com um Gemini falso |
 | `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, da busca à cópia do acordo |
 
