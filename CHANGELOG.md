@@ -1,5 +1,11 @@
 # Changelog
 
+## [v13.58.2] — 2026-12-30
+
+### 🐛 Correções
+
+- fix: buscar cliente funciona em dia sem propostas na Mesa de Crédito (#242) (b549d43)
+
 ## [v13.58.1] — 2026-12-30
 
 ### 🐛 Correções
