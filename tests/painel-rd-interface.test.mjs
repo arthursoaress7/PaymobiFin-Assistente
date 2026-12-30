@@ -70,6 +70,12 @@ describe('interface do painel no RD', { skip: !navegador && 'sem Chrome nem Edge
     assert.ok(!(await fechado()), 'Enter abre');
   }));
 
+  test('página recarregada: o botão continua onde foi deixado, e o painel abre dali', () => com({ dados: { ...base.dados, rnPos: { x: 590, y: 230 }, rnMin: true } }, async p => {
+    const onde = s => p.na(q => { const r = teste.um(q).getBoundingClientRect(); return [r.left, r.top].map(Math.round); }, s);
+    assert.ok(await p.na(() => !teste.um('.rn-reabrir').hidden)); assert.deepEqual(await onde('.rn-reabrir'), [590, 230]);
+    await mouse(p, '.rn-reabrir'); assert.deepEqual(await onde('.rn-moldura'), [590, 230]);
+  }));
+
   test('aberto, o painel é arrastado pelo topo; os botões do topo não arrastam', () => com({}, async p => {
     const onde = () => p.na(() => { const r = teste.um('.rn-moldura').getBoundingClientRect(); return [r.left, r.top].map(Math.round); });
     const antes = await onde(); await arrastar(p, '.pj-painel__topo h3', -250, 60);
