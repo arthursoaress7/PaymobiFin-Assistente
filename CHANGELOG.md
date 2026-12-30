@@ -1,5 +1,11 @@
 # Changelog
 
+## [v13.58.1] — 2026-12-30
+
+### 🐛 Correções
+
+- fix: Parcela Já também é arrastado quando está minimizado (#240) (bca505c)
+
 ## [v13.58.0] — 2026-12-29
 
 ### ✨ Novas funcionalidades
