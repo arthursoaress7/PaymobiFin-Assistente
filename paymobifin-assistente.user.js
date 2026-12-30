@@ -2908,10 +2908,12 @@
     const motivoFora = cels => (diarioTudo() ? (ehTeste(cels) ? 'teste' : null) : motivoIgnorar(cels));
 
     /* ---- telas do sistema que algumas funções precisam (ver "NAVEGAÇÃO AUTOMÁTICA" no fim) ---- */
+    // Mesa aberta sem nenhuma proposta no filtro (ex.: nenhuma no dia): o ER mostra só o aviso, sem a tabela
+    const mesaVazia = () => /n[ãa]o foi localizada nenhuma proposta/i.test((document.querySelector('#divMesaCredito') || {}).textContent || '');
     const TELAS = {
       // (enquanto o painel aplica as datas do dia, a lista ainda é a padrão do sistema: espera a nova)
       // recusa: o ER abriu a tela com um aviso no lugar da lista (ex.: conta que não é aprovadora da Mesa)
-      mesa: { nome: 'Mesa de Crédito', menu: 'MesaCredito', pronta: () => !!document.querySelector('#tabMesaCreditoLista') && !mesaFiltrando,
+      mesa: { nome: 'Mesa de Crédito', menu: 'MesaCredito', pronta: () => (!!document.querySelector('#tabMesaCreditoLista') || mesaVazia()) && !mesaFiltrando,
         recusa: () => { const pr = document.querySelector('#divPrincipal'); const m = pr && pr.textContent.replace(/\s+/g, ' ').match(/Aprovador\s+\S+\s+n[ãa]o\s+cadastrad[oa]/i); return m ? m[0] : ''; } },
       fila: { nome: 'Fila de Propostas', menu: 'FilaPropostas', pronta: () => !!document.querySelector('#tabPropostasLista, #txtPropostasPesquisa') },
     };
@@ -9507,7 +9509,7 @@
     const bsSet = v => { try { if (v) sessionStorage.setItem(BUSCA_SS, JSON.stringify(v)); else sessionStorage.removeItem(BUSCA_SS); } catch (_) {} };
     const bsTipo = t => { const d = t.replace(/\D/g, ''); if (/^[\d.\-\s]+$/.test(t) && d.length === 11) return 'cpf'; if (/^\d{3,9}$/.test(t.trim())) return 'proposta'; return t.trim().length >= 3 ? 'nome' : ''; };
     const bsHojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-    let bsOcupado = false, bsNavegando = false;
+    let bsOcupado = false;
     const bsStatus = t => { $('#mf-bs-st').textContent = t; };
 
     // lista de propostas (Mesa ou Fila) a partir do HTML devolvido pelo servidor
@@ -9651,11 +9653,6 @@
       if (GM_getValue('trocaConta', null)) return msg('Há uma troca de conta em andamento. Aguarde.');
       const termo = limpoTxt(termoBruto).toUpperCase(), tipo = bsTipo(termo);
       if (!tipo) return msg('Digite o CPF, o nº da proposta ou pelo menos 3 letras do nome.');
-      if (!TELAS.mesa.pronta()) {   // a busca usa a Mesa de Crédito: abre a tela pelo menu do sistema, se precisar
-        if (bsNavegando) return;
-        bsNavegando = true;
-        try { if (!(await irParaTela('mesa'))) return; } finally { bsNavegando = false; }
-      }
       const busca = tipo === 'cpf' ? termo.replace(/\D/g, '') : termo;
       bsSet({ termo: busca, tipo, quando: Date.now() });   // nova busca: descarta tudo da anterior
       cacSSSet(null);
@@ -9664,6 +9661,12 @@
       try {
         bsStatus('Procurando ' + { cpf: 'o CPF', proposta: 'a proposta', nome: 'o nome' }[tipo] + ' na Mesa de Crédito...');
         let res = await bsMesa(busca), fonte = 'Mesa';
+        // a consulta vai direto ao servidor e não depende da tela. Só se ele recusar é que a Mesa é aberta pelo menu, e a consulta,
+        // repetida; se a tela não abrir, irParaTela já disse o motivo (sessão expirada, conta que não usa a Mesa...)
+        if (res.erro && !TELAS.mesa.pronta()) {
+          if (!(await irParaTela('mesa'))) { bsSet(null); bsStatus(''); bsMostrar(); return; }
+          res = await bsMesa(busca);
+        }
         let cands = res.linhas || [];
         if (tipo === 'proposta') cands = cands.filter(c => c.proposta === busca);
         if (!cands.length && tipo !== 'proposta') {
@@ -9674,7 +9677,7 @@
         // sem proposta encontrada: pelo CPF/nome, só o CAC (cadastro e cobrança)
         if (!cands.length) {
           if (tipo === 'proposta') { bsSet(null); bsStatus(''); return msg('Proposta ' + busca + ' não encontrada' + (res.erro ? ' (' + res.erro + ')' : '') + '.'); }
-          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg('Nenhum cliente encontrado na Mesa nem na Fila para "' + termoBruto + '".'); }
+          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg('Nenhum cliente encontrado na Mesa nem na Fila para "' + termoBruto + '"' + (res.erro ? ' (Mesa: ' + res.erro + ')' : '') + '.'); }
           bsSet({ termo: busca, tipo, quando: Date.now(), etapa: 'cac', soCac: true, cacDesde: Date.now() });
           bsStatus('Nada na Mesa: consultando o CAC...');
           $('#mf-cac-termo').value = busca;
@@ -9821,7 +9824,7 @@
     // Proteções: uma tentativa por abertura da Mesa (a próxima só depois de sair da tela da Mesa e com MESA_HOJE_INTERVALO_MS), nada
     // enquanto outra função do painel usa o sistema, só com a Mesa na tela e campos do filtro dela, e data no formato do campo.
     let mesaTentou = false, mesaUltima = 0;
-    const mesaOcupado = () => executando || ccb.rodando || cacOcupado || bsOcupado || bsNavegando || navOcupado;
+    const mesaOcupado = () => executando || ccb.rodando || cacOcupado || bsOcupado || navOcupado;
     // campo de data nativo (<input type=date>) usa AAAA-MM-DD; o campo de texto do ER, DD/MM/AAAA
     const mesaValorCampo = (el, br) => {
       if (String(el.type).toLowerCase() !== 'date') return br;
