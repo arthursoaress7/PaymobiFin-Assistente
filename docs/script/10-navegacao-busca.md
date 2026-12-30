@@ -15,12 +15,12 @@ Abre automaticamente a tela do sistema que uma função precisa, sem que o usuá
 
 | Tela | Comando do ER | Usado por |
 |---|---|---|
-| Mesa de Crédito | `MostraConsulta('MesaCredito')` | Busca de cliente, "Ler da tela", "Iniciar" (Relatórios) |
+| Mesa de Crédito | `MostraConsulta('MesaCredito')` | "Ler da tela", "Iniciar" (Relatórios). Busca de cliente: só se o servidor recusar a consulta |
 | Fila de Propostas | `MostraConsulta('FilaPropostas')` | "Ler propostas elegíveis", "Baixar CCBs" |
 
 ### Comportamento
 
-- Se a tela necessária já está aberta → não faz nada
+- Se a tela necessária já está aberta → não faz nada. A Mesa **sem nenhuma proposta no filtro** (comum com `mesaHoje`, em dia sem propostas) também conta como aberta: o ER mostra só o aviso "Não foi localizada nenhuma proposta", sem a tabela (`mesaVazia`)
 - Se não está aberta → executa o mesmo item de menu do ER (troca de tela sem recarregar a página) → aguarda o carregamento → continua a função
 
 ### Quando **não** age
@@ -74,7 +74,7 @@ Central de busca somente leitura para consultar dados de um cliente pelo CPF, IM
 
 1. Campo de busca no topo do painel (sempre visível)
 2. O usuário digita e pressiona Enter ou clica no botão de busca
-3. O script consulta o ER (Mesa de Crédito) e exibe os resultados
+3. O script consulta o ER (Mesa de Crédito) direto no servidor, desde 01/01/2020, e exibe os resultados. **Não depende da tela aberta nem de haver propostas no dia**, e não troca de tela. Só se o servidor recusar a consulta (`res.erro`) com a Mesa fechada é que o painel a abre pelo menu e consulta de novo. Até a v13.58.0, a busca exigia a tabela da Mesa na tela: em dia sem propostas, reabria a Mesa, esperava 25 s e desistia sem consultar
 4. O usuário pode clicar em um resultado para:
    - **"Aplicar cliente atual" / "Usar em: Atendimento"** → preenche os campos de cliente no Atendimento (o botão "Aplicar cliente atual" existe em Negociação, Renegociação, Desbloqueios e Mensagens; preenche a tela em que está)
    - **"Usar em: CAC"** → abre a Consulta CAC com o CPF
@@ -113,7 +113,7 @@ Busca de cliente
     └─→ Lembretes (preenche proposta)
 
 Navegação automática
-    ├─→ Busca de cliente (garante Mesa de Crédito aberta)
+    ├─→ Busca de cliente (abre a Mesa de Crédito só se o servidor recusar a consulta)
     ├─→ Relatórios / Iniciar (garante Mesa de Crédito aberta)
     └─→ CCBs / Ler propostas (garante Fila de Propostas aberta)
 ```
