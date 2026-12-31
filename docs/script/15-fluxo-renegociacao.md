@@ -225,7 +225,7 @@ Resultado **"Cliente concluiu"** dá o título "Acordo finalizado" e o status `f
 
 1. **Ler** este documento, o `04-atendimento.md` e o `instructions.md`.
 2. **Mudar um texto:** o texto padrão fica na constante indicada no mapa acima. Avisar a equipe para restaurar o padrão se tiver texto personalizado.
-3. **Mudar um campo:** ajustar `NG_CAMPOS`/`NG_ACEITAS` e os `campos`/`rotulos` da modalidade. Conferir se a chave é usada em outro modelo, porque `ngValores` é compartilhado (ex.: `valor_entrada` também é usado no Retorno ao cliente — Campanha do Fôlego, aba Mensagens).
+3. **Mudar um campo:** ajustar `NG_CAMPOS`/`NG_ACEITAS` e os `campos`/`rotulos` da modalidade. Conferir se a chave é usada em outro modelo, porque `ngValores` é compartilhado (ex.: `valor_pago_parcial` e `data_restante` são da Campanha do Fôlego e também do Retorno ao cliente — Campanha do Fôlego, aba Mensagens).
 4. **Testar no mínimo:**
    - `node --check paymobifin-assistente.user.js`;
    - mensagem do grupo com os 3 Resultados;

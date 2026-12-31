@@ -48,6 +48,7 @@ Ao abrir, a Mesa vem do sistema com as datas padrão dele (dois dias para trás)
 - **Formato da data:** campo de texto recebe `DD/MM/AAAA`; campo de data nativo (`type="date"`) recebe `AAAA-MM-DD` (`mesaValorCampo`/`mesaLerCampo`). Se o campo não aceitar a data, nada é refiltrado e aparece um aviso único.
 - **Trava de segurança:** `mesaFiltrando` volta a `false` sozinho depois de `2 × MESA_HOJE_ESPERA_MS + 1 s`, para a Mesa nunca ficar presa como "não pronta".
 - **Hotfix v13.54.1 (09/12/2026):** depois de uma atualização do ER, a refiltragem entrava em loop (cada filtragem recriava os campos e o painel aplicava de novo, repetindo "Mesa de Crédito filtrada no dia de hoje"). Isso tirava a Fila da tela no download de CCBs e deixava a Mesa sempre "não pronta" para a busca do topo/CAC. Reproduzido em simulação (40 refiltragens em 40 conferências na v13.54.0; 1 na v13.54.1). O que exatamente mudou no ER não foi confirmado na tela real.
+- **"Ler da tela" com a Mesa fechada:** abre a Mesa, põe a data de hoje e só então lê. Se a Mesa não ficou só no dia de hoje, o aviso diz o período.
 - **Leitura da tela:** enquanto refiltra (`mesaFiltrando`), a Mesa não conta como pronta para a navegação automática; as funções que leem a lista esperam a lista nova.
 - **Teste no ER real (08/11/2026):** de 06–08/11, com 135 propostas, para 08–08/11, com 25 propostas, todas com a data de situação de hoje (o filtro do sistema está em "DATA SITUAÇÃO").
 
@@ -61,14 +62,14 @@ Ao abrir, a Mesa vem do sistema com as datas padrão dele (dois dias para trás)
 
 ## Busca de Cliente
 
-**Linhas:** 9485 – 9790  
-**Armazenamento:** `sessionStorage` da aba (não persiste entre sessões)
+**Linhas:** 10070 – 10390 (aprox.)  
+**Armazenamento:** `sessionStorage` da aba (some ao fechar a aba)
 
 ---
 
 ### Responsabilidade
 
-Central de busca somente leitura para consultar dados de um cliente pelo CPF, IMEI, nome ou número de proposta. O resultado alimenta o Atendimento, a CAC e os Lembretes.
+Central de busca para consultar dados de um cliente pelo CPF, IMEI, nome ou número de proposta. O resultado alimenta o Atendimento, a CAC e os Lembretes.
 
 ### Como funciona
 
@@ -92,16 +93,24 @@ Central de busca somente leitura para consultar dados de um cliente pelo CPF, IM
 
 ### Somente leitura
 
-A busca não altera nenhum dado no sistema. Ela apenas lê e exibe informações já existentes.
+A busca não altera nenhum dado do cliente. Com a opção **"Incluir cobrança do CAC"** marcada (`buscaComCac`, padrão ligado), cada busca também consulta o CAC, e isso **abre um protocolo de atendimento** no ER (ver `07-cac.md`). Desmarcada, só lê a Mesa e a Fila.
+
+### Uma busca por vez e o que cada aviso quer dizer
+
+- **Outro cliente com uma busca em andamento:** a anterior para e vale a nova.
+- **Todas as situações:** a consulta não usa os filtros que estão na tela da Mesa.
+- **O CAC falhou:** o painel diz que falhou e por quê. "Não encontrado" e "não trouxe dados" só aparecem quando o ER respondeu isso.
+- **Mais de um cadastro no CAC:** espera a escolha, na aba CAC.
+- **Proposta sem digitador:** o vendedor sai N/A, nunca o texto do campo seguinte.
 
 ### Sessão
 
-Os resultados ficam no `sessionStorage` da aba. Fechar a aba ou recarregar limpa os resultados. Isso evita que dados de clientes fiquem persistidos no navegador além do necessário.
+O cliente atual fica no `sessionStorage` da aba: continua ao recarregar a página e some ao **fechar a aba** ou no botão de limpar a busca. Nada vai para o armazenamento do Tampermonkey.
 
 
 ### Fila de Propostas na busca (desde a v13.54.1)
 
-Sem resultado na Mesa, a busca procura na Fila **direto** (`bsFila` → `erFilaReq`): `/FilaPropostas/FilaPropostasLista` com todas as situações (`'00'`), desde `CCB_BUSCA_DESDE` (01/01/2020) até hoje, pela data de inclusão. Até a v13.54.0 usava o modelo aprendido da última pesquisa feita na tela (GM `filaReqModelo`), que guardava as datas e os filtros daquele dia; com o ER abrindo a Fila só com o dia de hoje (12/2026), propostas antigas não apareciam. O modelo continua sendo gravado quando alguém pesquisa na Fila, mas não é mais usado. "Não foi localizada nenhuma proposta" do ER vale como nenhum resultado.
+Sem resultado na Mesa, a busca procura na Fila **direto** (`bsFila` → `erFilaReq`): `/FilaPropostas/FilaPropostasLista` com todas as situações (`'00'`), desde `CCB_BUSCA_DESDE` (01/01/2020) até hoje, pela data de inclusão. Até a v13.54.0 usava o modelo aprendido da última pesquisa feita na tela (GM `filaReqModelo`, chave que não existe mais: o painel a apaga ao abrir), que guardava as datas e os filtros daquele dia; com o ER abrindo a Fila só com o dia de hoje (12/2026), propostas antigas não apareciam. O modelo continua sendo gravado quando alguém pesquisa na Fila, mas não é mais usado. "Não foi localizada nenhuma proposta" do ER vale como nenhum resultado.
 ---
 
 ## Relação entre os módulos

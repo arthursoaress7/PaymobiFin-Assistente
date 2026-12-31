@@ -16,10 +16,15 @@ Encerra os atendimentos com cadeado da lista "Meus atendimentos" (ícone com tí
 
 1. **Analisar conversas com cadeado** — para cada item com cadeado: abre a conversa, lê as mensagens (`#chat-show-messages .card`, cliente = `.bg-message-from-customer`, atendente = `.bg-message-from-employee`), lê o Perfil do contato (`[data-cy=cy-simple-form-name|cpf|email]`) e pede ao Gemini a tabulação e os campos da planilha. **Nada é encerrado nesta etapa.**
 2. **Revisão** — cada conversa aparece com a categoria sugerida (pode ser trocada), solicitação, tipo, CPF/proposta e avisos (ex.: CPF da conversa diferente do Perfil). Dá para desmarcar.
-3. **Encerrar marcados** — confirma com um resumo por categoria e encerra uma a uma pelo fluxo da tela: botão `Encerrar` → janela "Encerrar atendimento" → opção da lista (`[role=option]`, texto exato) → botão `Encerrar` da janela. Antes de encerrar, confere que o telefone da conversa aberta é o da análise (últimos 8 dígitos, só números ou formatado; topo sem telefone vale o nome).
+3. **Encerrar marcados** — confirma com um resumo por categoria e encerra uma a uma. Vale o que está no cartão **na hora de cada uma**: dá para desmarcar ou trocar a categoria das que ainda faltam. Antes de cada encerramento, o script abre a conversa e confere se o cliente escreveu **depois da análise**, no mesmo dia ou em outro (foto, áudio e arquivo também contam). Se escreveu, não encerra e pede outra análise. Depois segue o fluxo da tela: botão `Encerrar` → janela "Encerrar atendimento" → opção da lista (`[role=option]`, texto exato) → botão `Encerrar` da janela. Antes de encerrar, confere que o telefone da conversa aberta é o da análise (últimos 8 dígitos, só números ou formatado; topo sem telefone vale o nome).
+
+**De quem é cada análise.** Dois contatos podem ter o mesmo nome, então o nome sozinho não basta:
+- a análise é guardada pelo nome **e** pelo telefone (`chave`); as mudanças no cartão são gravadas pela chave, não pela posição na lista;
+- com o nome repetido na lista, o script abre uma por uma até achar o telefone analisado (`abrirAnalisada`). Sem telefone para comparar, ou se nenhuma bater, não encerra nenhuma;
+- **mensagens da conversa anterior:** ao trocar de conversa, o RD mostra o nome novo antes das mensagens. A análise só começa quando as mensagens da tela trocaram; se não trocarem, para com aviso.
 
 **Quando a conversa sai da lista "Meus atendimentos":**
-- **Encerramento confirmado:** depois de clicar em confirmar, a conversa conta como encerrada quando a janela fecha **ou** quando ela sai da lista (`saiuDaLista`). Antes, só a janela contava: se o RD encerrava, mas a janela demorava a sumir (animação, aba em segundo plano), a conversa ficava "não encerrado", sem a linha da planilha. Na tentativa seguinte, aparecia "não está mais na lista". Se a janela continuar na tela depois disso, o script a fecha. Se a espera estourar com a conversa fora da lista, também conta como encerrada (`e.depoisDeConfirmar`).
+- **Encerramento confirmado:** depois de clicar em confirmar, a conversa conta como encerrada quando a janela fecha **ou** quando ela sai da lista (há um item a menos com aquele nome). Antes, só a janela contava: se o RD encerrava, mas a janela demorava a sumir (animação, aba em segundo plano), a conversa ficava "não encerrado", sem a linha da planilha. Na tentativa seguinte, aparecia "não está mais na lista". Se a janela continuar na tela depois disso, o script a fecha. Se a espera estourar com a conversa fora da lista, também conta como encerrada (`e.depoisDeConfirmar`).
 - **A conversa já não está na lista ao começar** (encerrada por fora, transferida ou escondida por busca ou filtro do RD): não adianta tentar de novo sozinho. Ela fica com `sumiu: true` e desmarcada, e o cartão mostra "Saiu da lista do RD" com dois botões:
   - **"Já foi encerrada: incluir na planilha"** pede confirmação, grava a linha e marca `encerrado` e `encerradoFora`;
   - **"Tentar de novo"** marca de novo, para quando ela só estava escondida.
@@ -72,7 +77,7 @@ Só as PaymobiFin de `RD_CATEGORIAS` (o Gemini recebe a lista como `enum` no `re
 
 ## Privacidade
 
-CPF (nos mesmos formatos aceitos na busca do CPF), telefone e e-mail saem do texto antes de ir para o Gemini (`mascarar`); esses dados são lidos localmente para a planilha. No plano grátis o Google pode usar o texto enviado para melhorar os produtos dele. O painel Parcela Já esconde mais dados, porque envia a conversa inteira: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md#preencher-pela-conversa).
+CPF, telefone, e-mail, nascimento, CNPJ, RG, CEP, boleto e link saem do texto antes de ir para o Gemini, em todos os formatos conhecidos. A máscara é **uma só** (`rnIa.esconder`), a mesma do "Preencher pela conversa"; esses dados são lidos localmente para a planilha. Os testes de cada formato estão em `tests/dados-pessoais.test.mjs`. No plano grátis o Google pode usar o texto enviado para melhorar os produtos dele. O painel Parcela Já esconde também os nomes e os números do contrato, porque envia a conversa inteira: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md#preencher-pela-conversa).
 
 ## Armazenamento
 
@@ -92,17 +97,17 @@ Nada some à meia-noite: as linhas e a lista de conversas ficam até a pessoa cl
 | Situação da conversa de outro dia | O que acontece |
 |---|---|
 | Encerrada | Vira uma linha só na lista. Se o contato voltar a "Meus atendimentos", é analisado de novo, como atendimento novo; a linha da planilha continua guardada |
-| Analisada e não encerrada | Continua pronta, com "analisada em DD/MM/AAAA" no cartão. Antes de encerrar, o script confere se o cliente escreveu depois da análise (`ultimaCliente`). Se escreveu, não encerra e pede outra análise |
+| Analisada e não encerrada | Continua pronta, com "analisada em DD/MM/AAAA" no cartão. A conferência de mensagem nova é a mesma das análises de hoje (`ultimaCliente`, `ultimaClienteQtd`) |
 | Com erro | Volta para a fila do "1. Analisar" só se estiver vencida agora |
 | Saiu da lista do RD | O cartão continua com os dois botões. Se ela aparecer vencida de novo, é analisada de novo |
 
-Cada conversa (nome do contato) tem uma análise só: a nova troca a anterior (`juntarAnalise`).
+Cada conversa (nome e telefone) tem uma análise só: a nova troca a anterior (`juntarAnalise`). Contato já encerrado hoje pode ser analisado de novo se voltou a chamar.
 
 ## Configuração (`CONFIG`)
 
-`RD_ESPERA`, `RD_ESPERA_TELEFONE`, `RD_PAUSA_IA`, `RD_TIMEOUT_IA`, `RD_ESPERA_LIMITE`, `RD_ESPERA_FALHA`, `RD_TENTATIVAS_IA`, `RD_FALHAS_SEGUIDAS`, `RD_MAX_MENSAGENS`, `RD_MAX_CARACTERES`.
+`RD_ESPERA`, `RD_ESPERA_TELEFONE`, `RD_PAUSA_IA`, `RD_TIMEOUT_IA`, `RD_ESPERA_LIMITE`, `RD_ESPERA_FALHA`, `RD_TENTATIVAS_IA`, `RD_FALHAS_SEGUIDAS`, `RD_MAX_MENSAGENS`, `RD_MAX_CARACTERES`, `RD_DESCANSO_MODELO`, `RD_DESCANSO_DIARIO`.
 
-Sem resposta do Gemini (tempo esgotado, rede, HTTP 5xx ou modelo inexistente): até `RD_TENTATIVAS_IA` tentativas por conversa; no modelo automático, o painel passa para o próximo "flash" da lista e repete a mesma conversa (o modelo que falhou sai da vez até a página ser recarregada). Com `RD_FALHAS_SEGUIDAS` conversas seguidas sem resposta, ou nenhum modelo respondendo, a análise para e mostra o modelo. "Pensamento" reduzido: `thinkingBudget: 0` nos Gemini 2.5 Flash e `thinkingLevel: low` do Gemini 3 em diante; o modelo que recusar o ajuste é repetido sem ele. Ao clicar em Analisar, voltam para a fila as conversas que deram erro e as que ficaram sem os dados do ER (ER sem endereço, sessão expirada ou sem resposta). A chave e o modelo são salvos ao colar/digitar (sem depender do botão Salvar); "Limpar lista" só apaga as análises do dia, nunca a configuração.
+Sem resposta do Gemini (tempo esgotado, rede, HTTP 5xx ou modelo inexistente): até `RD_TENTATIVAS_IA` tentativas por conversa; no modelo automático, o painel passa para o próximo "flash" da lista e repete a mesma conversa (o modelo que falhou descansa `RD_DESCANSO_MODELO` = 3 min, ou `RD_DESCANSO_DIARIO` = 60 min se o limite diário dele acabou, e volta sozinho, sem recarregar a página). Com `RD_FALHAS_SEGUIDAS` conversas seguidas sem resposta, ou nenhum modelo respondendo, a análise para e mostra o modelo. "Pensamento" reduzido: `thinkingBudget: 0` nos Gemini 2.5 Flash e `thinkingLevel: low` do Gemini 3 em diante; o modelo que recusar o ajuste é repetido sem ele. Ao clicar em Analisar, voltam para a fila as conversas que deram erro e as que ficaram sem os dados do ER (ER sem endereço, sessão expirada ou sem resposta). A chave e o modelo são salvos ao colar/digitar (sem depender do botão Salvar); "Limpar lista" apaga todas as análises e linhas guardadas, de **todos os dias**, e avisa quantas linhas ainda não foram copiadas. Nunca apaga a configuração.
 
 ## Cruzamento com o ER
 
@@ -116,10 +121,10 @@ Durante a análise, com a **sessão do ER deste navegador** (o script usa `GM_xm
    1. CPF do Perfil do RD (CPF com dígito verificador errado é pulado)
    2. CPF que o cliente escreveu na conversa (procurado na conversa **inteira**, não só nas últimas `RD_MAX_MENSAGENS`; aceita 123.456.789-09, 12345678909, "123 456 789 09", "123.456.789.09", colado na palavra; só vale com os **dígitos verificadores** certos, para um telefone de 11 dígitos não virar CPF; sem nenhum do cliente, vale o que o atendente escreveu)
    3. Número de 11 dígitos escrito na conversa com o **dígito verificador errado** (o cliente digitou errado, ex.: 12345678900): também é consultado, depois dos CPFs válidos (`cpfsSemDvDe`, no máximo 3). Ficam de fora os que parecem celular (DDD + 9…), a não ser que a mensagem fale em "cpf", e os pedaços de números maiores (boleto, código de barras, protocolo). Sozinho não confirma o cliente, nem no lojista: precisa do telefone ou do nome. Se o ER recusar a busca, só esse caminho falha. Achando o cliente, o aviso diz que o CPF escrito não confere e a planilha leva o do cadastro
-   4. Nº da proposta citado na conversa
+   4. Nº da proposta citado na conversa ("proposta de 1500 de entrada" ou "proposta de R$ 1500" é a oferta, não o número)
    5. Nome completo (Perfil, Gemini ou nome do contato com 2+ palavras) — só propostas com o **nome igual**
 2. Em cada caminho, várias propostas: a **efetivada** (a mais recente, se houver mais de uma); sem efetivada, a citada na conversa; senão a mais recente que não está cancelada (`escolherProposta`).
-3. **Confirmação** na aba Cliente da proposta (`MesaAnaliseCliente`, `erCadastro`): o telefone do RD (últimos 8 dígitos) ou um nome conhecido tem de bater com o cadastro. Fica o primeiro caminho confirmado; se nenhum confirmar, o primeiro achado, com aviso para conferir (continua marcado; só as conversas com erro na análise vêm desmarcadas).
+3. **Confirmação** na aba Cliente da proposta (`MesaAnaliseCliente`, `erCadastro`): o telefone do RD (últimos 8 dígitos) ou um nome conhecido tem de bater com o cadastro. Quem foi achado **pelo próprio nome** só é confirmado pelo telefone: outra pessoa pode ter o mesmo nome. Fica o primeiro caminho confirmado; se nenhum confirmar, o primeiro achado, com aviso para conferir (continua marcado; só as conversas com erro na análise vêm desmarcadas).
 4. `DetalheProposta` / `MesaAnaliseProposta` da proposta escolhida: **Digitador** = vendedor.
 
 O CPF da planilha passa a ser o do cadastro no ER (corrige o CPF errado do Perfil). Avisos na revisão: por qual caminho o cliente foi achado (e os que não deram), CPF do Perfil diferente do ER, cliente não confirmado, nome do ER diferente do RD, proposta da conversa diferente da do cliente, várias/nenhuma efetivada, ER sem endereço salvo ("abra o ER uma vez neste navegador") ou sessão expirada.
@@ -148,7 +153,7 @@ Ordem de decisão do tipo (coluna N), mostrada na revisão ("pelo setor…", "pe
 2. **Nome do contato** com cara de loja (`RD_NOME_LOJA`: loja, xpanse, mundo amarelo, shop, celulares, ltda, realme, samsung…) → Lojista. "iPhone"/"Apple" ficam de fora (clientes usam "iPhone de Fulano").
 3. Sem esses sinais: o Gemini decide, recebendo o setor e o critério (fala em nome de loja, de "meu cliente", venda, cadastro, IMEI ou aparelho de cliente).
 
-No **lojista**, o Perfil e o telefone do contato são da loja: o cruzamento com o ER ignora o CPF e o nome do Perfil, procura pelo CPF/proposta que o lojista escreveu (ou o nome do cliente citado), aceita o achado sem exigir telefone igual (menos pelo CPF com dígito verificador errado) e não avisa "nome do ER diferente do RD".
+No **lojista**, o Perfil e o telefone do contato são da loja: o cruzamento com o ER ignora o CPF e o nome do Perfil, procura pelo CPF/proposta que o lojista escreveu **neste contato** (o citado só num contato antigo costuma ser de outro cliente: é usado apenas se não houver nenhum neste, com aviso e sem confirmar) ou pelo nome do cliente citado; com mais de um CPF no mesmo contato, avisa, aceita o achado sem exigir telefone igual (menos pelo CPF com dígito verificador errado) e não avisa "nome do ER diferente do RD".
 
 ## Encerrar antes das 24 h (conversa escolhida)
 
