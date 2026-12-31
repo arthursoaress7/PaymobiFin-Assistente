@@ -1,6 +1,6 @@
 # Feature: renegociação e tabulações de atendimento
 
-> 29/12/2026 · Tarefa **P4.20** do [`PRIORIDADES.md`](../../PRIORIDADES.md). Situação: especificada. Só a melhoria 3 foi implementada (30/12/2026).
+> 29/12/2026 · Tarefa **P4.20** do [`PRIORIDADES.md`](../../PRIORIDADES.md). Situação: especificada. Só a melhoria 3 foi implementada (30/12/2026). A melhoria 2 tem [protótipo em teste](../../prototipos/encerramento-tabulacoes/index.html) desde 30/12/2026.
 
 ## Objetivo
 
@@ -65,6 +65,8 @@ As 18 categorias atuais passam a ser 7. Dezesseis são reunidas nas novas, e dua
 | PaymobiFin - Antecipação e quitação | Antecipação de parcela; Quitação de Contrato |
 | PaymobiFin - Cancelamento, devolução e loja | Cancelamento; Encaminhado para Loja; Roubo; venda realizada com erro de loja |
 
+As duas que deixam de existir entram pelo assunto da conversa. No protótipo, para aprovar: Migração de Boleto Bradesco em **Boleto e pagamento** e Solicitação Indevida em **Dúvidas e reclamações**.
+
 ### Requisitos
 
 | Requisito | Comportamento esperado |
@@ -78,7 +80,7 @@ As 18 categorias atuais passam a ser 7. Dezesseis são reunidas nas novas, e dua
 
 O script encerra o atendimento escolhendo, na janela do RD, a opção com o **mesmo nome** da categoria. Se as 7 tabulações não estiverem cadastradas lá, o encerramento falha com “categoria não encontrada na lista do RD”.
 
-Por isso, a ordem é: cadastrar no RD, copiar os nomes exatos, publicar o script e só então desativar as categorias antigas.
+**Em 30/12/2026, as 7 ainda não estavam cadastradas.** Por isso, a ordem é: cadastrar no RD, copiar os nomes exatos, publicar o script e só então desativar as categorias antigas.
 
 ## Melhoria 3: mover o Parcela Já minimizado
 
@@ -95,7 +97,7 @@ O botão “Abrir Parcela Já” passa a ser arrastável, sem precisar abrir a j
 
 ## Protótipo para teste
 
-O [protótipo atual do painel](../../prototipos/painel-rd/index.html) precisa evoluir antes do código, porque ainda não tem o fechamento de atendimento. Ele também está atrás do script: a interface do painel mudou em 29/12/2026, depois da aprovação do protótipo.
+O fechamento tem protótipo próprio desde 30/12/2026, [`encerramento-tabulacoes`](../../prototipos/encerramento-tabulacoes/index.html), e cobre as quatro primeiras partes da tabela abaixo. A renegociação ainda não tem: o [protótipo do painel](../../prototipos/painel-rd/index.html) está atrás do script, porque a interface mudou em 29/12/2026, depois da aprovação dele. O painel minimizado foi feito sem protótipo.
 
 | Parte | O que o protótipo precisa permitir testar |
 | --- | --- |
@@ -190,6 +192,6 @@ No painel Parcela Já, cada commit, push e PR depende de aprovação, e o PR sai
 
 ## Pontos a confirmar
 
-1. **Quem cadastra as 7 tabulações no RD?** O script só pode ser publicado depois desse cadastro.
+1. **Quem cadastra as 7 tabulações no RD?** O script só pode ser publicado depois desse cadastro (ainda não feito em 30/12/2026).
 2. **Qual é o prazo da entrega, incluindo protótipo e testes?**
 3. **Os testes devem rodar sozinhos em cada PR e bloquear a integração quando falharem?** A recomendação é sim. Isso muda a validação do GitHub, que é uma alteração crítica e precisa de autorização.
