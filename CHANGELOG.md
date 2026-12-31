@@ -1,5 +1,15 @@
 # Changelog
 
+## [v13.59.0] — 2026-12-31
+
+### ✨ Novas funcionalidades
+
+- feat: revisão geral do script, com correções em todos os módulos (#246) (a30d8cd)
+
+### 🔧 Outros
+
+- docs: protótipo do encerramento com as 7 tabulações (#244) (765ead7)
+
 ## [v13.58.2] — 2026-12-30
 
 ### 🐛 Correções
