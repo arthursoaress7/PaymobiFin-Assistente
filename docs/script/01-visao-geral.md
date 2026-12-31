@@ -1,7 +1,7 @@
 # Visão Geral do Script — paymobifin-assistente.user.js
 
 **Arquivo:** `paymobifin-assistente.user.js` (até a v13.27.1 se chamava `automacaomobfacil.user.js`; esse nome ficou como ponte para migrar as instalações antigas e foi removido em 19/11/2026)  
-**Versão atual:** 13.58.2  
+**Versão atual:** 13.59.0  
 **Tipo:** Tampermonkey Userscript  
 **Sites alvo:**
 - `https://paymobi-app.ercard.com.br/*` — painel principal (ER). O endereço antigo `https://paymobi.ercard.com.br/*` continua aceito (`@include` com `paymobi(-app)?`)
@@ -41,27 +41,29 @@ O script é dividido em dois pontos de entrada principais:
 
 | Seção no código | Módulo | Linha aprox. |
 |---|---|---|
-| Leitura da árvore | Motor de coleta React | 244 |
-| Iframe do motor | Navegação da árvore MobFacil | 614 |
-| Interface base | Painel, abas, arrastar, redimensionar | 1137 |
-| CCBs | Download de certificados | 4168 |
-| Contas | Troca rápida de conta | 4371 |
-| Gerador de Negociações | Modelos (grupo e cliente), campos e montagem dos textos | 4663 |
-| Lembretes | Pagamentos parciais (v2) | 5253 |
-| Consulta CAC | Central de Atendimento | 5646 |
-| Negativação PEFIN (`pf`) | Lista de clientes para o arquivo Serasa (somente leitura) | 6000 |
-| Relatório de Pendências | Pendências do ER (somente leitura) | 6305 |
-| Impeditivos BMP (`ib`) | Fila de Propostas com o ícone 🚫 do KYC da BMP (somente leitura) | 6460 |
-| Analisar proposta (`an`) | Conferência de uma proposta (somente leitura; ver `14-analisar-proposta.md`) | 6583 |
-| Atendimento | Negociação, Renegociação, Desbloqueios, Baixa manual e Mensagens | 7284 |
-| Timers | Agendamentos de expediente | 7909 |
-| Navegação/Aparência | Nova UI / UI Antiga | 8245 |
-| Equipe | Compartilhamento via Pusher | 8363 |
-| Histórico | Acordos registrados pela equipe; acordos em aberto da Campanha do Fôlego | 8830 |
-| Busca de cliente | Central de busca somente leitura | 9138 |
-| Navegação automática | Troca de tela automática no ER | 9449 |
-| Mesa de crédito | Datas do dia | 9799 |
-| RD Atendimento | Encerramento com IA (app.tallos.com.br) | 9513 |
+| Leitura da árvore | Motor de coleta React | 380 |
+| Iframe do motor | Navegação da árvore MobFacil | 750 |
+| Interface base | Painel, abas, arrastar, redimensionar | 1280 |
+| CCBs | Download das CCBs assinadas | 4500 |
+| Contas | Troca rápida de conta | 4875 |
+| Gerador de Negociações | Modelos (grupo e cliente), campos e montagem dos textos | 5205 |
+| Lembretes | Pagamentos parciais (v2) | 5850 |
+| Consulta CAC | Central de Atendimento | 6280 |
+| Negativação PEFIN (`pf`) | Lista de clientes para o arquivo Serasa (somente leitura) | 6590 |
+| Relatório de Pendências | Pendências do ER (somente leitura) | 6925 |
+| Impeditivos BMP (`ib`) | Fila de Propostas com o ícone 🚫 do KYC da BMP (somente leitura) | 7080 |
+| Analisar proposta (`an`) | Conferência de uma proposta (somente leitura; ver `14-analisar-proposta.md`) | 7205 |
+| Atendimento | Negociação, Renegociação, Desbloqueios, Baixa manual e Mensagens | 7945 |
+| Timers | Agendamentos de expediente | 8665 |
+| Prazo do que fica guardado (`limparGuardados`) | Apaga a coleta e os timers encerrados depois de 30 dias | 9030 |
+| Navegação/Aparência | Nova UI / UI Antiga | 9060 |
+| Equipe | Compartilhamento via Pusher | 9180 |
+| Histórico | Acordos registrados pela equipe; acordos em aberto da Campanha do Fôlego | 9725 |
+| Busca de cliente | Central de busca (só consulta; com o CAC, abre um protocolo) | 10070 |
+| Navegação automática | Troca de tela automática no ER | 10390 |
+| Mesa de crédito | Datas do dia | 10400 |
+| RD Atendimento | Encerramento com IA (app.tallos.com.br) | 10500 |
+| Painel Parcela Já (`rn`) | Negociação sobre o RD (ver `16-painel-parcela-ja.md`) | 12170 |
 | Boleto+ (`iniciarBoletoPlus`) | Acesso ao APP das Efetivadas (paymobi.com.br, só responde ao ER) | fim do arquivo |
 
 ---
@@ -74,6 +76,8 @@ O script é dividido em dois pontos de entrada principais:
 @grant  unsafeWindow                                — acesso aos objetos do site (React)
 @grant  GM_xmlhttpRequest                           — requisições HTTP externas
 @connect api-sa1.pusher.com                         — envio via Pusher
+@connect generativelanguage.googleapis.com          — IA (Gemini): encerramento no RD e "Preencher pela conversa"
+@connect paymobi.ercard.com.br, paymobi-app.ercard.com.br — consultas ao ER feitas a partir do RD
 @require https://js.pusher.com/8.4.0/pusher.min.js  — biblioteca do Pusher
 @run-at  document-idle                              — executa após o carregamento da página
 ```
@@ -82,7 +86,14 @@ O script é dividido em dois pontos de entrada principais:
 
 ## Armazenamento
 
-Todos os dados ficam no armazenamento do Tampermonkey (por navegador). Nenhum dado é enviado para servidores externos, exceto as mensagens criptografadas do compartilhamento de equipe (Pusher).
+Os dados ficam no armazenamento do Tampermonkey (por navegador), que não é criptografado. O que sai do navegador:
+
+| Para onde | O que vai | Quando |
+|---|---|---|
+| Pusher (equipe) | Lembretes compartilhados e histórico de acordos, **criptografados** com a chave da equipe. Vão **sem criptografia** o nome do funcionário e o verificador de 6 caracteres da chave (dados de presença do canal) | Com o compartilhamento ligado e alguém logado no ER |
+| Gemini (Google) | O texto da conversa do RD, depois de esconder CPF, telefone, e-mail, nascimento e nomes (ver `11-rd-encerramento.md` e `16-painel-parcela-ja.md`) | Ao clicar em "Analisar" ou em "Preencher pela conversa" |
+
+**Prazo (`CONFIG.GUARDA_DIAS`, 30 dias):** os dados da coleta (`dados`, `meta`, `extra`), os timers encerrados e as cópias feitas na troca de formato (`mfLembretesBackup_v*`, `mfTimersBackup_v*`) são apagados sozinhos. A conferência é ao abrir o painel e de hora em hora; durante uma coleta, nada dela sai. O que não tem data conta de quando foi visto pela primeira vez (`guardaVisto`). Lembretes e histórico têm regra própria (ver `06` e `05`).
 
 Chaves principais:
 
@@ -91,12 +102,12 @@ Chaves principais:
 | `dados` | Resultados da coleta de crédito por proposta |
 | `fila` / `feitas` / `ignoradas` | Controle da fila de auditoria |
 | `mfLembretes` | Lembretes de pagamentos (v2) |
-| `mfAcordos` | Histórico de acordos (30 dias) |
+| `mfAcordos` | Histórico de acordos (30 dias; Fôlego, 60) |
 | `equipeNome/Secret/Chave/Ativa` | Configuração do compartilhamento |
 | `negModelos` / `negModalidade` | Modelos e preferências de negociação |
 | `navAuto` | Estado da navegação automática |
 
-Documentação completa das chaves: ver [README principal](../../README.md#9-armazenamento-tampermonkey).
+Documentação completa das chaves: ver "Chaves de armazenamento" no [`instructions.md`](../../instructions.md#chaves-de-armazenamento).
 
 ---
 

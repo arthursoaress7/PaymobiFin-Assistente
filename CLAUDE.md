@@ -17,9 +17,9 @@
 
 | Item | Valor |
 |---|---|
-| Arquivo principal | `paymobifin-assistente.user.js` (~11.000 linhas) |
+| Arquivo principal | `paymobifin-assistente.user.js` (~14.800 linhas) |
 | Tipo | Tampermonkey userscript (monólito, sem build) |
-| Versão atual | 13.58.2 |
+| Versão atual | 13.59.0 |
 | Sites alvo | `paymobi-app.ercard.com.br` (ER; o antigo `paymobi.ercard.com.br` também é aceito), `enviamotor.mobfacil.com.br`, `app.tallos.com.br` (RD) e `paymobi.com.br` (só o Acesso ao APP do Boleto+) |
 | Arquitetura | **Monolítica** — não dividir em arquivos |
 | Fluxo Git | branch temporária → `development` (ambiente de teste) → `main` (produção, só pelo PR de release) |
@@ -113,6 +113,7 @@ docs/script/16-painel-parcela-ja.md ← painel Parcela Já no RD: como funciona
 docs/painel-rd/especificacao.md     ← painel no RD: o que fazer
 docs/painel-rd/plano.md             ← painel no RD: tarefas, regras e decisões
 docs/renegociacao-tabulacoes/especificacao.md ← renegociação, tabulações e painel minimizado (P4.20)
+docs/atualizacoes/2026-12-revisao-geral.md ← revisão geral de 31/12/2026: o que mudou e o que conferir
 DESIGN.md                           ← visual do painel no RD (Parcela Já)
 memory.md                           ← estado atual, decisões e problemas conhecidos
 PRIORIDADES.md                      ← prioridades funcionais

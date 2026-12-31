@@ -2,7 +2,7 @@
 
 **Linhas:** 8830 – 9137  
 **Chave de armazenamento:** `mfAcordos` (versão 1)  
-**Retenção:** 30 dias após a última alteração
+**Retenção:** 30 dias após a última alteração; Campanha do Fôlego, 60
 
 ---
 
@@ -37,7 +37,8 @@ Armazena e exibe os acordos registrados pela equipe. Funciona como um log local 
 
 Acionado pelo botão "Registrar no histórico" no Atendimento. O painel Parcela Já, no RD, registra só o Fôlego fechado, ao copiar: ver [`16-painel-parcela-ja.md`](./16-painel-parcela-ja.md#histórico-fôlego-fechado).
 
-- Se o registro é idêntico ao existente → não cria duplicata
+- Se o registro é idêntico ao existente → não cria duplicata. As **parcelas** também contam: se só elas mudaram, o registro é atualizado
+- O registro que chegar da equipe enquanto uma pergunta está na tela não se perde: depois da resposta, o painel relê o guardado antes de gravar (`comPerguntas`)
 - Se já existe registro da mesma proposta → pergunta: atualizar (vira revisão) ou criar novo
 
 ### Campanha do Fôlego: fluxo completo até o "Cliente cumpriu" (26/11/2026, revisado em 04/12/2026)
@@ -55,7 +56,7 @@ Passo a passo do acordo do Fôlego, com o que é manual e o que o script faz soz
 Detalhes:
 
 - **Entrada automática:** na tela **Renegociação**, com modalidade **Campanha do Fôlego** e Resultado **"fechou"**, copiar a mensagem da etapa do grupo ("Copiar mensagem" com "1. Mensagem para o grupo" na caixa) ou a linha da planilha registra o acordo no histórico sozinho. Copiar a Confirmação ou o Pagamento p/ cliente **não** registra. Na Negociação, com "Cliente concluiu" ou em outra modalidade, nada é automático (`atFolegoAuto` → `atRegistrar(true)`): não pede as parcelas e não troca de aba. Mesmo acordo já registrado: não duplica. Mesma proposta com dados diferentes: pergunta, como no botão "Registrar no histórico". Faltando campo obrigatório: copia, mas avisa que não registrou.
-- **Acordos em aberto** (`#mf-hs-folego`, acima da lista, `hsFolegoDesenhar`): registros da modalidade `folego` com situação `realizado` (dentro dos 30 dias), do mais antigo ao mais novo, com data do acordo, quem registrou e o restante (total com juros − pago parcialmente) e o dia. Some quando não há nenhum.
+- **Acordos em aberto** (`#mf-hs-folego`, acima da lista, `hsFolegoDesenhar`): registros da modalidade `folego` com situação `realizado` (dentro dos 60 dias), do mais antigo ao mais novo, com data do acordo, quem registrou e o restante (total com juros − pago parcialmente) e o dia. Some quando não há nenhum.
 - **"Cliente cumpriu"** (`hsFolegoCumprir`; também no detalhe do registro): pede confirmação, muda a situação para `finalizado` com revisão (motivo "Cliente cumpriu o acordo (Campanha do Fôlego)", vai para a equipe), conclui o **lembrete pendente da mesma proposta**, se houver (com registro no acompanhamento do lembrete), e gera a mensagem.
 - **Mensagem para o grupo** (`hsFolegoTexto`), copiada na hora e editável numa caixa (só em memória):
 
@@ -67,7 +68,7 @@ Nome: CLIENTE EXEMPLO
 CPF: 000.000.000-00
 ```
 
-  A data é a do registro do acordo no histórico (`criadoEm`). O **CPF continua fora do histórico**: é buscado no ER pela proposta (`dadosCliente`, aba Cliente da Mesa) só para a mensagem; sem resposta (outro site, sessão expirada), é pedido na hora e pode ficar em branco. Registros do Fôlego já finalizados têm o botão "Mensagem: acordo cumprido" para gerar de novo.
+  A data é a do dia em que o acordo foi **fechado** (a última mudança para "Acordo realizado"; se já nasceu realizado, a do registro), não a do dia em que o cliente pediu. O **CPF continua fora do histórico**: é buscado no ER pela proposta (`dadosCliente`, aba Cliente da Mesa) só para a mensagem; sem resposta (outro site, sessão expirada), é pedido na hora e pode ficar em branco. Registros do Fôlego já finalizados têm o botão "Mensagem: acordo cumprido" para gerar de novo.
 - Nenhuma chave de armazenamento nova: usa a situação `finalizado` que já existia.
 
 ### Buscar
@@ -97,6 +98,7 @@ Permite editar: situação, número de contato, textos e observações.
 
 - **Motivo obrigatório** para qualquer correção
 - A revisão guarda: valor anterior → novo valor, autor, data
+- **Mudança da equipe durante a digitação:** a correção aberta continua na tela. Ao salvar, vai só o que a pessoa mudou; se um colega mudou o mesmo campo, o painel mostra os dois valores e pergunta
 
 ### Anular
 
@@ -121,7 +123,9 @@ Muda a situação para `Anulado`, com motivo obrigatório. O registro **nunca é
 
 ## Retenção
 
-Registros ficam por **30 dias** após a última alteração. Depois disso são removidos da cópia local do navegador.
+Registros ficam por **30 dias** após a última alteração; os da **Campanha do Fôlego, 60** (decisão de 31/12/2026). Depois disso são removidos da cópia local do navegador. A regra é uma só para o painel do ER e o Parcela Já (`hsPrazo`).
+
+**Fôlego ainda em aberto:** o bloco "acordos em aberto" avisa nos últimos 7 dias, e o painel diz qual saiu. O concluído também fica 60 dias: se saísse antes, um computador que ficou desligado traria o mesmo acordo de volta como "em aberto". Para ver os de 31 a 60 dias na lista, use o período "Últimos 60 dias (Fôlego)".
 
 ---
 
@@ -130,7 +134,10 @@ Registros ficam por **30 dias** após a última alteração. Depois disso são r
 Quando o compartilhamento está ativo:
 - Novos registros e correções são enviados aos colegas em tempo real
 - Conflitos de versão: vence a versão maior; em empate, a alteração mais recente
-- Pagamentos e revisões se **somam** (dois funcionários simultâneos não perdem dados)
+- As revisões se **somam**. Dos campos do acordo (texto, valores, parcelas) vale a cópia mais nova, inteira: se dois colegas mudarem o mesmo acordo sem conexão, a de quem perdeu fica só na lista de revisões
+- A situação é a da **última mudança de situação**: um acordo "finalizado" não volta para "em aberto" porque o colega mexeu mais vezes no registro
+- Quem recebe e fica com algo que o outro não tinha **devolve** o registro completo (`eqDevolver`), para os dois ficarem iguais na hora. Cada conteúdo é devolvido uma vez só
+- O painel só diz "enviado para a equipe" depois que o Pusher aceita. Acordo com muitas parcelas vai em partes (`mf-parte`, ver `09-equipe.md`)
 - O contador de novos acordos aparece como badge na aba Histórico
 - Registro feito no RD: aumenta `equipeVersao`, e a aba do ER aberta neste navegador o carrega. Os colegas recebem na próxima sincronização dessa aba: o RD não se conecta ao Pusher
 

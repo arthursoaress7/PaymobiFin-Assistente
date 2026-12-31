@@ -14,11 +14,11 @@ O **PaymobiFin - Assistente** é um userscript Tampermonkey que roda em dois sit
 | `paymobi-app.ercard.com.br` (antigo: `paymobi.ercard.com.br`) | Painel principal com todas as funcionalidades |
 | `enviamotor.mobfacil.com.br` | Motor de coleta de dados de crédito (iframe) |
 
-**Arquivo de código:** `paymobifin-assistente.user.js` — único arquivo JavaScript, ~11.000 linhas, sem transpilador ou bundler.
+**Arquivo de código:** `paymobifin-assistente.user.js` — único arquivo JavaScript, ~14.800 linhas, sem transpilador ou bundler.
 
 **Nome antigo:** até a v13.27.1 o script se chamava `automacaomobfacil.user.js`. Esse arquivo ficou como ponte (congelado na 13.27.2) para migrar as instalações antigas e foi removido em 19/11/2026 (P4.8). Instalações que ainda apontem para o nome antigo não recebem mais atualizações: reinstalar pelo endereço de `paymobifin-assistente.user.js`.
 
-**Versão atual:** 13.58.2 (fonte de verdade: campo `@version` no cabeçalho do script — ver item 12)
+**Versão atual:** 13.59.0 (fonte de verdade: campo `@version` no cabeçalho do script — ver item 12)
 
 **Repositório:** `git@github.com:arthursoaress7/PaymobiFin-Assistente.git`  
 **Proprietário do repositório:** arthursoaress7 (pode ter permissões administrativas que o usuário atual não tem)
@@ -401,8 +401,23 @@ Ver `.github/SETUP.md`.
 - **`equipeSecret` e `equipeChave`** — idem. Nunca exibir valores.
 - **`@updateURL` aponta para `main`** — qualquer merge na `main` distribui para todos os usuários.
 - **`PAGINA.eval()`** — usado no módulo CCBs. Frágil se o site adicionar CSP restritivo.
-- **Diagnósticos (`debug`)** — nunca incluem valores pessoais. O "Diagnóstico da tela" (`erEstruturaTela`) copia só a estrutura da página do ER (ids, títulos de colunas, nomes de funções), nunca conteúdo de células nem valores de campos.
-- **Acesso ao ER** — a autenticação é o cookie de sessão do ER. Nenhum cookie, cabeçalho de sessão ou resposta do ER é gravado em `GM_setValue`, exibido no painel, enviado pelo Pusher ou registrado em log/diagnóstico. Ao mapear rotas (DevTools, HAR), remover `Cookie` e dados pessoais de clientes antes de registrar ou compartilhar.
+- **Diagnósticos (`debug`)** — nunca incluem valores pessoais: de cada campo lido fica só "tem" ou "não tem" (`soSeTem`), também no console, e só das propostas da fila atual. O "Diagnóstico da tela" (`erEstruturaTela`) copia só a estrutura da página do ER (ids, títulos de colunas, nomes de funções), nunca conteúdo de células nem valores de campos.
+- **Acesso ao ER** — a autenticação é o cookie de sessão do ER. Nenhum cookie nem cabeçalho de sessão é gravado em `GM_setValue`, exibido no painel, enviado pelo Pusher ou registrado em log/diagnóstico. Ao mapear rotas (DevTools, HAR), remover `Cookie` e dados pessoais de clientes antes de registrar ou compartilhar.
+- **Dados de clientes que ficam no navegador** (Tampermonkey, sem criptografia):
+
+| Chave | Dados | Prazo |
+|---|---|---|
+| `dados`, `meta`, `extra` | Nome, CPF, telefone, e-mail, renda, score e dados da proposta lidos na coleta | 30 dias (`CONFIG.GUARDA_DIAS`) |
+| `mfAcordos` | Nome, proposta, contato, acordo e parcelas. Nunca o CPF | 30 dias depois da última alteração; Fôlego, 60 |
+| `mfLembretes` | Nome, proposta, telefone, valores e observações | Concluídos e excluídos: 30 dias. Pendentes: ficam |
+| `mfTimers` | O que foi escrito no timer | Encerrados: 30 dias |
+| `ibImpeditivos` | Nome e CPF | 90 dias |
+| `rdAnalises`, `rdLinhas` | Nome, telefone, CPF e resumo do atendimento | Até "Limpar lista" |
+| `rdNegociacao` | Telefone, proposta, CPF e nome do planilhão | Até colar outra |
+
+- **O que sai do navegador:** para o Pusher, lembretes compartilhados e acordos criptografados, mais o nome do funcionário e o verificador da chave **sem** criptografia (presença do canal); para o Gemini, o texto da conversa do RD depois da máscara única (`rnIa.esconder`). Mudou a máscara, rode `tests/dados-pessoais.test.mjs`.
+- **Célula de planilha** que começa com `=`, `+`, `-` ou `@` sai com um espaço na frente (`semFormula`), para o Excel não ler como fórmula.
+- **Senha salva** só é digitada na tela de login do ER e com https.
 
 ---
 
@@ -412,6 +427,8 @@ Ver `.github/SETUP.md`.
 
 ```javascript
 if (location.hostname.endsWith('mobfacil.com.br')) iniciarMotor();
+else if (location.hostname === 'app.tallos.com.br') { if (window.top === window) iniciarRD(); }
+else if (location.hostname === 'paymobi.com.br') { if (window.top === window) iniciarBoletoPlus(); }
 else if (window.top === window) iniciarPainel();
 ```
 
@@ -419,7 +436,7 @@ else if (window.top === window) iniciarPainel();
 
 | Bloco | Responsabilidade |
 |---|---|
-| Cabeçalho (linhas 1–23) | Metadados Tampermonkey, permissões, dependências |
+| Cabeçalho (início do arquivo) | Metadados Tampermonkey, permissões, dependências |
 | Constantes globais | `VERSAO`, `CONFIG`, `PAGINA`, `PADRAO`, `cfg`, `sleep` |
 | Leitura da árvore | Funções de coleta React/DOM do motor MobFacil |
 | `iniciarMotor()` | Navegação automática na árvore do iframe |
@@ -431,16 +448,17 @@ else if (window.top === window) iniciarPainel();
 | → Consulta CAC (`cac`) | Leitura da Central de Atendimento |
 | → Atendimento (`at`) | Negociação e Renegociação |
 | → Timers (`tm`) | Agendamentos de expediente |
+| → Prazo do que fica guardado (`limparGuardados`) | Apaga a coleta, os timers encerrados e as cópias de troca de formato depois de `CONFIG.GUARDA_DIAS` |
 | → Navegação/Aparência | Nova UI / UI Antiga |
 | → Equipe (`eq`) | Pusher, criptografia AES-GCM |
 | → Histórico (`hs`) | Acordos registrados; acordos em aberto da Campanha do Fôlego e "Cliente cumpriu" (`hsFolego*`) |
-| → Busca de cliente (`bs`) | Central de busca (somente leitura) |
+| → Busca de cliente (`bs`) | Central de busca (só consulta; com a cobrança do CAC marcada, abre um protocolo no ER) |
 | → Navegação automática | Troca de tela automática no ER |
 | → Relatório de Pendências (`pd`) | Fila de Pendências da conta master (somente leitura) |
 | → Negativação PEFIN (`pf`) | Lista de clientes para o gerador do arquivo PEFIN (Serasa): cadastro da Mesa de Crédito + dívida do CAC, cópia em texto/CSV (somente leitura; lista só em memória; ver docs/script/07-cac.md) |
 | → Analisar proposta (`an`) | Conferência de uma proposta: política de faixa, Receita, documentos, contato, MobFacil, itens da análise e KYC da BMP (somente leitura; ver docs/script/14) |
 | → Impeditivos BMP (`ib`) | Fila de Propostas (ícone 🚫 do KYC da BMP) + Histórico da Mesa (somente leitura) |
-| → RD Atendimento (`rd`) | Análise com Gemini e encerramento do dia |
+| RD Atendimento (`rd`, `iniciarRD`, em `app.tallos.com.br`) | Análise com Gemini e encerramento do dia |
 | Painel Parcela Já no RD (`rn`, `rnTelaIniciar`, chamado no fim de `iniciarRD()`) | Painel de negociação sobre o RD, em Shadow DOM. Lê a conversa, sugere o que buscar, mostra a ficha e as parcelas, só com GET, e prepara o acordo para copiar. No clique em “Preencher pela conversa”, usa o Gemini pela mesma função e com a mesma chave da análise (`perguntarIA`), sem os dados do cliente. O Fôlego fechado vai para o Histórico, sem CPF. As regras do acordo (`rnAcordo`) duplicam por enquanto as do Atendimento: mudou uma, mude a outra (ver docs/script/16-painel-parcela-ja.md) |
 | Boleto+ (`bp`, `iniciarBoletoPlus`, em `paymobi.com.br`) | Responde ao ER o primeiro acesso no app do Boleto+ por CPF (Acesso ao APP das Efetivadas; somente leitura) |
 
@@ -491,25 +509,42 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 
 | Chave | Conteúdo | Módulo |
 |---|---|---|
-| `dados` | `{ [id]: { qtd, val, score, consultas, cpf, reprov } }` | Motor/Coleta |
-| `debug` | Snapshots de diagnóstico | Motor |
+| `dados` | `{ [id]: { qtd, val, score, consultas, cpf, reprov, em } }` (`em`: quando foi lido) | Motor/Coleta |
+| `meta` | Colunas da Mesa de cada proposta (cliente, situação, datas, loja, analista) | Coleta |
+| `extra` | Dados das páginas da proposta (vendedor, valores, IMEI, contato, renda) | Coleta |
+| `debug` / `extraDbg` | Diagnóstico: só "tem" / "não tem" | Motor / Coleta |
 | `fila` / `feitas` / `ignoradas` / `verificadas` | Controle da fila | Coleta |
+| `origem` | De onde veio a fila: lista colada ou lida da tela | Coleta |
 | `rodando` / `batida` / `atualId` / `fim` | Estado da coleta | Coleta |
-| `modo` | `'coleta' \| 'aprovadas' \| 'reprovadas'` | Coleta |
+| `modo` | `'coleta' \| 'aprovadas' \| 'reprovadas' \| 'efetivadas' \| 'valortransacao' \| 'rendas'` | Coleta |
+| `modoFila` | Relatório em que a fila atual começou: Continuar só vale nele | Coleta |
+| `formatoPorModo` / `diarioSaida` | Formato de cópia de cada relatório e a saída do Diário | Coleta |
+| `mesaDatas` | Datas escolhidas hoje na Mesa de Crédito | Mesa |
+| `guardaVisto` | Quando cada dado sem data foi visto pela primeira vez, para contar o prazo | Prazo do que fica guardado |
 | `mfLembretes` | `{ versao: 2, itens: [...] }` | Lembretes |
 | `mfLembretesAviso` | Estado do pop-up | Lembretes |
+| `mfLembretesExcluidos` | Lembretes excluídos, para a exclusão chegar à equipe | Lembretes / Equipe |
+| `mfLembretesBackup_v*` / `mfTimersBackup_v*` | Cópia feita antes de converter para outro formato (30 dias) | Lembretes / Timers |
+| `mfTimers` | `{ versao: 1, itens: [...] }` | Timers |
 | `mfAcordos` | `{ versao: 1, itens: [...] }` | Histórico; também o painel no RD, ao copiar um Fôlego fechado |
 | `equipeNome/Secret/Chave/Ativa/Id` | Config da equipe | Equipe |
-| `equipeOnline/Versao/Avisos/AvisosVistos` | Estado da equipe | Equipe |
-| `senhasContas` | Senhas das contas | Contas |
+| `equipeOnline/Versao/Avisos/AvisosVistos/Lider/Limpeza` | Estado da equipe | Equipe |
+| `equipeEncerrados` | Lembretes que a equipe já encerrou e que já saíram daqui: só id, versão e data (400 dias), para um computador parado não trazer de volta | Equipe |
+| `hsVistoEm` | Última vez que o Histórico foi aberto | Histórico |
+| `contas` / `senhasContas` | Contas cadastradas (usuário e apelido) / senhas | Contas |
+| `contasRecolhidas` / `contaAnterior` / `ultimaContaER` / `cacContaMaster` | Lista recolhida, conta de antes da troca, última conta usada e a conta master | Contas / CAC |
+| `trocaConta` / `loginAutoBloqueado` / `erSaiuManual` | Troca de conta em andamento e quando o login automático não deve agir | Contas |
+| `abasOcupadas` | `{ [aba]: ... }`: só o **nome** do trabalho aberto em cada aba do ER, nunca dado de cliente | Contas |
 | `negModelos/negModalidade/negModeloAtual/negPagamento` | Negociação | Negociação |
 | `atModelo` | Modelo ativo | Atendimento |
-| `abaPainel/posPainel/tamPainel/tamAmpliado/min` | Interface | Interface |
+| `abaPainel/posPainel/tamPainel/tamAmpliado/min` | Interface. `min` e `abaPainel` são só o ponto de partida: cada aba do navegador guarda o seu | Interface |
+| `aparencia` / `tema` / `uiAgenda` / `urlVideoAjuda` | Aparência, tema, lista aberta na Agenda e link do vídeo de ajuda | Interface |
 | `navAuto` | Navegação automática | Navegação |
 | `tmExpediente/tmVolume` | Config de timers | Timers |
-| `geminiChave/geminiModelo` | Chave e modelo Gemini. A chave é uma só, para a análise e para o painel Parcela Já | RD e painel no RD |
+| `geminiChave` | Chave do Gemini: uma só, para a análise e para o painel Parcela Já. `geminiModelo` e `geminiModeloManual` são de versões antigas e só são apagadas | RD e painel no RD |
 | `rdNegociacao` | Aba Negociação do planilhão colada no painel (telefone → proposta/CPF/nome) | RD |
-| `rdAnalises/rdLinhas/erBase` | Dados do RD | RD |
+| `rdAnalises/rdLinhas/erBase` | Análises e linhas do RD (todos os dias, até "Limpar lista") e o endereço do ER | RD |
+| `rdIncluirParadas` / `rdTema` | Incluir conversas paradas de outros dias e tema do painel no RD | RD |
 | `rnPos` | Posição do painel Parcela Já: `{ x, y }` em px | Painel no RD |
 | `rnTam` | Tamanho do painel Parcela Já: `{ w, h }` em px, com `null` na medida padrão; sem a chave = tudo no padrão | Painel no RD |
 | `rnMin` | Painel Parcela Já minimizado (`true`/`false`) | Painel no RD |
@@ -521,6 +556,10 @@ Documentar novas chaves aqui antes de usar. Renomear sem migração quebra dados
 | `anPedido` / `anMotor` | Analisar proposta: pedido do painel ao iframe do motor `{ id, ts, nonce }` e o resumo do resultado do motor (os dois apagados no fim da análise) | Analisar proposta |
 | `bpVivo` | Hora da última "batida" do site paymobi.com.br aberto (o ER só espera resposta com o site aberto) | Boleto+ |
 | `extra[id].cpfCliente / acessoApp / acessoAppEm` | CPF da aba Cliente e o Acesso ao APP do Boleto+ ("Sim"/"Não"/N/A, data do primeiro acesso) | Efetivadas |
+
+As opções marcáveis em Configurações usam o próprio nome como chave; a lista, com os padrões, é o objeto `PADRAO`, no começo do arquivo.
+
+**Pergunta na tela (`confirm`):** a sincronização da equipe e as outras abas continuam gravando. Função que lê, pergunta e grava roda dentro de `comPerguntas`, que relê o armazenamento depois da resposta.
 
 ---
 

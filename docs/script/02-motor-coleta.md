@@ -1,7 +1,7 @@
 # Módulo: Motor de Coleta (MobFacil)
 
-**Linhas:** 222 – 1136  
-**Funções de entrada:** `iniciarMotor()` (linha 376)
+**Linhas:** 380 – 1280 (aprox.)  
+**Funções de entrada:** `iniciarMotor()` (linha 753)
 
 ---
 
@@ -100,7 +100,7 @@ busca = [
 
 ## Diagnóstico
 
-A função `snapshot(id, etapa, buscaOk)` grava o estado da árvore no armazenamento a cada etapa. Os dados de diagnóstico **nunca incluem valores pessoais** — apenas nomes de campos e valores numéricos de interesse (score, quantidades, valores). O histórico das últimas 4 posições da árvore fica em `GM_getValue('debug')`.
+A função `snapshot(id, etapa, buscaOk)` grava o estado da árvore no armazenamento a cada etapa. Os dados de diagnóstico **nunca incluem valores pessoais**: de cada campo lido fica só "tem" ou "não tem" (`soSeTem`), tanto no armazenamento quanto no console e no botão "Diagnóstico". O botão leva só as propostas da fila atual. O histórico das últimas 4 posições da árvore fica em `GM_getValue('debug')`.
 
 ---
 
@@ -108,5 +108,8 @@ A função `snapshot(id, etapa, buscaOk)` grava o estado da árvore no armazenam
 
 - **Abas em segundo plano:** o navegador limita `setTimeout` em abas ocultas. O módulo substitui `requestAnimationFrame` por `setTimeout` enquanto a aba está escondida (a árvore antd usa RAF para animações).
 - **sleep via Web Worker:** evita o mesmo problema no loop de polling — o worker não é afetado pela limitação de abas em segundo plano.
-- **Limite de tempo:** cada proposta tem no máximo `TEMPO_MAX - MARGEM` segundos dentro do iframe.
-- **Nó vazio:** se o último nó de um caminho não abre após `CLIQUES_VAZIO` tentativas, considera que a lista está vazia (ex.: `pendenciaFinanceira` sem pendências → grava `qtd: 0, val: 0`).
+- **Limite de tempo:** cada proposta tem no máximo `TEMPO_MAX - MARGEM` segundos dentro do iframe, contados desde que a página abriu.
+- **MobFacil lento:** a árvore é esperada por até `ESPERA_ARVORE` (60 s). Se não abrir, a coleta é avisada e segue para a próxima proposta, em vez de esperar o tempo máximo.
+- **Reprovadas (`ESPERA_REPROV`, 4 s):** depois do cartão, espera a mensagem de reprovação e os dados de crédito. Com a mensagem lida e o crédito não, a coluna sai N/A com aviso.
+- **Nó vazio:** se o último nó de um caminho não abre após `CLIQUES_VAZIO` tentativas, só vira zero (`qtd: 0, val: 0` ou `consultas: 0`) quando a **memória da árvore confirma** que não há nada dentro. Sem essa confirmação o dado fica faltando: falha de leitura nunca vira "0".
+- **Mais de um motivo:** as mensagens "Reprovar" são separadas uma a uma, então a reprovação por faixa não some quando vem junto com outra.

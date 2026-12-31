@@ -1,6 +1,6 @@
 # Módulo: Painel Principal e Interface
 
-**Linhas:** 1137 – 4167 (bloco `iniciarPainel`)  
+**Linhas:** 1280 – 4500 (bloco `iniciarPainel`, aprox.)  
 **Funções principais:** `iniciarPainel()`, `atualizarUI()`, `atualizarConfigUI()`
 
 ---
@@ -43,12 +43,13 @@ No fim do `<style>` do painel há um bloco só de CSS, todo escopado em `#mf-p[d
 - **Aba ativa:** `mostrarAba()` grava a aba em `#mf-p[data-aba-ativa]`, só para o CSS (ex.: regras que valem só no Atendimento). Não use `data-aba` no painel: esse atributo é dos botões das abas.
 - **Aviso (`#mf-msg`) na aba Atendimento:** fica preso no rodapé da rolagem (`position: sticky`), porque a aba é longa e o aviso fica no fim do painel. O × no canto (clique nos 30 px do canto superior direito) põe a classe `mf-msg-fechada`; `msg()` tira a classe no próximo aviso. Nas outras abas e na UI Antiga o aviso continua como era.
 - **Grupos recolhíveis:** o aberto/fechado de cada `.mf-grupo` é guardado em `gruposCfg` pela chave `data-grupo`. Todo grupo novo precisa de `data-grupo` próprio. Sem ele, todos os grupos sem chave dividem a chave `undefined`: recolher um recolhe os outros no próximo carregamento. Ainda estão sem chave os 4 grupos de Lembretes e Timers.
+- **Cada aba do navegador tem o seu painel:** minimizar ou trocar de página numa aba do ER não muda as outras. O guardado (`min`, `abaPainel`) é só o ponto de partida da próxima aba que abrir.
 
 ### Estrutura do painel
 
 ```
 ┌─────────────────────────────────────┐
-│ ■ PaymobiFin - Assistente  v13.58.2 │  ← barra de título (arrastar, minimizar)
+│ ■ PaymobiFin - Assistente  v13.59.0 │  ← barra de título (arrastar, minimizar)
 ├─────────────────────────────────────┤
 │ Atendimento | Histórico | Agenda | Relatórios | Mais ▾ │  ← abas
 ├─────────────────────────────────────┤
@@ -75,14 +76,20 @@ Itens que ficam ocultos nas abas principais são acessados pelo menu dropdown:
 
 A fila é uma lista de IDs de propostas armazenada em `GM_getValue('fila')`. O fluxo de coleta:
 
-1. **Ler propostas elegíveis** — lê os IDs da tabela da Fila de Propostas do ER
-2. **Iniciar / Continuar** — começa o loop de coleta
+1. **Ler da tela** — lê as propostas da tabela da **Mesa de Crédito** (abre a Mesa se ela estiver fechada e avisa quando ela não está só no dia de hoje). Também dá para colar a lista de propostas na caixa
+2. **Iniciar / Continuar** — começa o loop de coleta. Com uma fila pausada, Iniciar pergunta antes de apagar o que já foi coletado, e Continuar só vale no relatório em que ela começou (`modoFila`)
 3. Para cada proposta pendente:
    - Abre a página da proposta no motor (`enviamotor.mobfacil.com.br`)
    - Aguarda o iframe coletar os dados (sinal via `GM_getValue('fim')`)
    - Lê o resultado e marca a proposta como feita
 4. **Pausar** — interrompe e salva o estado
 5. **Copiar resultado** — gera o texto formatado para colar na planilha
+
+**Lista colada × lista da tela** (GM `origem`): a lista colada fica alinhada com a planilha. Proposta repetida é coletada uma vez e copiada nas duas linhas; cancelada fica como linha em branco. Se a situação da proposta mudou desde a última leitura da Mesa, vale a da página da proposta, com aviso.
+
+**Outra aba coletando:** a fila é uma só no navegador. Com uma coleta em andamento em outra aba, Copiar, Resetar, "Ler da tela" e a troca de relatório ficam bloqueados nesta, com o motivo.
+
+**Página da proposta que não abriu:** a proposta não é dada como pronta. O Continuar lê o detalhe de novo, sem repetir o crédito.
 
 **Sessão do ER expirada no meio da fila:** com a sessão vencida, o ER responde toda leitura com a página de aviso (`/AvisoSessao/AvisoSessao`, HTTP 200; ver `erSemSessao`). O detalhe da proposta, a aba Cliente e o link do motor reconhecem esse aviso e devolvem `SESSAO_EXPIRADA`: a fila **pausa** na proposta atual, sem gravar nada dela (`extra` fica vazio e a proposta não entra em `feitas`), e avisa "A sessão do ER expirou (proposta N)... Entre no ER de novo e clique em Continuar". Antes da v13.29.0 o aviso era lido como uma página sem dados: no Diário as propostas saíam N/A e a fila terminava como concluída.
 
@@ -94,11 +101,14 @@ A fila é uma lista de IDs de propostas armazenada em `GM_getValue('fila')`. O f
 
 ### Modos de operação
 
-| Modo | O que coleta |
-|---|---|
-| `coleta` (auditoria completa) | qtd, val, score, consultas, CPF, motivo de reprovação |
-| `aprovadas` | Apenas CPF |
-| `reprovadas` | Apenas motivo de reprovação |
+| Modo (`modo`) | Relatório | O que coleta |
+|---|---|---|
+| `coleta` | Auditoria | qtd, val, score, consultas, CPF, motivo de reprovação e os dados da proposta |
+| `reprovadas` | Reprovadas | motivo de reprovação, score, valor e quantidade de restrições |
+| `efetivadas` | Efetivadas (Boleto+) | vendedor, CPF da aba Cliente e Acesso ao APP |
+| `aprovadas` | Aprovadas não efetivadas | CPF, vendedor e valor da transação |
+| `valortransacao` | Diário | situação e valor da transação |
+| `rendas` | Rendas (informada x birô) | CPF, renda informada e renda do birô |
 
 ### Manter aba ativa
 
@@ -119,8 +129,9 @@ A função `relatorioCols(m, id, d, processada)` monta as colunas de resultado p
 
 | Relatório | Colunas |
 |---|---|
-| Auditoria | Proposta, Nome, CPF, IMEI, Qtd Restritivos, Valor Restritivos, Score, Consultas, Motivo Reprovação |
-| Diário | Propostas do dia com resultado |
+| Auditoria | 18 colunas, A a R (`COLUNAS_AUDITORIA`): Proposta, Nome, CPF, IMEI, Quantidade Restritivos, Valor dos Restritivos, Score, Quantidade de Consultas, Número, E-mail, Data da Proposta, Valor da compra, Valor entrada, Loja, Vendedor, Situação, Manual/Auto, Motivo Reprovação. "Copiar c/ proposta" leva Nome, CPF e IMEI vazios e avisa que eles apagam o que já estiver nessas colunas |
+| Diário | Duas cópias: linhas A a L (as colunas da Mesa) e, à parte, o valor da transação para a coluna N. A coluna M é fórmula da planilha e nunca entra na cópia |
+| Rendas | Data da proposta, Proposta, Nome, CPF, Renda informada, Renda birô, % de proximidade (menor ÷ maior). Renda não encontrada fica vazia, nunca N/A |
 | Reprovadas | Apenas propostas reprovadas: situação com "REP", "REPR" ou "REPROV" (ex.: "17 - PRE PROP REP", "07 - REPR AUT"), a mesma regra de `ehReprovada`. Colunas: Proposta, Hora, Loja, Automática/Manual, Motivo, Detalhe (ver "Reprovadas: score e restrições por proposta") |
 | Efetivadas | Apenas propostas aprovadas e efetivadas: Proposta, Cliente, Vendedor, Acesso ao APP, Hora, Loja |
 | Aprovadas | Propostas aprovadas (com CPF) |
@@ -163,7 +174,7 @@ Seção **Pendências** na aba Relatórios: lista as propostas com pendência em
    - **Vendedor** (`pdVendedor`): o Usuário sem o código e sem o sufixo da loja ("0000000000 - VENDEDOR A. EXEMPLO-XP ITAQUERA AT" → "VENDEDOR A. EXEMPLO").
    - **Loja** (`pdLoja`): nome do lojista + nome da loja, sem os códigos ("XPANSE NEGOCIOS LTDA - 000004" + "XPANSE - ITAQUERA - 0009" → "XPANSE NEGOCIOS LTDA - ITAQUERA").
    - Detalhe que não abre: proposta, vendedor e loja saem N/A, e o status avisa quantas ficaram assim.
-4. **Conta master** — com a conta master escolhida em Configurações > Consulta CAC e "Trocar automaticamente para a conta master" ligado, o "Gerar relatório" numa conta que não é a master troca para ela e gera sozinho depois do login (`pdRetomar`, estado em `sessionStorage` `mfPendencias`, vale 15 min). Sem master escolhida, gera com a conta atual e, se ela não tiver a fila, avisa.
+4. **Conta master** — com a conta master escolhida em Configurações > Consulta CAC e "Trocar automaticamente para a conta master" ligado, o "Gerar relatório" numa conta que não é a master troca para ela e gera sozinho depois do login (`pdRetomar`, estado em `sessionStorage` `mfPendencias`, vale 15 min). O painel **continua na master** depois de gerar: para voltar, use Contas (a conta de antes já vem escolhida). Sem master escolhida, gera com a conta atual e, se ela não tiver a fila, avisa.
 5. **Copiar** — copia o texto (`GM_setClipboard`). O último relatório fica na caixa enquanto a aba estiver aberta (`sessionStorage`), inclusive depois da troca de conta.
 6. **Limpar** — o botão "Limpar" e o "Resetar" da coleta apagam o relatório da caixa e do `sessionStorage` (`pdLimpar`). Nada muda no ER.
 7. **Seção recolhível** — o título "Pendências" abre e fecha a seção (`pdDobra`). Vem **fechada** e lembra a última escolha (GM `pdRecolhido`). Fechada, o título continua mostrando a quantidade do último relatório. Gerar depois da troca para a master abre a seção.
@@ -233,7 +244,7 @@ O bloco "Buscar cliente" (`#mf-bs`) fica no topo em todas as abas, menos na aba 
 
 ## Busca de proposta e detalhe
 
-`buscarDetalhe(base, id)` — abre a proposta no motor e aguarda o resultado. Usado pelo relatório para exibir detalhes de uma proposta já coletada.
+`buscarDetalhe(base, id)` — lê as páginas da proposta no ER (`MesaAnaliseProposta` e `DetalheProposta`, por `fetch`, sem abrir tela nem o motor): vendedor, valor da compra, valor do aparelho, entrada, IMEI e datas. O valor vem do lugar logo depois do rótulo; se ele estiver vazio, o dado sai N/A e nunca o texto do campo seguinte. Se uma das páginas falhar, marca `extra.detalheErro` e a proposta é lida de novo no Continuar.
 
 ---
 
