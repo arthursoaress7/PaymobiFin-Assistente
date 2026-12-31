@@ -1,7 +1,7 @@
 # Módulo: Atendimento (Negociação e Renegociação)
 
-**Linhas:** 7284 – 7908  
-**Gerador de textos:** 4663 – 5252 (modelos, campos, `ngValor`, `ngMontar`); `ngFrases` logo antes do Atendimento  
+**Linhas:** 7945 – 8665 (aprox.)  
+**Gerador de textos:** 5205 – 5850 (modelos, campos, `ngValor`, `ngMontar`); `ngFrases` logo antes do Atendimento  
 **Funções principais:** `atDesenhar()`, `atLinhas()`, `atMontarPlano()`, `ngGerarTextos()`, `ngFrases()`
 
 ---
@@ -61,6 +61,8 @@ Definidas em `NG_MODALIDADES`. Cada modalidade tem campos próprios, obrigatóri
 
 **Ida automática para o histórico (26/11/2026):** na Renegociação, Campanha do Fôlego com Resultado "fechou" vai sozinha para o histórico ao copiar a mensagem do grupo ou a linha da planilha (acordo em aberto; concluído depois na aba Histórico com "Cliente cumpriu"). Ver `05-historico.md`.
 
+**Conferências do Fôlego:** pago maior que o total com juros apaga o restante da conta anterior e bloqueia as três mensagens (grupo, confirmação e pagamento), com o motivo. Em "Parcelas negociadas", "3 a 5" sai "3° a 5° parcelas".
+
 **Quebra de acordo (opcional):** o checkbox **"Houve quebra de acordo"** (`quebra_acordo`, depois de "Dia do pagamento do restante", desmarcado por padrão) libera os campos do pagamento anterior (`valor_pago_anterior`, `data_pago_anterior`) e acrescenta à mensagem ", após quebra de acordo" e a linha "Anteriormente o cliente pagou R$ X (data) sobre o valor da parcela." Desmarcado, os campos ficam ocultos e não entram no texto mesmo que tenham sido preenchidos.
 
 **Trecho opcional nos modelos:** `{{?variavel}}` some quando vazio sem tirar a linha (ex.: `{{?quebra_acordo_txt}}`). `{{variavel}}` sem `?` continua tirando a linha quando vazio.
@@ -71,15 +73,17 @@ Definidas em `NG_MODALIDADES`. Cada modalidade tem campos próprios, obrigatóri
 
 `ngGerarTextos(silencioso)` — monta os textos "Pedido do cliente" e "Acordo Realizado" com base na modalidade e nos campos preenchidos.
 
-`ngFrases(tipo)` — retorna a frase do acordo para a modalidade atual, variando conforme o resultado:
+`ngFrases(tipo)` — devolve `{ pedido, acordo }` da modalidade atual, ou `{ erro }` com o que falta preencher. O "Pedido" usa sempre "solicitou"; o "Acordo" muda com o Resultado (`ngFrasesDoResultado`):
 
-| Resultado | Frase gerada |
+| Resultado | Verbo do acordo |
 |---|---|
-| `fechou` | "Cliente fechou acordo de…" |
-| `finalizou` | Mesma frase de `fechou` (o cliente pagou tudo) |
-| `solicitou` | "Cliente solicitou…" (simulação) |
+| `fechou` | fechou |
+| `finalizou` | o mesmo de `fechou` (o cliente pagou tudo) |
+| `solicitou` | solicitou (simulação) |
 
-"Negociação não concluída" saiu do card Acordo em 04/12/2026. O código ainda trata o valor `nao` (só pedido, sem frase de acordo) para não quebrar registros antigos reabertos, mas ele não é mais escolhido na tela.
+"Negociação não concluída" saiu do card Acordo em 04/12/2026 e do código em 12/2026. Registros antigos com essa situação continuam aparecendo no Histórico (`nao_concluido`).
+
+**Textos que faltam ao copiar ou registrar** (`atTextosCompletar`): os que estão vazios são gerados na hora; os escritos à mão ficam. Se algum continuar vazio, o painel diz qual coluna vai em branco e pergunta. "Pedido" e "A partir de qual parcela" gerados acompanham as mudanças do acordo; o texto escrito à mão, não.
 
 A frase "Acordo Realizado" é idêntica à gerada na v11.38 (regressão validada com 14 casos).
 
@@ -88,6 +92,8 @@ A frase "Acordo Realizado" é idêntica à gerada na v11.38 (regressão validada
 ---
 
 ## Plano de parcelas (Renegociação)
+
+**Acordo mudou depois de montar as parcelas:** as linhas não mudam sozinhas, porque podem ter sido editadas. O painel avisa, oferece montar de novo e não deixa copiar nem registrar as antigas. Voltando o acordo ao que era, o aviso some.
 
 **Fonte única (26/11/2026):** a entrada, a data da entrada, a quantidade e o valor das parcelas do plano vêm sempre do bloco **Acordo**. Na Renegociação (`entrada`) vêm do **liberado pelo sistema** (vazio = solicitado). **A entrada conta dentro da quantidade de parcelas (04/12/2026):** com Valor da entrada ou Data da entrada, N parcelas = entrada + N−1 (18 parcelas = 18 linhas, `01/18` a `18/18`). A entrada vale o Valor da entrada; sem ele, o valor das parcelas. As outras N−1 começam na **Data do vencimento**. A Data do vencimento liberada vira o 1º vencimento das parcelas. Sem valor ou quantidade, o aviso aponta "Valor das parcelas / Quantidade de parcelas (solicitado ou liberado pelo sistema)". `atPlanoCampos` copia esses valores para `plano_entrada_valor`, `plano_entrada_data`, `plano_qtd` e `plano_valor`, que não aparecem mais na tela (`AT_PLANO_TELA`). No bloco Renegociação ficam só a **Periodicidade** e o **1º vencimento das parcelas**, sugerido pela Data renegociação e pelo Dia de vencimento; o que for digitado à mão nesses dois fica. Para mudar uma parcela específica, edite a linha na tabela depois de "Montar parcelas". Sem quantidade ou valor, a mensagem aponta os campos do bloco Acordo.
 
@@ -188,6 +194,10 @@ Grupo **"Débito atualizado (calculadora)"** (`#mf-at-g-debito`, `data-grupo="at
 
 ## Aplicar cliente atual
 
+**Trocar de cliente não mistura dados.** Se a ficha é de outro cliente, ou de outra proposta dele (compara proposta, senão CPF, senão nome), o painel pergunta e apaga **tudo** do anterior antes de preencher: acordo, valores, parcelas, telefone, textos e calculadora. Vale para "Aplicar cliente atual" e "Usar em: Atendimento" em qualquer tela. "Não" deixa a ficha como estava. Aplicar o mesmo cliente de novo mantém o que foi digitado à mão.
+
+**Contrato do CAC diferente da proposta:** quando a data do contrato lido no CAC não bate com a da proposta, a cobrança não entra sozinha na ficha: o painel mostra os dois e pergunta (ver `07-cac.md`).
+
 `atAplicarCliente()` — preenche a ficha com os dados da Busca de cliente ativa: Proposta, Nome, CPF, IMEI, Data da proposta, Filial, Atendente, Valor da parcela, FPD, Parcelas em atraso, Dias de atraso, Vencimento mais antigo e Parcela atual (e "A partir da parcela", se vazio). **05/12/2026:** também Vencimentos do contrato (`vencimento_contrato`, 1ª a última) e **Parcelas em atraso (números)** (`parcelas_atraso_lista`): só as vencidas e não pagas da tabela de parcelas da CAC (dias de atraso > 0 e saldo em aberto), em faixas (`atFaixasParcelas`): `2 a 5, 7 e 9 a 12` — parcela pulada (paga ou em dia) fica de fora da faixa. **Condições sugeridas da Renegociação (05/12/2026):** com a modalidade Renegociação (fora da aba Mensagens), preenche **só os campos vazios** de "O que o cliente solicitou": Valor das parcelas e Valor da entrada = valor atual da parcela; Data da entrada = hoje; Quantidade de parcelas sugerida = parcelas que faltam pagar no contrato (saldo em aberto na tabela da CAC); Data do vencimento = próximo mês, no dia de vencimento do contrato (da 1ª data de "Vencimentos do contrato"). O que foi digitado nunca é sobrescrito, tudo continua editável, e as condições liberadas copiam as solicitadas até serem alteradas. A mensagem do "Aplicar" avisa para revisar. Outras modalidades não recebem sugestão. **"A partir da parcela" (`parcela_inicial`) = última parcela vencida do contrato** (`ultimaVencida`: a de maior número com dias de atraso > 0 e saldo em aberto, calculada em `cacCalcular`); sem parcela vencida, a 1ª em aberto (`parcelaAtual`). Corrigido em 20/11/2026 (antes era sempre a 1ª em aberto). **Regra confirmada pelo responsável em 05/12/2026:** o campo, agora chamado "A partir de qual parcela o cliente pediu acordo?", continua vindo como a **última** parcela vencida (ex.: atraso 2 a 12 → 12; coluna P "A partir da 12°"); pode ser alterado à mão. Esse valor alimenta a Abrangência da **Mensagem p/ grupo** ("a partir da parcela N") e o campo "A partir de qual parcela" dos Textos da planilha. Pergunta antes de substituir o que já foi digitado. O campo Número de contato **nunca** é preenchido automaticamente.
 
 O botão existe em Negociação, Renegociação e Mensagens (`#mf-at-aplicar` / `#mf-ng-aplicar`) e **fica na tela em que foi clicado**. Em Mensagens, campo com rótulo próprio no modelo (`rotulos`) não é preenchido pela proposta. Desbloqueios tem botão próprio (`#mf-at-desb-aplicar`).
@@ -225,8 +235,8 @@ O fluxo tem duas etapas e cada uma fica num lugar só:
    - Extras na caixa, só nas etapas do cliente: Tratamento (Senhor/Senhora), Validade (dias úteis, padrão 5) e Incluir conta TED (padrão: marcado se há banco/conta em Configurações). Ficam em `ngValores`.
    - Copiar a mensagem só registra o Fôlego automaticamente (`atFolegoAuto`) na etapa do grupo, como antes. A aba Mensagens continua igual.
    - **"Acordo Realizado" automático** (Textos da planilha, mesma branch, 04/12/2026): refeito a cada digitação no Atendimento, ao trocar o Resultado e ao aplicar o cliente (`ngAcordoAuto`), com as condições **liberadas pelo sistema** (aceitas; vazias = solicitadas — `frases().acordo` da modalidade). Faltando dado obrigatório = em branco. Editado à mão, deixa de ser sobrescrito até "Gerar textos", "Novo atendimento", "Novo texto" ou "Limpar campos". O "Pedido do cliente" continua pelo botão.
-   - **Antecipação de parcela (aba Mensagens)** (v13.52.0, 03/12/2026): em Condições, chave **"Várias parcelas"** (`antecipa_varias`, estilo switch: `switch: true` em `NG_CAMPOS` → classe `mf-switch`). Parcela(s) digitada(s) à mão (`3` ou `3 a 12`) → "3°" / "3° a 12°" (`parcela_antecipada_txt`; outro texto fica como digitado). Vencimento original = seletor de data; com várias parcelas aparece também a última (`vencimento_final`) e o texto sai "08/01/2027 a 08/10/2027" (`vencimento_original_txt`). Linhas "Parcela(s) antecipada(s)" e "Vencimento original da parcela"; o resto do texto não mudou.
-   - **Preenchimento automático pelo CAC** (v13.52.0): quando a busca do topo termina de juntar o CAC (`bsJuntarCac`) e o Atendimento está vazio (o responsável padrão não conta), `atAplicarCliente(true)` preenche sozinho, sem trocar de aba. Com dados digitados, nada muda (usar "Aplicar cliente atual"). O card **Acordo** passa a receber do CAC, só se vazios: **Parcela(s) negociada(s)** = parcela atual (1ª em aberto) e **Vencimento da parcela negociada** = vencimento dela (`vencParcelaAtual`, novo em `cacCalcular`, também exibido na Busca). Valor original da parcela, parcelas em atraso, vencimentos do contrato e "A partir da parcela" já vinham. Valores do acordo (pago agora, total com juros, restante) continuam digitados.
+   - **Antecipação de parcela (aba Mensagens)** (v13.52.0, 03/12/2026): em Condições, chave **"Várias parcelas"** (`antecipa_varias`, estilo switch: `switch: true` em `NG_CAMPOS` → classe `mf-switch`). Parcela(s) digitada(s) à mão (`3` ou `3 a 12`) → "3°" / "3° a 12°" (`parcela_antecipada_txt`; outro texto fica como digitado). Vencimento original = seletor de data; com várias parcelas aparece também a última (`vencimento_final`) e o texto sai "08/01/2027 a 08/10/2027" (`vencimento_original_txt`). **Texto pela quantidade (31/12/2026):** com uma parcela, a linha é "Parcela antecipada" e o texto diz "para a antecipação de apenas uma parcela". Com a chave ligada, ou mais de uma parcela digitada (`3 a 12`, `3 e 4`), a linha é "Parcelas antecipadas" e o texto continua "para a quitação antecipada do contrato" (`antecipa_rotulo` e `antecipa_motivo`, calculados). "Sr." ou "Sra." segue o campo Tratamento (`tratamento_abrev`). Quem personalizou este modelo em Configurações continua com o próprio texto.
+   - **Preenchimento automático pelo CAC** (v13.52.0): quando a busca do topo termina de juntar o CAC (`bsJuntarCac`) e o Atendimento está vazio (o responsável e a data de hoje no contato, que o painel preenche sozinho, não contam), `atAplicarCliente(true)` preenche sozinho, sem trocar de aba. Com dados digitados, nada muda (usar "Aplicar cliente atual"). O card **Acordo** passa a receber do CAC, só se vazios: **Parcela(s) negociada(s)** = parcela atual (1ª em aberto) e **Vencimento da parcela negociada** = vencimento dela (`vencParcelaAtual`, novo em `cacCalcular`, também exibido na Busca). Valor original da parcela, parcelas em atraso, vencimentos do contrato e "A partir da parcela" já vinham. Valores do acordo (pago agora, total com juros, restante) continuam digitados.
 2. **Cliente — aba Mensagens** ("Mensagens para o cliente"). Só os retornos ao cliente, enviados **depois** de validar no grupo (`NG_MODELOS`), **um por modalidade** + Antecipação: Retorno ao cliente — Renegociação, Retorno ao cliente — Campanha do Fôlego, Antecipação de parcela. (28/11/2026: saiu o "Retorno do setor" genérico; o seletor escondido `#mf-ng-modalidade`, que só guarda as opções da Modalidade do Atendimento, foi posto dentro de um `div` com `display:none !important`, porque a página do ER podia mostrá-lo como um segundo seletor.)
 - **A aba Mensagens segue a modalidade feita na Negociação** (`atTrocar`): ao abrir a aba, se a Campanha do Fôlego tem o valor pago preenchido, abre em Retorno do Fôlego; se a Renegociação tem a quantidade de parcelas (aceita ou solicitada), abre em Retorno da Renegociação. Os valores já aparecem porque os modelos usam as mesmas chaves da modalidade e `ngValores` é compartilhado entre as abas (só em memória). PIX Automático ainda não tem retorno ao cliente.
 - **Retorno ao cliente — Renegociação** (chave `retornoPix`, mantida; antes "Retorno do setor — Instruções de pagamento"; texto de 20/11/2026): "Quantidade de parcelas", "Valor" e "Data do primeiro vencimento após a entrada", PIX/TED (Configurações > Gerador de negociações), comprovante, validade em dias úteis e próximo vencimento (= a mesma data). Desde 28/11/2026 usa as **condições aceitas** da Renegociação (`aceita_quantidade_parcelas`, `aceita_valor_parcela`, `aceita_proximo_vencimento`); vazias = as solicitadas (regra geral de `NG_ACEITAS` em `ngValor`). Ainda não mostra o valor da entrada específica (pendência P3.7-B).
@@ -284,7 +294,9 @@ Obrigatórios para copiar e para a mensagem (`AT_BAIXA_OBRIG`): Proposta, Nome, 
 |---|---|
 | `atBloco(sel, campos)` | Renderiza um bloco de campos na interface |
 | `atDesenhar()` | Monta toda a interface do Atendimento |
-| `atTrocar(ctx)` | Alterna entre Negociação e Renegociação |
+| `atTrocar(ctx)` | Troca entre as cinco telas do Atendimento |
+| `atLimparTela(campos)` | "Novo desbloqueio" e "Nova baixa": limpa os campos da tela; os dados do cliente só saem se não houver acordo dele em andamento |
+| `atTextosCompletar()` | Gera os textos vazios antes de copiar ou registrar e diz quais continuam em branco |
 | `atSomarMeses(iso, n)` | Soma N meses a uma data ISO (respeitando últimos dias do mês) |
 | `atPlanoCampos()` | Retorna os campos do plano de parcelas |
 | `atValidar()` | Valida campos obrigatórios antes de registrar |
@@ -295,10 +307,10 @@ Obrigatórios para copiar e para a mensagem (`AT_BAIXA_OBRIG`): Proposta, Nome, 
 | `atDebTrazer(tudo)` / `atDebLimpar()` | Preenche a calculadora com a ficha (Cobrança) / limpa o cálculo |
 | `atDebDesenhar(r)` / `atDebResumo(r)` | Tabela do débito / texto do "Copiar resumo" |
 | `ngValor(k)` | Lê o valor atual de um campo do formulário |
-| `ngMontar(modelo)` | Monta a interface do modelo selecionado |
+| `ngMontar(modelo)` | Monta o texto da mensagem: troca as variáveis do modelo pelos valores e tira as linhas vazias |
 | `ngDesenharCampos()` | Renderiza os campos da modalidade ativa |
 | `ngCampoEl(c, rot, obrig)` | Cria o elemento HTML de um campo |
 | `ngBlocosNova(grade, m)` | Organiza campos em blocos na Nova UI |
 | `ngMostrarDependentes()` | Mostra/oculta campos dependentes da modalidade |
-| `ngSaldoHook()` | Atualiza o saldo (total − pago) na Campanha do Fôlego (`valor_total_juros`) e no retorno do Fôlego (`valor_total_juros` − `valor_entrada`, via `saldoPago`) |
+| `ngSaldoHook()` | Atualiza o saldo (total − pago) na Campanha do Fôlego (`valor_total_juros`) e no retorno do Fôlego, com o mesmo `valor_pago_parcial`. Pago maior que o total: apaga o restante e marca o erro |
 | `ngFaltando()` | Lista campos obrigatórios não preenchidos |

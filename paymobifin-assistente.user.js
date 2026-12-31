@@ -36,7 +36,8 @@
   const CONFIG = {
     TEMPO_MAX: 120,         // s máximos por proposta (janela principal)
     MARGEM: 8,              // s: o iframe encerra sozinho antes do limite acima
-    ESPERA_ARVORE: 25,      // s esperando o ID/árvore aparecer no iframe
+    ESPERA_ARVORE: 60,      // s esperando o ID/árvore aparecer no iframe (passou disso: avisa a coleta, que segue para a próxima)
+    ESPERA_REPROV: 4,       // s: Reprovadas, espera a mensagem de reprovação e o crédito aparecerem depois do cartão
     CAMINHO_SEG: 35,        // s máximos para abrir cada caminho da árvore até o dado
     SCORE_SEG: 30,          // s máximos para o caminho do score + exploração dos filhos
     BUSCA_SEG: 25,          // s máximos para cada caminho depois de uma pesquisa (plano B) (antes 15: faltava tempo, ex.: 4677)
@@ -56,8 +57,9 @@
     POLL_PRINCIPAL: 100,    // ms entre verificações na janela principal
     PAUSA: 100,             // ms entre propostas
     TIMEOUT_REDE: 30,       // s máximos do fetch da página do motor
+    GUARDA_DIAS: 30,        // dias que a coleta, os timers encerrados e as cópias da troca de formato ficam guardados no navegador
     BATIDA: 5,              // s: tempo para considerar que a coleta de outra aba ainda está viva
-    CORTE_SCORE: 390,       // reprova se score < 390
+
     CORTE_VALOR: 4000,      // reprova se valor de restrições > 4000
     CORTE_QTD: 10,          // reprova se quantidade de restrições > 10
     // Política por faixa de risco (score): limites de valor e quantidade de restritivos de cada faixa (tabela da equipe,
@@ -138,7 +140,7 @@
       ['35316884', 'X6895', 'Infinix Hot 70', 2100, 2300, 2200, 1760],
       ['86309708', 'RMX5366', 'C100x 128 GB', 1999, 2299, 2149, 1719.2],
       ['86183608', 'RMX5366', 'C100X 256 GB', 2499, 2699, 2599, 2079.2],
-      ['86418806', 'RMX3890', 'Realme C67', 1499, 1799, 1799, 1439.2],
+      ['86418806', 'RMX3890', 'Realme C67', 1499, 1799, 1649, 1319.2],
     ],
     VAZIAS_APOS_ID: 3,     // colunas entre a Proposta e a Qtd Restritivos (Nome, CPF, IMEI)
     TIMEOUT_CCB: 20,        // s máximos esperando cada resposta do sistema no download de CCB
@@ -150,7 +152,7 @@
     // Acesso ao APP (Boleto+) no relatório de Efetivadas: o site paymobi.com.br aberto e logado responde ao ER
     BP_POLL: 1000,          // ms: o site da Paymobi confere se o ER pediu consulta
     BP_BATIDA: 10,          // s entre os "estou aberto" do site da Paymobi
-    BP_VIVO: 35,            // s sem batida do site: considera o site fechado (não espera resposta)
+    BP_VIVO: 75,            // s sem batida do site: considera o site fechado (não espera resposta). Aba escondida pode bater só 1 vez por minuto
     BP_ESPERA: 20,          // s máximos esperando a resposta de cada consulta do Boleto+
     ER_BASE_RECONFERIR: 5,  // s depois de abrir o ER para gravar de novo o endereço do ER (usado pelo RD Atendimento)
     RD_BOTAO_MS: 700,       // ms entre conferências da posição do botão "Analisar (IA)" no topo do atendimento
@@ -168,12 +170,19 @@
     CCB_VIS_PAUSA_MS: 150,  // ms entre uma proposta e outra ao contar as CCBs assinadas na visualização (não sobrecarrega o ER)
     PD_PAUSA_MS: 150,       // ms entre um detalhe e outro no Relatório de Pendências (não sobrecarrega o ER)
     PF_PAUSA_MS: 300,       // ms entre um cliente e outro ao adicionar CPFs colados na lista PEFIN (não sobrecarrega o ER)
+    PF_NOME_MAX: 15,        // propostas com o mesmo nome que a PEFIN confere uma a uma (CPF); passou disso, pede o CPF
+    CAC_DIAS_CONTRATO: 10,  // dias que a data do contrato no CAC pode passar da data da proposta e ainda ser o mesmo negócio
+    ABA_OCUPADA_CONFERE_MS: 2000, // ms entre conferências do que esta aba do ER tem aberto (para a troca de conta não derrubar)
+    ABA_OCUPADA_RENOVA_S: 30, // s entre os avisos "ainda estou ocupada" de uma aba
+    ABA_OCUPADA_S: 90,      // s sem aviso: a aba é dada como fechada (escondida, o navegador deixa a página até 1 min sem rodar)
     RD_PAUSA_IA: 4000,      // ms entre uma conversa e outra na análise (respeita o limite do plano grátis do Gemini)
     RD_TIMEOUT_IA: 45,      // s máximos esperando cada resposta do Gemini
     RD_ESPERA_LIMITE: 20,   // s de espera quando o Gemini avisa limite de uso (HTTP 429), antes de tentar de novo
     RD_ESPERA_FALHA: 5,     // s de espera quando o Gemini não responde ou está sobrecarregado, antes de tentar de novo
     RD_TENTATIVAS_IA: 3,    // tentativas por conversa (limite de uso, sem resposta ou servidor sobrecarregado)
     RD_FALHAS_SEGUIDAS: 2,  // conversas seguidas sem resposta do Gemini para parar a análise
+    RD_DESCANSO_MODELO: 3,  // min que um modelo do Gemini sem resposta fica de fora antes de ser tentado de novo
+    RD_DESCANSO_DIARIO: 60, // min de fora quando o limite diário do modelo acabou ou a chave não tem acesso a ele
     RD_MAX_MENSAGENS: 60,   // últimas mensagens da conversa enviadas para a análise
     RD_MAX_CARACTERES: 9000, // tamanho máximo do texto da conversa enviado para a análise
     // Parcela Já: "Preencher pela conversa"
@@ -220,9 +229,18 @@
   const erSemSessao = t => /id=["']?frmLogin|id=["']?txtSenha|function\s+ReiniciaSistema|refa\S{1,8}a seu login/i.test(t || '');
   const SESSAO_EXPIRADA = 'sessão do ER expirada';
 
+  // célula que a planilha leria como fórmula (nome ou observação que começa com = + - @): um espaço na frente a mantém como texto
+  const semFormula = s => (/^[=+\-@]/.test(s) && !/^[+-]?[\d.,%\s]+$/.test(s) ? ' ' + s : s);
+  // Diagnóstico e console: diz só SE o dado foi lido, nunca o que é (CPF, nome, renda, e-mail...)
+  const soSeTem = d => (d ? Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v == null || v === 'não tem' ? 'não tem' : v === '' || v === 'vazio' ? 'vazio' : 'tem'])) : null);
+
   /* ---- Leitura do CAC e contas de parcela: usadas pelo painel do ER e pelo painel Parcela Já no RD ----
      Só recebem texto ou documento e devolvem dados: não fazem requisição nem tocam na tela. */
   /* rn:puro:inicio (testadas em tests/cac.test.mjs) */
+  /* Histórico de acordos: quanto o registro fica depois da última alteração (painel do ER e Parcela Já). O Fôlego fica 60 dias, em aberto ou
+     concluído: se o concluído saísse antes, um computador que ficou desligado traria de volta o mesmo acordo como "em aberto". */
+  const HS_DIAS = 30, HS_DIAS_FOLEGO = 60;
+  const hsPrazo = r => (r && r.modalidade === 'folego' ? HS_DIAS_FOLEGO : HS_DIAS) * 864e5;
   const ngCentavos = t => {
     let s = String(t == null ? '' : t).replace(/R\$|\s/g, '');
     if (!s) return null;
@@ -265,6 +283,33 @@
         dataPg: cacIsoDe(td[c.dpg]), valorPg: cacNum(td[c.vpg]), situacao: td[c.sit] || '' };
     }).filter(p => p.num > 0);
   }
+  // parcela ainda devida: a mesma regra em todo lugar. Sem o saldo informado, vale a situação
+  const cacAberta = p => (p.saldo == null ? !/liquid/i.test(p.situacao || '') : p.saldo > 0);
+  // atraso do contrato: só parcelas em aberto contam (a paga com atraso continua mostrando os dias no ER)
+  const cacAtraso = ps => Math.max(0, ...(ps || []).filter(cacAberta).map(p => p.dias || 0));
+  /* Qual contrato do CAC é o da proposta aberta. lista: [{ data: 'dd/mm/aaaa', proposta, atraso }]; ref: { proposta, data }; dias: quanto
+     a data do contrato pode passar da data da proposta. Pelo nº da proposta, quando o CAC informa; senão, pela data mais próxima.
+     Volta { i, motivo }: '' = é o da proposta (ou não há proposta para comparar) · 'data' = nenhum bate · 'empate' = mais de um bate ·
+     'semData' = o CAC não informou a data. Sem um que bata, i é o mais atrasado. */
+  function cacContratoDaProposta(lista, ref, dias) {
+    const dia = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? Date.UTC(+m[3], m[2] - 1, +m[1]) / 864e5 : null; };
+    const pior = l => l.reduce((a, b) => (b.atraso > a.atraso ? b : a)).i;
+    const todos = (lista || []).map((c, i) => ({ ...c, i })), n = String((ref && ref.proposta) || ''), d = dia(ref && ref.data);
+    if (!todos.length) return { i: -1, motivo: '' };
+    if (!n && d == null) return { i: pior(todos), motivo: '' };
+    const porNumero = todos.filter(c => n && c.proposta === n);
+    if (porNumero.length) return { i: pior(porNumero), motivo: '' };
+    const comData = todos.filter(c => !c.proposta && dia(c.data) != null).map(c => ({ ...c, dif: dia(c.data) - d }));
+    if (d == null || (!comData.length && todos.every(c => !c.proposta))) return { i: pior(todos), motivo: 'semData' };
+    const perto = comData.filter(c => c.dif >= -1 && c.dif <= dias), menor = Math.min(...perto.map(c => Math.abs(c.dif))), iguais = perto.filter(c => Math.abs(c.dif) === menor);
+    return iguais.length ? { i: pior(iguais), motivo: iguais.length > 1 ? 'empate' : '' } : { i: pior(todos), motivo: 'data' };
+  }
+  const cacAvisoContrato = (motivo, contrato, ref) => {
+    const qual = 'O contrato ' + (contrato.id || 'do CAC') + (contrato.data ? ' é de ' + contrato.data : ''), prop = 'a proposta ' + ((ref && ref.proposta) || 'aberta') + (ref && ref.data ? ' é de ' + ref.data : '');
+    return motivo === 'data' ? qual + ' e ' + prop + ': podem não ser o mesmo negócio. Confira no CAC antes de usar valores, atraso e parcelas.'
+      : motivo === 'empate' ? 'Há mais de um contrato com a data da proposta ' + ((ref && ref.proposta) || 'aberta') + '. Usei o ' + contrato.id + ': confira no CAC se é o certo.'
+        : motivo === 'semData' ? 'Não deu para conferir se o contrato ' + contrato.id + ' é o da proposta ' + ((ref && ref.proposta) || 'aberta') + ' (falta a data).' : '';
+  };
   // campos da aba Negociação a partir do que veio do CAC (cada um com a origem)
   function cacCalcular(row, posicao, det, parcelas) {
     const f = {}, src = {};
@@ -283,13 +328,13 @@
       const hoje = lbHoje();
       const p1 = parcelas.find(p => p.num === 1) || parcelas[0];
       if (p1.valor != null) put('valorParcela', ngReais(p1.valor), 'Parcelas (valor da parcela ' + p1.num + ')');
-      const atraso = parcelas.filter(p => p.dias > 0 && (p.saldo == null || p.saldo > 0));
+      const atraso = parcelas.filter(p => p.dias > 0 && cacAberta(p));
       put('parcelasAtraso', String(atraso.length), 'Parcelas (dias de atraso > 0 e saldo em aberto)');
       put('diasAtraso', String(atraso.length ? Math.max(...atraso.map(p => p.dias)) : 0), 'Parcelas (maior "Dias Atraso")');
       const antigo = atraso.map(p => p.venc).filter(Boolean).sort()[0];
       if (antigo) put('vencMaisAntigo', ngData(antigo), 'Parcelas (vencimento mais antigo em atraso)');
       // parcela atual = a de menor número ainda em aberto (saldo > 0); total = Prazo do contrato
-      const aberta = parcelas.filter(p => p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0).sort((a, b) => a.num - b.num)[0];
+      const aberta = parcelas.filter(cacAberta).sort((a, b) => a.num - b.num)[0];
       if (aberta) put('parcelaAtual', String(aberta.num), 'Parcelas (1ª parcela com saldo em aberto)');
       if (aberta && aberta.venc) put('vencParcelaAtual', ngData(aberta.venc), 'Parcelas (vencimento da parcela ' + aberta.num + ')');
       // última parcela vencida = a de MAIOR número já vencida e não paga (dias de atraso > 0 e saldo em aberto); vai para "A partir da parcela"
@@ -298,8 +343,7 @@
       if (atraso.length) put('ultimaVencida', String(Math.max(...atraso.map(p => p.num))), 'Parcelas (maior número com dias de atraso > 0 e saldo em aberto)');
       // FPD: a 1ª parcela venceu e não foi paga integralmente
       if (p1.num === 1 && p1.venc) {
-        const naoPaga = p1.saldo == null ? !/liquid/i.test(p1.situacao) : p1.saldo > 0;
-        put('fpd', p1.venc < hoje && naoPaga ? 'SIM' : 'NÃO', 'Parcela 1 (' + (p1.situacao || 'sem situação') + ', saldo ' + (p1.saldo != null ? ngReais(p1.saldo) : '?') + ')');
+        put('fpd', p1.venc < hoje && cacAberta(p1) ? 'SIM' : 'NÃO', 'Parcela 1 (' + (p1.situacao || 'sem situação') + ', saldo ' + (p1.saldo != null ? ngReais(p1.saldo) : '?') + ')');
       }
     }
     return { campos: f, origem: src };
@@ -460,11 +504,11 @@
     }
     return react.ok ? react.lista : null;
   }
-  // nº de filhos de um nó segundo a memória da árvore (null = não sabe)
+  // nº de filhos de um nó segundo a memória da árvore (null = não sabe). Nós iguais em fluxos diferentes: vale o que tem mais
   const filhosReact = (txt, d) => {
     if (!react.ok || !react.bruta) return null;
-    const n = react.bruta.find(x => x.d === d && x.t === txt);
-    return n ? n.filhos : null;
+    const n = react.bruta.filter(x => x.d === d && x.t === txt);
+    return n.length ? Math.max(...n.map(x => x.filhos)) : null;
   };
   // só o bloco "Fluxos P1" (quando existe); sem ele (ex.: fluxos_reanalise), a árvore toda
   const soP1 = lista => {
@@ -516,7 +560,7 @@
       const m = marcas.find(x => new RegExp('P' + n + '\\b', 'i').test(x.nome));
       return m ? todos.slice(m.ini, m.fim) : [];
     };
-    const p1 = bloco(1), p2 = bloco(2);
+    const p1 = bloco(1);
 
     // Restritivos: tenta com âncora calculaRisco; sem a âncora na janela, lê pelo nome do campo
     // (QuantidadeRestritivos / ValorRestritivos não se confundem com FonteQuantidade... pois a regex começa no início);
@@ -543,11 +587,8 @@
       num(valor(todos, 'valorScore', 'scoreCadastroPositivo')) ??
       num(valor(todos, 'score', 'scoreCadastroPositivo')) ??
       num(valor(todos, 'quantidadeTotal', 'scoreCadastroPositivo'));   // o resumo do SPC repete o score (ex.: 788, 351)
-    const consultas = num(
-      valor(p2, 'quantidadeTotal', 'consultaRealizada') ??
-      valor(todos, 'quantidadeTotal', 'consultaRealizada') ??
-      valor(p1, 'quantidadeTotal', 'consultaRealizada')
-    );
+    // Consultas: as da análise de crédito (P1), a mesma de onde saem o score e os restritivos. O P2 confere documentos e contato
+    const consultas = num(valor(p1, 'quantidadeTotal', 'consultaRealizada') ?? valor(todos, 'quantidadeTotal', 'consultaRealizada'));
     // CPF: nó "Cpf: 12345678901" logo abaixo da execução do fluxo (só aceita 11 dígitos)
     const cpfDig = String(valor(todos, 'Cpf') || '').replace(/\D/g, '');
     const cpf = cpfDig.length === 11 ? cpfDig : null;
@@ -581,6 +622,13 @@
     const m = String(texto || '').match(new RegExp(rotulo + '\\s*:\\s*([^:]*?)(?=\\s*(?:Fluxo processado|CPF|Data de nascimento|Renda informada|ID da proposta|Pol[ií]tica|Nome do cliente)\\s*:|$)', 'i'));
     return m && m[1].trim() ? m[1].trim() : null;
   }
+
+  // Mensagens de reprovação do cartão, uma por motivo: "(P1) Reprovar: ... (atual=R$1300)", "... (score=351)", "... (atual: R$1360, 1, 0)".
+  // Cada uma acaba no próprio "(atual...)" ou antes da mensagem seguinte; sem nenhum dos dois por perto, é texto solto da página: fica fora
+  const motivosDoTexto = texto => [...new Set((texto.match(/\(P\d+\)\s*Reprovar\s*:(?:(?!\((?:P\d+|Rean[áa]lise)\)).){0,260}/gi) || []).map(t => {
+    const fim = t.match(/^.*?\((?:atual|score|situa[çc][ãa]o)\s*[=:][^)]*\)/i) || t.match(/^.{0,170}?(?=\s*Exibir|\s*$)/i);
+    return fim ? fim[0].trim() : '';
+  }).filter(Boolean))].join(' ¦ ');
 
   function extrair() {
     const texto = document.body.textContent.replace(/\s+/g, ' ');
@@ -621,13 +669,7 @@
     // Mensagem de reprovação do MobFacil: "(P1) Reprovar: renda inferior a mínima permitida (1621 reais) (atual=R$1300)"
     // null = cartão de resultado ainda não carregou; '' = carregou e não tem mensagem de reprovação
     let reprov = null;
-    if (/Fluxo processado\s*:/i.test(texto)) {
-      // cada motivo termina no "(atual=...)", "(score=...)" ou "(situação=...)" e NUNCA atravessa o motivo seguinte
-      // (antes um motivo de score seguido de um de valor virava uma mensagem só, e o score sem "atual=" se perdia)
-      let ms = texto.match(/\(P\d+\)\s*Reprovar\s*:(?:(?!\(P\d+\)\s*Reprovar).){0,200}?\((?:atual|score|situa[çc][ãa]o)\s*=\s*[^)]*\)/gi);
-      if (!ms) ms = texto.match(/\(P\d+\)\s*Reprovar\s*:.{0,150}?(?=\s*\(P\d+\)|\s*Exibir|\s*$)/gi);
-      reprov = [...new Set((ms || []).map(x => x.trim()))].join(' ¦ ');
-    }
+    if (/Fluxo processado\s*:/i.test(texto)) reprov = motivosDoTexto(texto);
     // reprovada por score: a própria mensagem traz o valor, ex.: "(score=351)"
     if (r.score == null && reprov) {
       const ms = reprov.match(/score\s*=\s*(\d+(?:[.,]\d+)?)/i);
@@ -645,9 +687,10 @@
       if (r[k] != null && (atual[k] == null || (k === 'reprov' && atual[k] === '' && r[k] !== ''))) { atual[k] = r[k]; mudou = true; }
     });
     if (!mudou) return;
+    atual.em = Date.now();   // para o prazo de guarda (ver limparGuardados)
     todos[r.id] = atual;
     GM_setValue('dados', todos);
-    console.log('[PaymobiFin]', r.id, atual);
+    console.log('[PaymobiFin]', r.id, soSeTem(atual));
   }
 
   /* ---------- Analisar proposta: resultado completo do motor, lido na memória da página (sem cliques na árvore) ----------
@@ -831,7 +874,7 @@
         // leitura direta da memória da árvore: ok = usada; nos = quantidade de nós lidos
         memoria: { ok: react.ok, nos: react.nos, motivo: react.motivo },
         animacao: { agora: emMovimento(), destravadas },
-        dadosAteAgora,
+        dadosAteAgora: soSeTem(dadosAteAgora),
         linhas: semToken.filter(n =>
           /restritiv|score|quantidadeTotal|valorTotal|^Fluxos|calculaRisco|pendencia|consultaRealizada|^resumo$|^Exibir|^\d{2}\/\d{2}\/\d{4}|reanalise/i.test(n.t)
         ).slice(0, 60).map(fmt),
@@ -877,6 +920,8 @@
         if (Date.now() - t0 > CONFIG.ESPERA_ARVORE * 1000) {
           iniciado = true; clearInterval(timer);
           snapshot(null, 'não achou ID da proposta ou árvore', null);
+          const vez = GM_getValue('atualId', '');
+          if (vez && window.name === 'mfColeta' + vez) GM_setValue('fim', vez);   // é o iframe da coleta: a fila não espera até o fim do tempo
         }
         return;
       }
@@ -885,14 +930,18 @@
       clearInterval(timer);
       snapshot(r.id, 'começou', null);
 
-      // o iframe encerra sozinho antes de a janela principal desistir
-      const prazo = Date.now() + (CONFIG.TEMPO_MAX - CONFIG.MARGEM) * 1000;
+      // o iframe encerra sozinho antes de a janela principal desistir (conta desde que a página abriu, não desde que a árvore apareceu)
+      const prazo = t0 + (CONFIG.TEMPO_MAX - CONFIG.MARGEM) * 1000;
 
       const lerEGravar = () => {
         const x = extrair();
         if (x && x.id === r.id) salvar(x);
       };
       const dadosAtuais = () => GM_getValue('dados', {})[r.id] || {};
+      const modoAtual = GM_getValue('modo', 'coleta');
+      // Reprovadas: a mensagem basta para a fila andar, mas o relatório lista score, valor e quantidade de restrições
+      const creditoLido = () => { const d = dadosAtuais(); return d.qtd != null && d.val != null && d.score != null; };
+      const pronto = () => completo(dadosAtuais()) && (modoAtual !== 'reprovadas' || creditoLido());
 
       /* A árvore do MobFacil é uma "SANFONA": abrir um nó FECHA os irmãos dele.
          Por isso não dá para abrir tudo de uma vez. Abre-se só o CAMINHO até o dado, lê,
@@ -970,7 +1019,7 @@
         await sleep(150);
         while (Date.now() < limite) {
           lerEGravar();
-          if (completo(dadosAtuais())) return { res: 'completo' };
+          if (pronto()) return { res: 'completo' };
           const s = proximo(passos);
           if (s.estado === 'ok') {
             if (++oks >= 2) return { res: 'ok' };                       // estável: 'ok' duas leituras seguidas
@@ -984,10 +1033,12 @@
             // nó novo (o anterior já abriu): clica logo; o MESMO nó ainda fechado: espera o intervalo longo
             if (Date.now() - ultimoClique >= (chave === ultimaChave ? CONFIG.INTERVALO_CLIQUE : CONFIG.GAP_NOVO_NO) &&
                 !s.no.no.querySelector('.ant-tree-switcher-loading-icon')) {
-              // nó final que não abre depois de alguns cliques = nó vazio (lista sem itens), não é erro.
-              // Se a memória da árvore mostra que ele TEM filhos, não é vazio: continua tentando (evita "0" falso).
-              if (s.passo === ultimoObrig && (cliques[chave] || 0) >= CONFIG.CLIQUES_VAZIO && !(filhosReact(s.no.txt, s.no.d) > 0)) {
-                return { res: 'vazio', nome: s.no.nome.slice(0, 40), passo: s.passo };
+              // nó final que não abre depois de alguns cliques = nó vazio (lista sem itens) ou nó que travou.
+              // Se a memória da árvore mostra que ele TEM filhos, não é vazio: continua tentando. certo = a memória confirma
+              // que não tem nada dentro; sem essa confirmação o dado fica faltando, nunca vira "0".
+              const filhos = filhosReact(s.no.txt, s.no.d);
+              if (s.passo === ultimoObrig && (cliques[chave] || 0) >= CONFIG.CLIQUES_VAZIO && !(filhos > 0)) {
+                return { res: 'vazio', nome: s.no.nome.slice(0, 40), passo: s.passo, certo: filhos === 0 };
               }
               cliques[chave] = (cliques[chave] || 0) + 1;
               if (cliques[chave] > CONFIG.MAX_CLIQUES_NO) return { res: 'travou', nome: s.no.nome.slice(0, 40), passo: s.passo };
@@ -1098,12 +1149,12 @@
           const e = await explorarScore(maxSeg);
           rr = { ...rr, extra: e };
         }
-        if (rr.res === 'vazio') {
+        if (rr.res === 'vazio' && rr.certo) {
           // SPC devolveu a lista vazia: consultaRealizada vazio = 0 consultas; pendenciaFinanceira vazio = 0 restritivos
           if (nome === 'consultas' && /consultarealizada/i.test(rr.nome || '') && GM_getValue('modo', 'coleta') !== 'reprovadas') salvar({ id: r.id, consultas: '0' });
           if (nome === 'pendencia' && /pendenciafinanceira/i.test(rr.nome || '')) salvar({ id: r.id, qtd: '0', val: '0' });
         }
-        const txt = nome + ': ' + rr.res + (rr.extra ? '/' + rr.extra : '') + (rr.nome ? ' em ' + rr.nome : '') + (rr.passo != null ? ' (passo ' + rr.passo + ')' : '');
+        const txt = nome + ': ' + rr.res + (rr.res === 'vazio' && !rr.certo ? ' (não confirmado)' : '') + (rr.extra ? '/' + rr.extra : '') + (rr.nome ? ' em ' + rr.nome : '') + (rr.passo != null ? ' (passo ' + rr.passo + ')' : '');
         log.push(txt);
         snapshot(r.id, 'caminho ' + txt, null);
         return rr;
@@ -1112,7 +1163,6 @@
       // antes de abrir qualquer caminho: a memória da árvore pode já ter tudo
       lerEGravar();
 
-      const modoAtual = GM_getValue('modo', 'coleta');
       // modo "rendas": Renda informada (cartão do resultado) + RendaCalculo (nó da árvore = renda do birô).
       // Não usa os caminhos do SPC: lê o cartão, depois a memória da árvore (sem cliques) e, se ela não servir, pesquisa o nó.
       if (modoAtual === 'rendas') {
@@ -1144,16 +1194,14 @@
         GM_setValue('fim', r.id);
         return;
       }
-      // modo "reprovadas": se o motivo não depende da árvore (renda, idade...), a mensagem do MobFacil basta
+      // modo "reprovadas": o motivo vem da mensagem do MobFacil; score, valor e quantidade de restrições, da memória da página
       if (modoAtual === 'reprovadas') {
-        let rp = dadosAtuais().reprov;
-        for (let i = 0; i < 8 && rp === ''; i++) {   // cartão carregou sem mensagem: dá um tempo para ela aparecer
-          await sleep(500);
-          lerEGravar();
-          rp = dadosAtuais().reprov;
-        }
-        if (rp != null) {   // lida a mensagem (com todos os motivos), não precisa da árvore
-          snapshot(r.id, rp === '' ? 'fim (SEM mensagem de reprovação do MobFacil)' : 'fim (reprovação lida da mensagem, sem árvore)', null);
+        const ate = Math.min(Date.now() + CONFIG.ESPERA_REPROV * 1000, prazo);
+        while (Date.now() < ate && (!dadosAtuais().reprov || !creditoLido())) { await sleep(400); lerEGravar(); }   // o cartão pode carregar antes da mensagem e dos dados
+        const rp = dadosAtuais().reprov;
+        if (rp != null) {
+          if (!creditoLido()) await rodar('risco', CONFIG.CAMINHO_SEG);   // a memória não trouxe: abre o caminho das restrições na árvore
+          snapshot(r.id, 'fim (' + (rp === '' ? 'SEM mensagem de reprovação do MobFacil' : 'reprovação lida da mensagem') + (log.length ? '; ' + log.join(' | ') : '') + ')', null);
           GM_setValue('fim', r.id);
           return;
         }
@@ -1191,9 +1239,10 @@
       if (!completo(d) && d.score == null && !spcTravou && Date.now() < prazo) marcaSPC(await rodar('score', CONFIG.SCORE_SEG));
 
       // 0 consultas SÓ se o caminho chegou em "resultado" aberto, com filhos,
-      // o nó consultaRealizada não existe, e os outros dados já foram lidos.
+      // o nó consultaRealizada não existe (nem na tela, nem na memória da árvore), e os outros dados já foram lidos.
       const x0 = dadosAtuais();
       if (rrCons && x0.consultas == null && rrCons.res === 'ausente' && rrCons.passo === IDX_CONSULTA &&
+          react.ok && !react.lista.some(n => /^consultarealizada$/i.test(n.n)) &&
           rrCons.paiAberto && rrCons.nFilhos > 0 && x0.qtd != null && x0.val != null && x0.score != null) {
         salvar({ id: r.id, consultas: '0' });
       }
@@ -2449,7 +2498,7 @@
               </select>
               <select id="mf-hs-modal"><option value="">Todas as modalidades</option></select>
               <select id="mf-hs-func"><option value="">Todos os funcionários</option></select>
-              <select id="mf-hs-periodo"><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option><option value="1">Hoje</option></select>
+              <select id="mf-hs-periodo"><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias (Fôlego)</option><option value="7">Últimos 7 dias</option><option value="1">Hoje</option></select>
             </div>
             <div id="mf-hs-equipe" class="mf-info" style="margin-top:6px"></div>
             <div id="mf-hs-folego" style="margin-top:8px"></div>
@@ -2596,7 +2645,7 @@
               <button id="mf-eq-importar" class="cinza mf-cheia">Importar backup</button>
             </div>
             <input id="mf-eq-arquivo" type="file" accept=".json,application/json" style="display:none">
-            <div class="mf-info" style="margin-top:6px">A secret e a chave ficam só neste navegador (armazenamento do Tampermonkey); esse armazenamento não é criptografado e elas nunca vão para o código ou o GitHub. As mensagens saem criptografadas com a chave da equipe: o Pusher só repassa, não guarda nem consegue ler. Quem estiver offline recebe o que faltou quando outro funcionário estiver conectado ao mesmo tempo. Registros da equipe ficam 30 dias (lembretes pendentes ficam até serem concluídos).</div>
+            <div class="mf-info" style="margin-top:6px">A secret e a chave ficam só neste navegador (armazenamento do Tampermonkey); esse armazenamento não é criptografado e elas nunca vão para o código ou o GitHub. As mensagens saem criptografadas com a chave da equipe: o Pusher só repassa, não guarda nem consegue ler. Quem estiver offline recebe o que faltou quando outro funcionário estiver conectado ao mesmo tempo. Registros da equipe ficam 30 dias; os da Campanha do Fôlego, 60 (lembretes pendentes ficam até serem concluídos).</div>
           </details>
           <details class="mf-grupo" data-grupo="aparencia" open><summary>Aparência da interface</summary>
             <label class="mf-opc"><input type="radio" name="mf-ui-aparencia" value="nova"><span><b>Nova UI</b><small>Visual moderno, botões principais em destaque, ajuda em ⓘ.</small></span></label>
@@ -2648,6 +2697,19 @@
       if (painel.dataset.ui === 'nova' && painel.dataset.abaAtiva === 'neg' && e.clientX >= r.right - 30 && e.clientY <= r.top + 30) m.classList.add('mf-msg-fechada');
     });
     const idsDaCaixa = () => $('#mf-lista').value.split(/\s+/).filter(Boolean);
+    /* A pergunta do navegador (confirm) segura a página: o que a equipe ou outra aba gravou nesse tempo só chega depois dela. Por isso, a cada
+       resposta a função começa de novo, relendo o que está guardado, e a resposta já dada vale para a mesma pergunta. "fazer" não pode gravar
+       nada antes de perguntar. Sem pergunta, roda direto. */
+    const RELER = {}, ESPERA_RELER = 100;
+    async function comPerguntas(fazer) {
+      const ja = new Map(), pergunta = t => { if (!ja.has(t)) { ja.set(t, confirm(t)); throw RELER; } return ja.get(t); };
+      for (;;) { try { return await fazer(pergunta); } catch (e) { if (e !== RELER) throw e; await sleep(ESPERA_RELER); } }
+    }
+
+    // minimizado: cada aba do navegador tem o seu. O guardado é só o ponto de partida da próxima que abrir (o mesmo vale para 'abaPainel')
+    let minAba = !!GM_getValue('min', false);
+    const minGravar = m => { minAba = m; GM_setValue('min', m); aplicarMin(m); };
+    const abrirPainel = () => { if (minAba) { minGravar(false); trazerParaTela(); } };
 
     /* ---------- abas ---------- */
     const mostrarAba = a => {
@@ -2731,13 +2793,13 @@
     }
     // largura no painel; altura no corpo (a rolagem interna dos módulos continua no mesmo lugar). Minimizado: largura original
     function aplicarTamanho() {
-      const t = GM_getValue('min', false) ? null : tamEfetivo();
+      const t = minAba ? null : tamEfetivo();
       painel.style.width = t ? t.w + 'px' : '';
       painel.classList.toggle('mf-tam-livre', !!t);
       return t;
     }
     function corpoTamanho(top) {
-      const t = GM_getValue('min', false) ? null : tamEfetivo();
+      const t = minAba ? null : tamEfetivo();
       if (!t) { corpo.style.height = ''; return; }
       const hTopo = topo.offsetHeight || 42;
       // sempre dentro da tela: na posição original (ancorada embaixo) e na escolhida
@@ -2761,7 +2823,7 @@
     }
     function tamDefinir(t, msgTxt) {
       if (t) { GM_setValue('tamPainel', t); GM_setValue('tamAmpliado', t); } else GM_deleteValue('tamPainel');
-      if (GM_getValue('min', false)) { GM_setValue('min', false); aplicarMin(false); }
+      if (minAba) minGravar(false);
       ajustarPainel(true);
       if (msgTxt) msg(msgTxt);
     }
@@ -2773,7 +2835,7 @@
     let rz = null, rzQuadro = 0;
     painel.querySelectorAll('.mf-rz').forEach(al => {
       al.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || GM_getValue('min', false) || arraste) return;
+        if (e.button !== 0 || minAba || arraste) return;
         e.preventDefault(); e.stopPropagation();
         let r = painel.getBoundingClientRect();
         if (!painel.style.top) {   // posição original (ancorada embaixo): fixa onde está, para o painel crescer para baixo/direita
@@ -2808,7 +2870,7 @@
     // teclado: setas mudam o tamanho (Shift = passo maior)
     canto.addEventListener('keydown', e => {
       const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
-      if (!d || GM_getValue('min', false)) return;
+      if (!d || minAba) return;
       e.preventDefault();
       const r = painel.getBoundingClientRect(), passo = e.shiftKey ? 60 : 20;
       if (!painel.style.top) { const q = aplicarPosicao({ left: r.left, top: r.top }); if (q) GM_setValue('posPainel', q); }
@@ -2854,6 +2916,8 @@
       $('#mf-par').disabled = !executando;
       $('#mf-cont').disabled = executando || !pend || !total;
       $('#mf-tela').disabled = executando;
+      $('#mf-modo').disabled = executando;   // trocar o relatório mudaria o que está sendo coletado
+      $('#mf-modo').title = executando ? 'Pause ou espere a coleta terminar para trocar de relatório.' : '';
       $('#mf-res').disabled = false;
     }
 
@@ -2877,8 +2941,8 @@
       const q = aplicarPosicao({ left: r.left, top: topo2 });
       if (q) GM_setValue('posPainel', q);
     };
-    $('#mf-min').onclick = () => { const m = !GM_getValue('min', false); GM_setValue('min', m); aplicarMin(m); if (!m) trazerParaTela(); };
-    aplicarMin(GM_getValue('min', false));
+    $('#mf-min').onclick = () => { minGravar(!minAba); if (!minAba) trazerParaTela(); };
+    aplicarMin(minAba);
     let toquesVersao = 0, resetToquesVersao = null;
     $('#mf-versao').addEventListener('click', () => {
       toquesVersao++;
@@ -2951,6 +3015,7 @@
         const ate2 = Date.now() + 10000;
         while (Date.now() < ate2 && PAGINA.jQuery && PAGINA.jQuery.active > 0) await sleep(250);
         msg(tela.nome + ' aberta.');
+        if (t === 'mesa') await mesaAplicarDatas(true);   // quem pediu a tela já lê a lista com as datas do dia
         return true;
       } finally { navOcupado = false; }
     }
@@ -3081,12 +3146,18 @@
       $('#mf-cop').style.display = diario ? 'none' : '';
       $('#mf-cid').style.display = diario || m === 'rendas' ? 'none' : '';
       $('#mf-cfull').style.display = coleta && cfg('auditoriaCompleta') ? '' : 'none';
+      const maisCopias = $('#mf-cop-mais');   // "Mais cópias" só aparece se tiver o que mostrar (no Diário e em Rendas não tem)
+      if (maisCopias) maisCopias.style.display = ['#mf-cid', '#mf-cfull', '#mf-colr'].some(s => $(s).style.display !== 'none') ? '' : 'none';
       // Relatório Diário com a visão geral do dia: canceladas e em digitação entram; só os testes ficam fora (ver motivoFora)
       const ign = cfg('ignorarCanceladasTestes');
       $('#mf-filtro').textContent = !ign ? 'Incluindo canceladas e testes' : diarioTudo() ? 'Incluindo canceladas (sem testes)' : 'Ignorando canceladas e testes';
       $('#mf-filtro').title = ign && diarioTudo() ? 'Relatório Diário: visão geral do dia (Configurações). Entram canceladas e em digitação (CONF CAD); propostas de teste continuam fora.' : '';
     }
-    $('#mf-modo').addEventListener('change', () => { GM_setValue('modo', modo()); atualizarConfigUI(); });
+    $('#mf-modo').addEventListener('change', () => {
+      if (executando || outraAbaRodando()) { $('#mf-modo').value = GM_getValue('modo', 'coleta'); msg('Há uma coleta rodando: pause ou espere terminar para trocar de relatório.'); }
+      else GM_setValue('modo', modo());
+      atualizarConfigUI();
+    });
     const ligarOpcao = (sel, chave) => {
       $(sel).checked = cfg(chave);
       $(sel).addEventListener('change', () => { GM_setValue(chave, $(sel).checked); atualizarConfigUI(); });
@@ -3141,12 +3212,12 @@
       return out;
     }
     // o que fica guardado da tabela (sem o texto da linha inteira)
-    const metaDe = l => ({ id: l.id, sit: l.sit, dh: l.dh, cli: l.cli, ana: l.ana, loja: l.loja, acoes: l.acoes, ind: l.ind, dts: l.dts, prod: l.prod });
+    const metaDe = l => ({ em: Date.now(), id: l.id, sit: l.sit, dh: l.dh, cli: l.cli, ana: l.ana, loja: l.loja, acoes: l.acoes, ind: l.ind, dts: l.dts, prod: l.prod });
 
     const hora = s => (String(s || '').match(/(\d{1,2}:\d{2})\s*$/) || [])[1] || '';
     const lojaNome = s => String(s || '').replace(/^.*?\s-\s/, '').trim();       // "XPANSE NEGOCIOS LTDA - GRAND PLAZA" -> "GRAND PLAZA"
     const titulo = s => s.toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
-    const cel = s => (/[\n\t"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+    const cel = s => { s = semFormula(s); return /[\n\t"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const aNum = v => Number(String(v).replace(',', '.'));
     const moeda = v => {
       const [i, dec] = String(v).split(',');
@@ -3265,7 +3336,7 @@
       if (v && q) motivos.push('Valor e quantidade de restrições acima do limite');
       else if (v) motivos.push('Valor de restrições acima do limite');
       else if (q) motivos.push('Quantidade de restrições acima do limite');
-      if (sc != null && (fxS ? fxS.valor == null : sc < CONFIG.CORTE_SCORE)) motivos.push('Score Baixo');
+      if (fxS && fxS.valor == null) motivos.push('Score Baixo');
       return motivos.join(' / ');
     };
     const fmtAtual = a => (/^R\$/.test(a) && num(a) != null ? moeda(num(a)) : a);
@@ -3289,6 +3360,7 @@
     // Manual/Auto: mesma regra do relatório de Reprovadas (analista MASTER = automática); textos como no modelo
     const manualAuto = mt => {
       if (!mt || !mt.sit) return '';
+      if (semAnalista(mt)) return NA;
       const manual = !!mt.ana && !/master/i.test(mt.ana);
       if (ehReprovada(mt.sit)) return manual || /\bman\b/i.test(mt.sit) ? 'Reprovado manual' : 'Reprovação Automática';
       if ((/efetivad|\bapr\b|aprov/i.test(mt.sit)) && (manual || /\bman\b/i.test(mt.sit))) return 'Aprovado manual';
@@ -3297,6 +3369,17 @@
     // N/A: o campo foi procurado (proposta já processada) e não existe. Vazio: ainda não processada, ou a busca
     // falhou (ex.: a aba Cliente não carregou) — aí aparece em Faltantes com o motivo, em vez de virar N/A.
     const NA = 'N/A';
+    /* Proposta fora da tabela da tela (lista colada): nome, loja e horário são da última vez que ela apareceu na Mesa. A situação pode ter
+       mudado de lá para cá: vale a da página da proposta, lida na coleta. Se mudou, o que era da situação antiga (data, analista, indicador
+       e ações) não vale mais e sai N/A. mudou = isso aconteceu. */
+    const tipoSituacao = s => (/cancelad/i.test(s) ? 'cancelada' : ehConfCad(s) ? 'digitação' : ehReprovada(s) ? 'reprovada' : /efetivad/i.test(s) && !/n[ãa]o\s+efetivad/i.test(s) ? 'efetivada' : /\bapr\b|aprov/i.test(s) ? 'aprovada' : 'pendente');
+    const metaDa = (id, meta, extra) => {
+      const m = meta[id], e = extra[id];
+      if (!m || !e || !e.foraDaTela || !e.situacao || (m.em || 0) > (e.em || 0) || tipoSituacao(e.situacao) === tipoSituacao(m.sit || '')) return m;
+      return { ...m, sit: e.situacao, dts: '', ana: '', ind: '', acoes: '', mudou: true };
+    };
+    // decidida depois da última leitura da Mesa: sem o analista, não dá para saber se foi manual ou automática ("MAN" na situação diz)
+    const semAnalista = mt => !!mt.mudou && !/\bman\b/i.test(mt.sit) && (ehReprovada(mt.sit) || /efetivad|\bapr\b|aprov/i.test(mt.sit));
     function linhaCompleta(id, d, mt, e, processada) {
       d = d || {}; mt = mt || null; e = e || {};
       const m = mt || {};
@@ -3352,7 +3435,9 @@
       const loja = lojaNome(x.loja);
       let cols;
       if (m === 'reprovadas') {
-        const tipo = x.ana && !/master/i.test(x.ana) ? 'Manual' : 'Automática';
+        const tipo = !x.sit && !x.dh ? na('') : x.ana && !/master/i.test(x.ana) ? 'Manual' : 'Automática';   // sem a linha da Mesa não dá para saber
+        // ainda não coletada: motivo e detalhe em branco (N/A é só para o que foi procurado e não existe)
+        if (!d && !processada) return [id, hh, titulo(loja), tipo, '', '', ...(estilo() === 'p2col' ? [''] : [])];
         // uma mensagem por motivo de reprovação (o MobFacil lista TODOS os que falharam, ex.: valor E quantidade)
         // Por proposta: score, valor e quantidade de restrições SEMPRE listados, e o que reprovou marcado com o limite da
         // faixa (tabela da equipe). Motivo = o que reprovou, por extenso. Outro motivo (renda, idade, nome...) vem antes.
@@ -3422,7 +3507,7 @@
 
     /* ---------- detalhe da proposta (Vendedor, Valor, IMEI, Cliente, Situação, contato e entrada) ---------- */
     // "R$ 360,00 (20,00 %)" -> "R$ 360,00" e "20,00%"
-    const dinheiro = t => { const m = String(t || '').match(/R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/); return m ? 'R$ ' + m[1] : null; };
+    const dinheiro = t => { const m = String(t || '').match(/R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/); return m ? 'R$ ' + m[1] : null; };   // com ponto ("1.864,00") ou sem ("1864,00")
     const pctDe = t => {
       const m = String(t || '').match(/\(\s*(\d+(?:[.,]\d+)?)\s*%\s*\)/) || String(t || '').match(/(\d+(?:[.,]\d+)?)\s*%/);
       if (!m) return null;
@@ -3472,7 +3557,8 @@
       if (c.tagName === 'SELECT') { const o = c.querySelector('option[selected]'); return o ? o.textContent.replace(/\s+/g, ' ').trim() : ''; }
       return String(c.getAttribute('value') || c.textContent || '').replace(/\s+/g, ' ').trim();
     };
-    // acha o "rótulo" (ex.: Digitador) e devolve o texto do valor que vem logo depois dele
+    // acha o "rótulo" (ex.: Digitador) e devolve o texto do valor que vem logo depois dele.
+    // Lugar do valor presente e vazio (<dt>Digitador</dt><dd> </dd>) = sem dado: nunca lê o campo seguinte (proposta sem digitador)
     // estrito = com título informado e não encontrado, não procura no resto da página (evita pegar dados de outra seção)
     function acharRotulo(doc, rotulo, depoisDeTitulo, estrito) {
       const todos = [...doc.querySelectorAll('body *')].filter(el => !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName));
@@ -3482,11 +3568,12 @@
         if (tit) cands = cands.filter(c => !tit.contains(c) && (tit.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
         else if (estrito) return null;
       }
+      const enfeite = n => /^(BR|I|IMG|SVG|BUTTON)$/i.test(n.nodeName) && !n.textContent.trim();
       for (const el of cands) {
         let n = el.nextSibling;
-        while (n && ((n.nodeType === 3 && !n.textContent.trim()) || n.nodeName === 'BR')) n = n.nextSibling;
-        let t = textoOuCampo(n);
-        if (!t && el.parentElement) t = textoOuCampo(el.parentElement.nextElementSibling);
+        while (n && ((n.nodeType === 3 && !n.textContent.trim()) || n.nodeType === 8 || enfeite(n))) n = n.nextSibling;
+        if (n && n.nodeName === 'DT') continue;   // <dt> seguido de outro <dt>: sem o valor
+        const t = textoOuCampo(n || (el.parentElement && el.parentElement.nextElementSibling));   // rótulo sozinho na célula: o valor está na célula seguinte
         if (t) return t;
       }
       return null;
@@ -3508,8 +3595,9 @@
         const ctl = new AbortController();
         const tm = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_REDE * 1000);
         try {
-          const html = await (await fetch(raiz + a + id, { credentials: 'include', signal: ctl.signal })).text();
+          const resp = await fetch(raiz + a + id, { credentials: 'include', signal: ctl.signal }), html = await resp.text();
           if (erSemSessao(html)) { expirou = true; info.push(nome + ': erro (sessão expirada)'); continue; }
+          if (resp.status >= 500) { info.push(nome + ': erro HTTP ' + resp.status); continue; }
           const doc = new DOMParser().parseFromString(html, 'text/html');
           docs.push(doc);
           info.push(nome + ': ' + html.length + ' bytes');
@@ -3551,9 +3639,11 @@
       const entradaTxt = primeiroRotulo(docs, ['Valor da Entrada'], t => !!dinheiro(t) || !!pctDe(t));
       const entrada = entradaTxt ? dinheiro(entradaTxt) : null;
       const entradaPct = entradaTxt ? pctDe(entradaTxt) : null;
-      const extra = GM_getValue('extra', {});
-      extra[id] = { vendedor: vendedor || null, valor: valor || null, imei, cliente: cliente || null, situacao: situacao || null,
-        compra, entrada, entradaPct, semDigitador };
+      const extra = GM_getValue('extra', {}), ant = extra[id] || {}, lido = { vendedor, valor, imei, cliente, situacao, compra, entrada, entradaPct };
+      Object.keys(lido).forEach(k => { lido[k] = lido[k] || ant[k] || null; });   // segunda tentativa: não perde o que a primeira leu
+      // detalheErro = alguma página falhou e faltou dado: a coleta lê de novo no Continuar, em vez de dar a proposta como pronta com N/A
+      const detalheErro = info.some(x => /: erro/.test(x)) && ((!lido.vendedor && !semDigitador) || !(lido.compra || lido.valor) || !lido.imei);
+      extra[id] = { ...ant, ...lido, semDigitador, detalheErro, em: Date.now(), foraDaTela: !verificadas().includes(id) };
       GM_setValue('extra', extra);
       const dbg = GM_getValue('extraDbg', {});
       dbg[id] = { paginas: info, achouVendedor: !!vendedor, achouValor: !!valor, achouImei: !!imei, achouCliente: !!cliente, achouSituacao: !!situacao,
@@ -3622,7 +3712,10 @@
       while (Date.now() - ini < CONFIG.BP_ESPERA * 1000) {
         await sleep(CONFIG.BP_POLL / 2);
         const r = GM_getValue('bpResposta', null);
-        if (r && r.id === id) return r.erro ? { erro: r.erro === 'login' ? 'o site da Paymobi está sem login' : r.erro } : { itens: r.itens || {} };
+        if (r && r.id === id) {
+          ['bpPedido', 'bpResposta'].forEach(k => GM_deleteValue(k));   // têm CPF: já foram usados
+          return r.erro ? { erro: r.erro === 'login' ? 'o site da Paymobi está sem login' : r.erro } : { itens: r.itens || {} };
+        }
       }
       return { erro: 'o site da Paymobi não respondeu' };
     }
@@ -3709,12 +3802,13 @@
       const manual = (!!mt.ana && !/master/i.test(mt.ana)) || /\bman\b/i.test(mt.sit);
       if (/cancelad/i.test(mt.sit)) return 'Cancelada';
       if (ehConfCad(mt.sit)) return 'Em digitação';
+      if (semAnalista(mt)) return NA;
       if (ehReprovada(mt.sit)) return manual ? 'Reprovada Manual' : 'Reprovada Automática';
       if (/efetivad|\bapr\b|aprov/i.test(mt.sit)) return manual ? 'Aprovada Manual' : 'Aprovada Automática';   // inclui "06 - APROV MAN"
       return 'Pendente';
     };
     const linhaDiario = (id, mt, processada) => {
-      const v = x => (x ? x : processada && !mt ? NA : '');
+      const v = x => (x ? x : processada && (!mt || mt.mudou) ? NA : '');
       const m = mt || {};
       return [m.acoes || '', id, v(m.sit), m.ind || '', v(m.dh), v(m.dts), v(m.cli), v(m.ana), v(m.prod), v(m.loja), v(statusDiario(mt)), ''];
     };
@@ -3735,25 +3829,24 @@
           (f.length - comValor - na ? ', ' + (f.length - comValor - na) + ' em branco: ignoradas ou ainda não processadas' : '') +
           '). ' + fe.size + ' propostas processadas. Cole na coluna N, na primeira linha da lista (mesma ordem).';
       }
-      emitir(f.map(id => (ig[id] ? ['', id, ...Array(10).fill('')] : linhaDiario(id, meta[id], fe.has(id)))));
+      emitir(f.map(id => (ig[id] ? ['', id, ...Array(10).fill('')] : linhaDiario(id, metaDa(id, meta, extra), fe.has(id)))));
       return 'Linhas copiadas (A–L, ' + f.length + ' propostas). Cole na coluna A. A coluna M (Situação Relatório) não é alterada; ' +
         'depois clique em "Copiar somente valores" e cole na coluna N.';
     }
-    $('#mf-dlin').onclick = () => { atualizarFila(); if (!fila().length) return msg('Não há propostas na fila.'); msg((executando ? 'Cópia PARCIAL. ' : '') + copiarDiario('linhas')); };
-    $('#mf-dval').onclick = () => { atualizarFila(); if (!fila().length) return msg('Não há propostas na fila.'); msg((executando ? 'Cópia PARCIAL. ' : '') + copiarDiario('valores')); };
+    $('#mf-dlin').onclick = () => { atualizarFila(); if (!fila().length) return msg('Não há propostas na fila.'); msg(copiaParcial() + copiarDiario('linhas') + avisoMudou()); };
+    $('#mf-dval').onclick = () => { atualizarFila(); if (!fila().length) return msg('Não há propostas na fila.'); msg(copiaParcial() + copiarDiario('valores')); };
 
     function copiar(comId) {
       const dados = GM_getValue('dados', {});
       const ig = ignoradas();
       if (modo() === 'valortransacao') { copiarDiario('valores'); return false; }
       if (modo() !== 'coleta') {
-        const alinhado = modo() === 'valortransacao';
-        const ids = alinhado ? fila() : fila().filter(id => !ig[id]);
+        const ids = [...new Set(fila())].filter(id => !ig[id]);   // relatório: uma linha por proposta
         const fe = new Set(feitas());
-        emitir(ids.map(id => (ig[id] ? [''] : relatorioCols(modo(), id, dados[id], fe.has(id)))));
+        emitir(ids.map(id => relatorioCols(modo(), id, dados[id], fe.has(id))));
         return false;
       }
-      const usarId = comId !== undefined ? comId : GM_getValue('origem', 'manual') === 'tela';
+      const usarId = !!comId;
       const vazias = Array(CONFIG.VAZIAS_APOS_ID).fill('');   // Nome, CPF, IMEI: entre a Proposta (A) e a coluna E
       const fe = new Set(feitas());
       emitir(fila().map(id => {
@@ -3767,10 +3860,11 @@
     function copiarCompleta() {
       const dados = GM_getValue('dados', {}), meta = GM_getValue('meta', {}), extra = GM_getValue('extra', {}), ig = ignoradas();
       const fe = new Set(feitas());
-      emitir(fila().map(id => (ig[id] ? [id, ...Array(COLUNAS_AUDITORIA.length - 1).fill('')] : linhaCompleta(id, dados[id], meta[id], extra[id], fe.has(id)))));
+      emitir(fila().map(id => (ig[id] ? [id, ...Array(COLUNAS_AUDITORIA.length - 1).fill('')] : linhaCompleta(id, dados[id], metaDa(id, meta, extra), extra[id], fe.has(id)))));
     }
     const AVISO_COMPLETA = 'Copiado no modelo Auditoria 2 Completo (colunas A a R). Cole na coluna A (Proposta), na primeira linha da lista. ' +
-      'Campos que a página da proposta não informar (ex.: telefone, e-mail, entrada, IMEI) vão em branco.';
+      'O que o ER não informar (ex.: entrada, IMEI) sai N/A. Telefone e e-mail ficam em branco só quando a aba Cliente não abriu ou é de outro CPF.';
+    const AVISO_APAGA = ' Atenção: as colunas B, C e D (Nome, CPF e IMEI) vão vazias e apagam o que já estiver escrito nelas. Para não apagar, use "Copiar resultado" e cole na coluna E.';
 
     const avisoCopia = usouId => modo() === 'valortransacao'
       ? (estilo() === 'tsv'
@@ -3780,17 +3874,18 @@
       ? 'Cole na coluna A (Data da proposta), na primeira linha livre. Vão as colunas A–G (a G, % proximidade, vai como valor, não como fórmula).'
       : modo() !== 'coleta'
       ? 'Copiado como ' + FORMATOS[formatoDoModo(modo())].rot + ', na ordem do relatório.'
-      : estilo() !== 'tsv'
-      ? 'Copiado como ' + FORMATOS[formatoDoModo(modo())].rot + '. ' + (usouId ? 'Cole na coluna A.' : 'Cole na coluna E.')
-      : usouId
-      ? 'Cole na coluna A (proposta). Atenção: Nome, CPF e IMEI das linhas coladas serão sobrescritos por células vazias.'
-      : 'Cole na coluna E.';
+      : (estilo() !== 'tsv' ? 'Copiado como ' + FORMATOS[formatoDoModo(modo())].rot + '. ' : '') + (usouId ? 'Cole na coluna A (Proposta).' + AVISO_APAGA : 'Cole na coluna E.');
+    // Reprovadas: o detalhe lista valor e quantidade de restrições; quando o MobFacil não mostrou, sai N/A e a pessoa precisa saber
+    const reprovSemCredito = () => { const d = GM_getValue('dados', {}), ig = ignoradas(), fe = new Set(feitas()); return modo() !== 'reprovadas' ? [] : [...new Set(fila())].filter(id => !ig[id] && fe.has(id) && d[id] && (d[id].val == null || d[id].qtd == null)); };
+    const avisoSemCredito = () => { const l = reprovSemCredito(); return l.length ? '\nSem o valor ou a quantidade de restrições (o MobFacil não mostrou; saiu N/A no detalhe): ' + l.join(', ') : ''; };
+    // situação que mudou desde a última leitura da Mesa (ver metaDa)
+    const avisoMudou = () => { const mt = GM_getValue('meta', {}), ex = GM_getValue('extra', {}), l = [...new Set(fila())].filter(id => (metaDa(id, mt, ex) || {}).mudou); return l.length ? '\nMudaram de situação desde a última leitura da Mesa: ' + l.map(id => id + ' (agora: ' + situacaoLimpa(ex[id].situacao) + ')').join(', ') + '. Para ter a data e o analista, leia a Mesa de novo.' : ''; };
 
     function faltantes() {
       const dados = GM_getValue('dados', {});
       const ex = GM_getValue('extra', {});
       const ig = ignoradas();
-      const ativos = fila().filter(id => !ig[id]);
+      const ativos = [...new Set(fila())].filter(id => !ig[id]);
       const m = modo();
       if (m === 'reprovadas') {
         return ativos.map(id => {
@@ -3831,7 +3926,7 @@
       return ativos.map(id => {
         const f = completo(dados[id]) ? [] : faltaCampos(dados[id]);
         if (full && !meta[id]) f.push('nome/loja/situação (proposta fora da tabela da tela)');
-        if (full && !(ex[id] && ex[id].vendedor)) f.push('vendedor');
+        if (full && !temVendedor(id)) f.push('vendedor');
         if (full && ex[id]) {
           const e = ex[id], d = dados[id] || {};
           if (e.abaCliente === false) f.push('telefone/e-mail (aba Cliente: ' + ((GM_getValue('extraDbg', {})[id] || {}).abaCliente || 'não carregou') + ')');
@@ -3892,18 +3987,21 @@
       const precisaDetalhe = m === 'efetivadas' || m === 'aprovadas' || m === 'valortransacao' || (m === 'coleta' && cfg('auditoriaCompleta'));
       // sem vendedor lido por uma versão que não sabia de "sem digitador": lê de novo (para o Continuar destravar)
       const exD = GM_getValue('extra', {})[id];
-      if (precisaDetalhe && (!exD || (!exD.vendedor && exD.semDigitador === undefined))) {
+      let falhaRede = '';   // Auditoria completa: o crédito é lido mesmo assim, mas a proposta não fica pronta (o Continuar tenta de novo)
+      if (precisaDetalhe && (!exD || exD.detalheErro || (!exD.vendedor && exD.semDigitador === undefined))) {
         etapa(id, 'detalhe da proposta');
         await buscarDetalhe(base, id);
         const dbgDet = GM_getValue('extraDbg', {})[id] || {}, pg = dbgDet.paginas || [];
         etapa(id, 'detalhe da proposta', dbgDet.sessaoExpirada ? SESSAO_EXPIRADA : pg.some(x => /erro/.test(x)) ? 'erro ao abrir página' : 'ok');
         if (dbgDet.sessaoExpirada) return SESSAO_EXPIRADA;
+        if (m === 'coleta' && (GM_getValue('extra', {})[id] || {}).detalheErro) falhaRede = 'página da proposta não carregou';
       }
       if (m === 'coleta' && cfg('auditoriaCompleta') && cfg('lerAbaCliente')) {
         etapa(id, 'aba Cliente');
         const cli = await dadosCliente(base, id);
         etapa(id, 'aba Cliente', cli.ok ? 'ok' : cli.motivo);
         if (cli.motivo === SESSAO_EXPIRADA) return SESSAO_EXPIRADA;
+        if (/tempo esgotado|erro de rede/.test(cli.motivo)) falhaRede = falhaRede || cli.motivo;
         const ex1 = GM_getValue('extra', {});
         ex1[id] = { ...(ex1[id] || {}), abaCliente: cli.ok, telefone: cli.telefone, email: cli.email, cpfCliente: cli.cpf, clienteAba: cli.nome || null };
         GM_setValue('extra', ex1);
@@ -3928,6 +4026,7 @@
         if (m !== 'aprovadas') return null;
       }
       if (!GM_getValue('rodando', false)) return 'pausado';
+      if (m === 'coleta' && completo(GM_getValue('dados', {})[id])) return falhaRede || null;   // o crédito já foi lido na tentativa anterior
       // reprovada antes do MobFacil (ex.: IDADE "IDADE INDEFINIDA"): o motor não tem a árvore; o motivo vem da análise
       if (m === 'coleta' || m === 'reprovadas') {
         etapa(id, 'análise da proposta');
@@ -3940,12 +4039,17 @@
           etapa(id, 'análise da proposta', 'reprovada antes do MobFacil: ' + rep.map(x => x.nome + (x.parecer ? ' (' + x.parecer + ')' : '')).join(', '));
           const ant = GM_getValue('dados', {})[id] || {};
           let cpf = ant.cpf || (GM_getValue('extra', {})[id] || {}).cpfCliente || '';
-          if (!cpf) cpf = (await dadosCliente(base, id)).cpf || '';
+          if (!cpf) {
+            const cli = await dadosCliente(base, id);
+            if (cli.motivo === SESSAO_EXPIRADA) return SESSAO_EXPIRADA;
+            cpf = cli.cpf || (cli.ok ? '' : null);   // '' = a aba Cliente não tem CPF (N/A); null = não deu para ler: falta, e o Continuar tenta de novo
+            if (cpf == null && m === 'coleta' && cfg('auditoriaCompleta')) falhaRede = falhaRede || 'CPF não lido (' + cli.motivo + ')';
+          }
           const dados = GM_getValue('dados', {});
           // crédito vazio = sem consulta ao birô (sai N/A na planilha); o motivo no formato do MobFacil ("Reprovar: ...")
           dados[id] = { ...ant, qtd: '', val: '', score: '', consultas: '', cpf, reprov: rep.map(x => 'Reprovar: ' + (x.parecer || x.nome)).join(' ¦ '), fonte: 'análise da proposta' };
           GM_setValue('dados', dados);
-          return null;
+          return falhaRede || null;
         }
         etapa(id, 'análise da proposta', an.erro ? 'não lida (' + an.erro + ')' : 'ok');
       }
@@ -3969,20 +4073,26 @@
       GM_setValue('fim', '');
       GM_setValue('atualId', id);   // o iframe só grava dados desta proposta, durante esta coleta
       const fr = document.createElement('iframe');
+      fr.name = 'mfColeta' + id;   // o iframe sabe que é o da coleta (e não o MobFacil aberto por alguém)
       fr.src = src;
       fr.style.cssText = 'position:fixed;left:0;top:0;width:1100px;height:2500px;opacity:0;pointer-events:none;border:0;z-index:-1';
       document.body.appendChild(fr);
       const ini = Date.now();
+      let lidaEm = 0;
       while (Date.now() - ini < CONFIG.TEMPO_MAX * 1000 && GM_getValue('rodando', false)) {
         await sleep(CONFIG.POLL_PRINCIPAL);
-        if (completo(GM_getValue('dados', {})[id]) || GM_getValue('fim', '') === id) break;
+        if (GM_getValue('fim', '') === id) break;
+        if (!completo(GM_getValue('dados', {})[id])) continue;
+        // Reprovadas: a mensagem já chegou, mas o iframe ainda lê valor e quantidade de restrições; ele avisa quando acaba
+        lidaEm = lidaEm || Date.now();
+        if (m !== 'reprovadas' || Date.now() - lidaEm > (CONFIG.ESPERA_REPROV + CONFIG.CAMINHO_SEG + 5) * 1000) break;
       }
       fr.remove();
       GM_setValue('atualId', '');
       const coletados = GM_getValue('dados', {})[id] || {};
       etapa(id, 'motor MobFacil', completo(coletados) ? 'ok' : 'faltou: ' + faltaCampos(coletados).join(', '));
       if (!completo(coletados)) return 'auditoria incompleta: ' + faltaCampos(coletados).join(', ');
-      return null;
+      return falhaRede || null;
     }
 
     async function rodar() {
@@ -4053,6 +4163,7 @@
           ? 'o Boleto+ não respondeu ou o CPF não foi lido (ver a etapa "acesso ao app" no diagnóstico).'
           : 'abra o site paymobi.com.br logado em outra aba e gere de novo, ou preencha à mão.') : '') +
         (semBiro.length ? '\nSem renda do birô no motor (coluna F vazia): ' + semBiro.join(', ') : '') +
+        avisoSemCredito() + avisoMudou() +
         (igLista.length ? '\nIgnoradas (teste/cancelada): ' + igLista.map(id => id + ' (' + ig[id] + ')').join(', ') : '') +
         (semVerif.length ? '\nNão conferidas como teste (fora da tabela da tela e sem nome no detalhe): ' + semVerif.join(', ') : '') +
         (f.length ? '\nIncompletas: ' + f.join('; ') : '') +
@@ -4060,13 +4171,17 @@
     }
 
     /* ---------- eventos ---------- */
-    $('#mf-lista').addEventListener('input', () => {
-      if (!executando) GM_setValue('origem', 'manual');
-      atualizarUI();
-    });
+    // de onde veio a lista desta caixa: 'tela' (Ler da tela) ou 'manual' (colada: as linhas têm que ficar iguais às da planilha).
+    // Colar a próxima lista durante uma coleta também conta
+    let origemLista = GM_getValue('origem', 'manual');
+    const origemGravar = o => { origemLista = o; GM_setValue('origem', o); };
+    $('#mf-lista').addEventListener('input', () => { origemGravar('manual'); atualizarUI(); });
+    // a fila, os dados e o relatório são um só no navegador: mexer por outra aba estraga a coleta em andamento
+    const COLETA_OUTRA_ABA = 'Há uma coleta rodando em outra aba. Espere terminar, ou pause por lá.';
 
     $('#mf-tela').onclick = () => {
       if (executando) return msg('Coleta em andamento. Pause antes de ler a tela de novo.');
+      if (outraAbaRodando()) return msg(COLETA_OUTRA_ABA);
       const m = modo();
       GM_setValue('modo', m);
       const ign = cfg('ignorarCanceladasTestes');
@@ -4091,20 +4206,24 @@
         ids = [...new Set(linhas.map(l => l.id))];
       }
       $('#mf-lista').value = ids.join('\n');
-      GM_setValue('origem', 'tela');
+      origemGravar('tela');
       atualizarUI();
-      msg(ids.length + ' propostas lidas da tela. Confira com o contador do sistema e clique em Iniciar.' +
+      const periodo = mesaPeriodoTela();
+      msg(ids.length + ' propostas lidas da tela. Confira com o contador do sistema e clique em Iniciar.' + (periodo ? '\nATENÇÃO: a Mesa está filtrada ' + periodo + ', não só no dia de hoje.' : '') +
         (canceladasTestesIgnoradas ? '\n' + canceladasTestesIgnoradas + ' canceladas/de teste ficaram de fora.' : '') +
         (confCadIgnoradas ? '\n' + confCadIgnoradas + ' em "CONF CAD" (em digitação) ficaram de fora.' : ''));
     };
 
     $('#mf-ini').onclick = () => {
       if (executando) return;
-      if (outraAbaRodando()) return msg('Já existe uma coleta rodando em outra aba.');
-      let ids = [...new Set(idsDaCaixa())];
+      if (outraAbaRodando()) return msg(COLETA_OUTRA_ABA);
+      let ids = idsDaCaixa();
       if (!ids.length) return msg('Clique em "Ler da tela" ou cole a lista de propostas.');
+      const prontas = fila().length - pendentes().length;
+      if (prontas && pendentes().length && !confirm('A coleta anterior está pausada em ' + prontas + ' de ' + fila().length + '.\n\nOK = começar do zero (o que já foi coletado se perde)\nCancelar = manter; para seguir de onde parou, use Continuar')) return msg('Coleta mantida: clique em Continuar para seguir de onde parou.');
       if (!contaConfirmada()) return msg('Coleta não iniciada: confirme a conta ativa na aba Contas.');
       GM_setValue('modo', modo());
+      GM_setValue('modoFila', modo());
       // confere cada proposta na tabela da Mesa de Crédito que está na tela (situação e células da linha)
       const linhasTela = lerLinhas();
       const porId = {};
@@ -4114,14 +4233,13 @@
       if (ign) ids.forEach(id => { const l = porId[id]; const mot = l && motivoFora(l.cels); if (mot) novasIgnoradas[id] = mot; });
       // lista colada da planilha (Auditoria) e Relatório Diário: a proposta ignorada continua na fila como linha em branco,
       // para a cópia ficar alinhada com as linhas da planilha. Nos outros casos ela sai da lista.
-      const alinhado = (modo() === 'coleta' && GM_getValue('origem', 'manual') !== 'tela') || modo() === 'valortransacao';
-      let removidas = 0;
+      // Proposta repetida: na lista alinhada continua repetida (é coletada uma vez e copiada nas duas linhas); nos outros casos fica uma só.
+      const alinhado = (modo() === 'coleta' && origemLista !== 'tela') || modo() === 'valortransacao';
       if (!alinhado) {
         const antes = ids.length;
-        ids = ids.filter(id => !novasIgnoradas[id]);
-        removidas = antes - ids.length;
+        ids = [...new Set(ids)].filter(id => !novasIgnoradas[id]);
         if (!ids.length) return msg('Todas as propostas da lista são canceladas ou de teste. Nada para processar.');
-        if (removidas) $('#mf-lista').value = ids.join('\n');
+        if (ids.length !== antes) $('#mf-lista').value = ids.join('\n');
       }
       const dados = GM_getValue('dados', {});
       ids.forEach(id => delete dados[id]);
@@ -4142,6 +4260,11 @@
       if (sem.length && (modo() !== 'coleta' || cfg('auditoriaCompleta'))) {
         avisoMeta = '\nSem dados da tabela da tela (horário/loja/nome/situação): ' + sem.join(', ') +
           '. Deixe a lista da Mesa de Crédito visível e clique em Iniciar de novo.';
+      }
+      const antigas = [...new Set(ids)].filter(id => meta[id] && !porId[id]);
+      if (antigas.length && (modo() !== 'coleta' || cfg('auditoriaCompleta'))) {
+        avisoMeta += '\nFora da tabela da tela agora: ' + antigas.join(', ') + '. Nome, loja, horário e situação são da última vez que apareceram na Mesa' +
+          (['coleta', 'valortransacao', 'efetivadas', 'aprovadas'].includes(modo()) ? ' (se a situação tiver mudado, eu aviso no fim).' : ': confira se a situação ainda é a mesma.');
       }
       GM_setValue('fila', ids);
       GM_setValue('feitas', []);
@@ -4165,7 +4288,9 @@
 
     $('#mf-cont').onclick = () => {
       if (executando) return;
-      if (outraAbaRodando()) return msg('Já existe uma coleta rodando em outra aba.');
+      if (outraAbaRodando()) return msg(COLETA_OUTRA_ABA);
+      const mf = GM_getValue('modoFila', '');
+      if (mf && mf !== modo()) return msg('Esta fila foi iniciada no relatório ' + NOME_MODO[mf] + '. Volte para ' + NOME_MODO[mf] + ' para continuar, ou clique em Iniciar para coletar de novo em ' + NOME_MODO[modo()] + '.');
       const caixa = idsDaCaixa();
       if (caixa.length && caixa.join(',') !== fila().join(',')) {
         return msg('A lista da caixa é diferente da fila salva. Clique em Iniciar para usar a lista nova, ou em Resetar para limpar tudo.');
@@ -4181,6 +4306,7 @@
     };
 
     $('#mf-res').onclick = async () => {
+      if (outraAbaRodando() && !executando) return msg(COLETA_OUTRA_ABA);
       if (!confirm('Resetar tudo? Isso apaga os dados coletados, a fila, o progresso e o relatório de pendências.')) return;
       msg('Parando e limpando...');
       if (executando) {
@@ -4190,7 +4316,8 @@
         while (executando) await sleep(200);   // espera a coleta encerrar de verdade antes de apagar
         resetando = false;
       }
-      ['dados', 'fila', 'feitas', 'fim', 'debug', 'origem', 'atualId', 'meta', 'extra', 'extraDbg', 'ignoradas', 'verificadas'].forEach(k => GM_deleteValue(k));
+      ['dados', 'fila', 'feitas', 'fim', 'debug', 'origem', 'atualId', 'meta', 'extra', 'extraDbg', 'ignoradas', 'verificadas', 'modoFila', 'bpPedido', 'bpResposta'].forEach(k => GM_deleteValue(k));
+      origemLista = 'manual';
       GM_setValue('rodando', false);
       Object.keys(falhas).forEach(k => delete falhas[k]);
       atual = null;
@@ -4202,12 +4329,15 @@
 
     // copiar NUNCA para a coleta. Durante a coleta, copia o parcial e a fila em andamento não é alterada.
     const atualizarFila = () => {
-      if (executando) return;
+      if (executando || outraAbaRodando()) return;
       const ids = idsDaCaixa();
       if (!ids.length || ids.join(',') === fila().join(',')) return;
       GM_setValue('fila', ids);
       GM_setValue('feitas', []);   // lista nova: o progresso antigo não vale mais
+      GM_setValue('modoFila', modo());
     };
+    const copiaParcial = () => (executando ? 'Cópia PARCIAL (' + resumoParcial() + '). A coleta continua rodando. '
+      : outraAbaRodando() ? 'Cópia PARCIAL da coleta que está rodando em outra aba (' + resumoParcial() + '), não da lista desta caixa. ' : '');
     const resumoParcial = () => {
       const f = fila();
       return (f.length - pendentes().length) + ' de ' + f.length + ' processadas, ' + completas() + ' completas';
@@ -4216,42 +4346,39 @@
       atualizarFila();
       const usouId = copiar(false);   // sem número da proposta: só as 4 colunas, para a coluna E
       atualizarUI();
-      msg(executando
-        ? 'Cópia PARCIAL (' + resumoParcial() + '). A coleta continua rodando. Propostas ainda não coletadas ficam em branco. ' + avisoCopia(usouId)
-        : 'Copiado. ' + avisoCopia(usouId));
+      const parcial = copiaParcial();
+      msg((parcial ? parcial + 'Propostas ainda não coletadas ficam em branco. ' : 'Copiado. ') + avisoCopia(usouId) + avisoSemCredito() + avisoMudou());
     };
     $('#mf-cid').onclick = () => {
       atualizarFila();
-      copiar(true);
+      const usouId = copiar(true);
       atualizarUI();
-      msg(executando
-        ? 'Cópia PARCIAL (' + resumoParcial() + ') com o número da proposta na 1ª coluna. A coleta continua rodando.'
-        : 'Copiado com o número da proposta na 1ª coluna.');
+      msg((copiaParcial() || 'Copiado com o número da proposta na 1ª coluna. ') + avisoCopia(usouId));
     };
     $('#mf-cfull').onclick = () => {
       atualizarFila();
       if (!fila().length) return msg('Não há propostas na fila. Leia a tela ou cole a lista e faça a coleta antes.');
       copiarCompleta();
-      msg((executando ? 'Cópia PARCIAL (' + resumoParcial() + '). ' : '') + AVISO_COMPLETA);
+      msg(copiaParcial() + AVISO_COMPLETA + avisoMudou());
     };
     $('#mf-colr').onclick = () => {
       atualizarFila();
       const dados = GM_getValue('dados', {});
-      const meta = GM_getValue('meta', {});
+      const meta = GM_getValue('meta', {}), extra = GM_getValue('extra', {});
       const ig = ignoradas();
       const f = fila();
       if (!f.length) return msg('Não há propostas na fila. Leia a tela ou cole a lista e faça a coleta antes.');
-      const motivos = f.map(id => (ig[id] ? '' : motivoColunaR(dados[id], meta[id])));
+      const motivos = f.map(id => (ig[id] ? '' : motivoColunaR(dados[id], metaDa(id, meta, extra))));
       emitir(motivos.map(x => [x]));
       const sem = f.filter(id => !ig[id] && !completo(dados[id])).length;
       const com = motivos.filter(Boolean).length;
-      msg((executando ? 'Cópia PARCIAL. ' : '') + 'Motivo copiado na ordem da lista: ' + com + ' com motivo, ' + (f.length - com) + ' em branco' +
+      msg(copiaParcial() + 'Motivo copiado na ordem da lista: ' + com + ' com motivo, ' + (f.length - com) + ' em branco' +
         (sem ? ' (' + sem + ' ainda sem coleta completa)' : '') + '. Cole na coluna R, na primeira linha da lista. ' +
         'Linhas em branco apagam o que já estiver digitado na R (ex.: Divergência Documentação).');
     };
     $('#mf-fal').onclick = () => {
       const f = faltantes();
-      msg(f.length ? 'Incompletas:\n' + f.join('\n') : 'Tudo completo!');
+      msg((f.length ? 'Incompletas:\n' + f.join('\n') : 'Tudo completo!') + avisoSemCredito() + avisoMudou());
     };
     $('#mf-dbg').onclick = () => {
       const dados = GM_getValue('dados', {});
@@ -4263,20 +4390,20 @@
         const d = dbg[id];
         if (!d) return;
         const incompleta = !completo(dados[id]);
-        debug[id] = (incompleta && n++ < 3) ? d : { ...d, esqueleto: undefined, dentroDasRaizes: undefined, historico: undefined, memoriaEsqueleto: undefined };
+        debug[id] = { ...d, dadosAteAgora: soSeTem(d.dadosAteAgora), ...(incompleta && n++ < 3 ? {} : { esqueleto: undefined, dentroDasRaizes: undefined, historico: undefined, memoriaEsqueleto: undefined }) };
       });
-      if (dbg['sem-id']) debug['sem-id'] = dbg['sem-id'];
+      if (dbg['sem-id']) debug['sem-id'] = { ...dbg['sem-id'], dadosAteAgora: soSeTem(dbg['sem-id'].dadosAteAgora) };
       GM_setClipboard(JSON.stringify({
         versao: VERSAO, modo: modo(),
         config: Object.fromEntries(Object.keys(PADRAO).map(k => [k, cfg(k)])),
         contasCadastradas: contas().length, trocaPendente: !!GM_getValue('trocaConta', null),
-        dados, fila: fila(), faltam: faltantes(), falhas, ignoradas: ignoradas(), verificadas: verificadas().length,
+        dados: Object.fromEntries(fila().map(id => [id, soSeTem(dados[id])])), fila: fila(), faltam: faltantes(), falhas, ignoradas: ignoradas(), verificadas: verificadas().length,
         extraDbg: GM_getValue('extraDbg', {}),
         // horário/loja/analista da tabela da tela: só mostra se o campo existe (sem nomes de clientes)
         meta: Object.fromEntries(fila().map(id => { const m = GM_getValue('meta', {})[id]; return [id, m ? { dh: !!m.dh, loja: !!m.loja, ana: !!m.ana, sit: !!m.sit, cli: !!m.cli } : null]; })),
         debug,
       }, null, 1), 'text');
-      msg('Diagnóstico copiado.');
+      msg('Diagnóstico copiado: só as propostas da fila, sem CPF, nome, renda nem e-mail (aparece "tem" ou "não tem").');
     };
     /* Diagnóstico da tela: SÓ a estrutura da página do ER (ids, classes, títulos de colunas, tipos de campo, nomes de
        funções dos onclick e dos objetos do sistema), para descobrir o que mudou numa atualização do ER. Nada de conteúdo
@@ -4423,7 +4550,7 @@
         const st = xhr ? xhr.status : 0;
         // sessão vencida: o ER responde 200 com o aviso "Sua sessão de trabalho expirou" no lugar da lista/do detalhe
         if (st === 200 && xhr && typeof xhr.responseText === 'string' && erSemSessao(xhr.responseText)) {
-          return reject(new ErroCCB('A sessão do ER expirou. Entre no ER de novo e clique em Baixar CCBs para continuar.', true));
+          return reject(new ErroCCB('A sessão do ER expirou. Entre no ER de novo em outra aba do navegador (assim a lista daqui não se perde) e clique em Baixar CCBs para continuar.', true));
         }
         if (st === 200) resolve(); else reject(new ErroCCB('O sistema retornou uma resposta inesperada (' + st + ') em ' + trecho.split('/').pop() + '.', true));
       };
@@ -4472,7 +4599,8 @@
       const porNumero = /^\d+$/.test(item);
       const casa = l => (porNumero ? l.numero === item || l.id === item : normalizarNome(l.nome) === normalizarNome(item));
       let linhas = linhasFila();
-      if (!linhas.some(casa)) {
+      // pelo nome, a lista da tela não basta: o filtro dela pode esconder outra pessoa com o mesmo nome
+      if (!porNumero || !linhas.some(casa)) {
         // 1. pesquisa direto no ER (todas as situações, desde CCB_BUSCA_DESDE): não depende dos filtros da tela da Fila
         const r = await erFilaLista(item, CONFIG.CCB_BUSCA_DESDE, erHojeBR(), 'INCLUSAO');
         if (r.erro) throw new ErroCCB(r.erro, true);
@@ -4481,8 +4609,12 @@
       // 2. exatamente uma proposta efetivada e assinada
       const corresp = linhas.filter(casa);
       if (!corresp.length) throw new ErroCCB('não encontrada na fila');
-      if (ign && corresp.some(l => motivoIgnorar(l.cels))) throw new ErroCCB('proposta de teste ou cancelada (ignorada)');
-      const eleg = corresp.filter(elegivelCCB);
+      const pessoas = new Set(corresp.map(l => l.cpf).filter(Boolean)).size;
+      if (pessoas > 1) throw new ErroCCB('há ' + pessoas + ' pessoas com este nome (CPFs diferentes): informe o número da proposta');
+      // a cancelada ou de teste sai da conta; as outras do mesmo cliente continuam valendo
+      const validas = ign ? corresp.filter(l => !motivoIgnorar(l.cels)) : corresp;
+      if (!validas.length) throw new ErroCCB('proposta de teste ou cancelada (ignorada)');
+      const eleg = validas.filter(elegivelCCB);
       if (eleg.length !== 1) throw new ErroCCB(eleg.length ? 'mais de uma proposta efetivada e assinada' : 'nenhuma proposta efetivada e assinada digitalmente');
       const l = eleg[0];
       // a mesma proposta informada duas vezes (ex.: pelo nome e pelo número) não é baixada de novo
@@ -4708,11 +4840,11 @@
       ccb.rodando = true; ccb.parar = false;
       $('#mf-ccb-baixar').disabled = true; $('#mf-ccb-parar').disabled = false; $('#mf-ccb-ler').disabled = true;
       const ok = [], erros = [], jaBaixadas = new Set(), variasCCB = [];
-      let interrompido = '';
+      let interrompido = '', parou = itens.length;   // parou: o primeiro item que falta baixar
       fecharDetalhe();
       try {
         for (let i = 0; i < itens.length; i++) {
-          if (ccb.parar) { interrompido = 'parado pelo usuário'; break; }
+          if (ccb.parar) { interrompido = 'parado pelo usuário'; parou = i; break; }
           ccbStatus('Baixando ' + (i + 1) + ' de ' + itens.length + '...');
           try {
             const r = await baixarUmaCCB(itens[i], ign, jaBaixadas);
@@ -4724,18 +4856,21 @@
             erros.push((i + 1) + '. ' + itens[i] + ': ' + e.message);
             ccbVisDownloadItem(i, null, e.message);
             // erro de comunicação com o sistema: o estado da tela é incerto, então para o lote
-            if (e.parar) { interrompido = 'interrompido no item ' + (i + 1); break; }
+            if (e.parar) { interrompido = 'interrompido no item ' + (i + 1); parou = i; break; }
           }
         }
       } finally {
         ccb.rodando = false;
         $('#mf-ccb-baixar').disabled = false; $('#mf-ccb-parar').disabled = true; $('#mf-ccb-ler').disabled = false;
       }
+      // o lote sempre começa do primeiro da lista: para continuar sem baixar tudo de novo, ficam só as que faltam (se a lista não foi mexida)
+      const faltam = itens.slice(parou), soFaltam = faltam.length > 0 && ccbItensDaLista().itens.join('\n') === itens.join('\n');
+      if (soFaltam) { $('#mf-ccb-lista').value = faltam.join('\n'); ccbAtualizarQtd(); }
       ccbVisDownloadResumo(true, interrompido);
       ccbStatus(ok.length + ' baixada(s), ' + erros.length + ' com problema' + (interrompido ? ' · ' + interrompido : '') + '.');
       msg('CCBs: ' + ok.length + ' de ' + itens.length + ' download(s) solicitado(s)' + (ok.length ? ' (propostas ' + ok.join(', ') + ')' : '') + '.' +
         (variasCCB.length ? '\nCom mais de uma CCB assinada (baixadas como _CCB1, _CCB2...; confira e escolha uma):\n' + variasCCB.join('\n') : '') +
-        (erros.length ? '\nNão baixadas:\n' + erros.join('\n') : '') + (interrompido ? '\nLote ' + interrompido + '.' : ''));
+        (erros.length ? '\nNão baixadas:\n' + erros.join('\n') : '') + (interrompido ? '\nLote ' + interrompido + '.' + (soFaltam ? ' Deixei na lista só o que falta (' + faltam.length + '): clique em Baixar CCBs para continuar.' : '') : ''));
     };
 
 
@@ -4803,23 +4938,24 @@
     $('#mf-conta-ver').onclick = () => { const i = $('#mf-conta-senha'); i.type = i.type === 'password' ? 'text' : 'password'; };
     // conta já escolhida no "Trocar de conta": a conta de onde se saiu na última troca (ex.: entrou na master,
     // o menu já mostra a conta da mesa para voltar num clique); sem ela, a primeira conta que não é a ativa
-    function contaPadraoIndice(lista) {
+    function contaPadrao(lista) {
       const a = contaAtiva(), ativa = a ? a.usuario.toLowerCase() : '';
       const anterior = String(GM_getValue('contaAnterior', '') || '').toLowerCase();
       let i = anterior && anterior !== ativa ? lista.findIndex(c => c.usuario.toLowerCase() === anterior) : -1;
       if (i < 0) i = lista.findIndex(c => c.usuario.toLowerCase() !== ativa);
-      return Math.max(0, i);
+      return lista[Math.max(0, i)];
     }
     function desenharContas() {
       const lista = contas();
       const sel = $('#mf-conta-sel');
       sel.innerHTML = '';
-      lista.forEach((c, i) => { const o = document.createElement('option'); o.value = i; o.textContent = rotuloConta(c); sel.appendChild(o); });
-      if (lista.length) sel.value = String(contaPadraoIndice(lista));
+      // cada opção e cada botão vale pelo usuário, não pela posição: outra aba pode ter mudado a lista depois de desenhada
+      lista.forEach(c => { const o = document.createElement('option'); o.value = c.usuario; o.textContent = rotuloConta(c); sel.appendChild(o); });
+      if (lista.length) sel.value = contaPadrao(lista).usuario;
       $('#mf-conta-trocar').disabled = !lista.length;
       const caixa = $('#mf-contas');
       caixa.innerHTML = lista.length ? '' : '<div class="mf-info">Nenhuma conta cadastrada.</div>';
-      lista.forEach((c, i) => {
+      lista.forEach(c => {
         const lin = document.createElement('div');
         lin.className = 'mf-conta';
         const nome = document.createElement('span');
@@ -4832,7 +4968,7 @@
         const ex = document.createElement('button'); ex.className = 'vermelho'; ex.textContent = 'Excluir';
         ex.onclick = () => {
           if (!confirm('Excluir a conta ' + rotuloConta(c) + ' deste navegador?')) return;
-          GM_setValue('contas', contas().filter((_, k) => k !== i));
+          GM_setValue('contas', contas().filter(x => x.usuario.toLowerCase() !== c.usuario.toLowerCase()));
           guardarSenha(c.usuario, null);
           desenharContas();
         };
@@ -4874,21 +5010,56 @@
       $('#mf-contas-tit').classList.toggle('aberta', aberta);
     };
     $('#mf-contas-tit').onclick = () => { GM_setValue('contasRecolhidas', !GM_getValue('contasRecolhidas', true)); aplicarDobraContas(); };
-    $('#mf-conta-trocar').onclick = () => trocarPara(contas()[$('#mf-conta-sel').value]);
-    // só roda por clique explícito (botão Trocar); a confirmação do script é opcional (Configurações > Contas)
-    function trocarPara(c) {
-      if (executando || ccb.rodando) return msg('Pause a coleta ou o download de CCBs antes de trocar de conta.');
-      if (!c) return msg('Cadastre uma conta primeiro.');
-      if (!cfg('trocaSemConfirmacao') &&
-          !confirm('Trocar para ' + rotuloConta(c) + '?\nA sessão atual será encerrada pelo "Sair" do sistema, em todas as abas deste navegador.')) return;
-      const atual = contaAtiva();   // lembrada para o menu já oferecer a volta (ver contaPadraoIndice)
+    $('#mf-conta-trocar').onclick = () => {
+      const c = contas().find(x => x.usuario === $('#mf-conta-sel').value);
+      if (!c) { desenharContas(); return msg('Esta conta não está mais na lista (pode ter sido excluída em outra aba). Escolha de novo.'); }
+      trocarPara(c);
+    };
+    /* A troca sai do sistema em TODAS as abas do ER deste navegador. Para não derrubar trabalho de outra aba, cada uma publica em
+       GM 'abasOcupadas' só o nome do que tem aberto ("um download de CCBs"), nunca dado de cliente. "roda" = trabalho em andamento
+       (a troca espera); "perde" = o que some com a troca (a troca pergunta). */
+    const abaTrabalho = () => ({
+      roda: [executando && 'uma coleta de relatório', ccb.rodando && 'um download de CCBs', anRodando && AN_TRABALHO, pdRodando && 'o Relatório de Pendências',
+        ibRodando && 'o relatório de impeditivos', pfOcupado && 'uma consulta da lista PEFIN'].filter(Boolean),
+      perde: [pfLista.length && 'a lista PEFIN (' + pfLista.length + ' cliente(s))', (ngTemDados() || atPlano.length) && 'a ficha preenchida no Atendimento'].filter(Boolean),
+    });
+    const abasOutras = () => Object.entries(GM_getValue('abasOcupadas', {}) || {}).filter(([k, x]) => k !== ABA_ID && x && Date.now() - x.ts < CONFIG.ABA_OCUPADA_S * 1000).map(([, x]) => x);
+    let abaPublicada = '[[],[]]', abaPublicadaEm = 0;
+    function abaPublicar(saindo) {
+      const t = saindo === true ? { roda: [], perde: [] } : abaTrabalho(), txt = JSON.stringify([t.roda, t.perde]), vazio = !t.roda.length && !t.perde.length;
+      if (txt === abaPublicada && (vazio || Date.now() - abaPublicadaEm < CONFIG.ABA_OCUPADA_RENOVA_S * 1000)) return;
+      const m = GM_getValue('abasOcupadas', {}) || {};
+      Object.keys(m).forEach(k => { if (k === ABA_ID || !m[k] || Date.now() - m[k].ts > CONFIG.ABA_OCUPADA_S * 1000) delete m[k]; });
+      if (!vazio) m[ABA_ID] = { ...t, ts: Date.now() };
+      GM_setValue('abasOcupadas', m); abaPublicada = txt; abaPublicadaEm = Date.now();
+    }
+    setInterval(abaPublicar, CONFIG.ABA_OCUPADA_CONFERE_MS);
+    addEventListener('pagehide', () => abaPublicar(true));
+    // troca ainda acontecendo (saindo ou na tela de login). Entrou, mesmo que em outra conta, acabou: a busca, o CAC e as Pendências
+    // não esperam mais; só os relatórios e as CCBs ainda perguntam (contaConfirmada)
+    const trocaAndando = () => { const t = GM_getValue('trocaConta', null); return !!t && t.etapa !== 'conferir' && Date.now() - t.quando <= 15 * 60 * 1000; };
+    // a confirmação do script é opcional (Configurações > Contas), menos quando há o que perder. Volta false quando não trocou.
+    // volta = retorno para a conta de antes, depois de uma consulta: o que havia para perder já foi perguntado na ida
+    function trocarPara(c, volta) {
+      if (executando || ccb.rodando) { msg('Pause a coleta ou o download de CCBs antes de trocar de conta.'); return false; }
+      if (!c) { msg('Cadastre uma conta primeiro.'); return false; }
+      const aqui = abaTrabalho(), outras = campoSenha() ? [] : abasOutras(), unicos = l => [...new Set(l)];
+      const rodando = unicos(outras.flatMap(x => x.roda || []));
+      if (!campoSenha() && outraAbaRodando() && !rodando.includes('uma coleta de relatório')) rodando.push('uma coleta de relatório');
+      if (rodando.length) { msg('Não troquei de conta: outra aba do ER está com ' + rodando.join(' e ') + '. A troca sai do sistema em todas as abas: espere terminar, ou pare lá, e tente de novo.'); return false; }
+      const perde = volta === true || campoSenha() ? [] : unicos([...aqui.perde.map(x => x + ', nesta aba'), ...outras.flatMap(x => x.perde || []).map(x => x + ', em outra aba')]);
+      const sai = 'A sessão atual será encerrada pelo "Sair" do sistema, em todas as abas deste navegador.';
+      if (perde.length ? !confirm('Trocar para ' + rotuloConta(c) + '?\n' + sai + '\n\nVai se perder:\n- ' + perde.join('\n- '))
+        : !cfg('trocaSemConfirmacao') && !confirm('Trocar para ' + rotuloConta(c) + '?\n' + sai)) return false;
+      const atual = contaAtiva();   // lembrada para o menu já oferecer a volta (ver contaPadrao)
       if (atual && atual.usuario.toLowerCase() !== c.usuario.toLowerCase()) GM_setValue('contaAnterior', atual.usuario);
       GM_setValue('trocaConta', { usuario: c.usuario, quando: Date.now(), etapa: 'saindo' });
       const senha = campoSenha();
-      if (senha) return processarTroca();   // já está na tela de login
+      if (senha) { processarTroca(); return true; }   // já está na tela de login
       const sair = linkSair();
       if (sair) { msg('Encerrando a sessão atual...'); sair.click(); }
       else msg('Não encontrei o botão "Sair" nesta tela. Saia pelo menu do sistema; na tela de login o usuário ' + c.usuario + ' será preenchido.');
+      return true;
     }
     // roda a cada carregamento de página: tela de login = preenche o usuário; depois do login = confere a conta
     function processarTroca() {
@@ -4922,6 +5093,9 @@
         const temCaptcha = (capt && capt.type !== 'hidden') ||
           [...document.querySelectorAll('.g-recaptcha, iframe[src*="captcha" i], img[src*="captcha" i], [id*="captcha" i]:not(input[type=hidden])')].some(visivel);
         const btn = document.querySelector('#frmLogin button[onclick*="Login"]') || (senha.form && senha.form.querySelector('button, input[type=submit]'));
+        // a senha salva só é digitada na tela de login do ER, e só com conexão segura (https)
+        const telaCerta = location.protocol === 'https:' && !!senha.closest('#frmLogin') && senha.id === 'txtSenha';
+        if (pw && !telaCerta) return msg('Esta página pede senha, mas não é a tela de login do ER em conexão segura (https): não digitei a senha salva. Confira o endereço e entre manualmente.');
         if (u && pw && t.etapa !== 'enviado' && t.etapa !== 'falhou' && !temCaptcha && btn) {
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(senha, pw);
           senha.dispatchEvent(new Event('input', { bubbles: true }));
@@ -5074,6 +5248,9 @@
       vencimento_original: { rot: 'Vencimento original da parcela', tipo: 'data' },
       vencimento_final: { rot: 'Vencimento original da última parcela', tipo: 'data' },
       parcela_antecipada_txt: { rot: '"3°" / "3° a 12°" (da Parcela(s) antecipada(s))', tipo: 'calc' },
+      antecipa_rotulo: { rot: '"Parcela antecipada" / "Parcelas antecipadas"', tipo: 'calc' },
+      antecipa_motivo: { rot: '"antecipação de apenas uma parcela" / "quitação antecipada do contrato"', tipo: 'calc' },
+      tratamento_abrev: { rot: '"Sr." / "Sra." (do Tratamento)', tipo: 'calc' },
       vencimento_original_txt: { rot: 'Vencimento original (uma data ou "x a y" com várias parcelas)', tipo: 'calc' },
       valor_na_data_pagamento: { rot: 'Valor na data de pagamento', tipo: 'moeda' },
       incluir_ted: { rot: 'Incluir conta para TED/transferência', tipo: 'check' },
@@ -5103,10 +5280,10 @@
       },
       antecipacao: {
         nome: 'Antecipação de parcela', desc: 'Antecipação de uma parcela ou de várias (chave "Várias parcelas": vencimento da 1ª à última). Parcelas digitadas à mão (3 ou 3 a 12); nenhum valor é calculado pelo script.',
-        campos: ['nome', 'cpf', 'antecipa_varias', 'parcela_antecipada', 'vencimento_original', 'vencimento_final', 'data_pagamento', 'valor_na_data_pagamento'],
+        campos: ['nome', 'cpf', 'tratamento', 'antecipa_varias', 'parcela_antecipada', 'vencimento_original', 'vencimento_final', 'data_pagamento', 'valor_na_data_pagamento'],
         rotulos: { vencimento_original: 'Vencimento original da parcela (a 1ª, com várias)' },
         obrig: ['nome', 'parcela_antecipada', 'data_pagamento', 'valor_na_data_pagamento'],
-        texto: 'Sr. {{nome}}, segue os dados conforme solicitado.\n\nCliente: {{nome}}\nCPF: {{cpf}}\nParcela(s) antecipada(s): {{parcela_antecipada_txt}}\nVencimento original da parcela: {{vencimento_original_txt}}\nData de pagamento: {{data_pagamento}}\nValor na data de pagamento: {{valor_na_data_pagamento}}\n\nFavor conferir os dados acima.\n\nEstando de acordo, para a quitação antecipada do contrato, o pagamento será via PIX.\n\nO pagamento deve ser realizado, no mínimo, em D+1, considerando que o pagamento deverá ocorrer até amanhã. Caso não seja realizado dentro do prazo informado, será necessário fazer uma nova solicitação.',
+        texto: '{{tratamento_abrev}} {{nome}}, segue os dados conforme solicitado.\n\nCliente: {{nome}}\nCPF: {{cpf}}\n{{antecipa_rotulo}}: {{parcela_antecipada_txt}}\nVencimento original da parcela: {{vencimento_original_txt}}\nData de pagamento: {{data_pagamento}}\nValor na data de pagamento: {{valor_na_data_pagamento}}\n\nFavor conferir os dados acima.\n\nEstando de acordo, para a {{antecipa_motivo}}, o pagamento será via PIX.\n\nO pagamento deve ser realizado, no mínimo, em D+1, considerando que o pagamento deverá ocorrer até amanhã. Caso não seja realizado dentro do prazo informado, será necessário fazer uma nova solicitação.',
       },
     };
 
@@ -5260,7 +5437,10 @@
     // modalidades removidas em 19/11/2026 (mensagens excessivas; parcial: a Campanha do Fôlego faz o mesmo): só o nome, para o histórico antigo continuar legível
     const NG_MOD_REMOVIDAS = { mensal: 'Novo valor mensal', parcelamento: 'Parcelamento (quantidade × valor)', vencimento: 'Alteração da data de vencimento', antecipacao: 'Antecipação / quitação', regularizacao: 'Regularização de parcela(s) em atraso', semacordo: 'Sem acordo / pagamento normal', parcial: 'Pagamento parcial + restante', geral: 'Condições gerais (modelo anterior)' };
     const ngModNome = k => (NG_MODALIDADES[k] || {}).nome || NG_MOD_REMOVIDAS[k] || k || '';
-    const ngModalidade = () => (GM_getValue('negModalidade', 'entrada') in NG_MODALIDADES ? GM_getValue('negModalidade', 'entrada') : 'entrada');
+    // a escolha vale para ESTA aba; o guardado é só o ponto de partida da próxima vez (mudar em outra aba não mexe no acordo aberto aqui)
+    let ngModEscolhida = GM_getValue('negModalidade', 'entrada');
+    const ngModalidade = () => (ngModEscolhida in NG_MODALIDADES ? ngModEscolhida : 'entrada');
+    const ngMudarModalidade = k => { ngModEscolhida = k; GM_setValue('negModalidade', k); };
     // contexto: 'negociacao' / 'renegociacao' (Atendimento: sempre o acordo da modalidade) ou 'mensagens' (modelos para o cliente)
     let ngCtx = GM_getValue('atModelo', 'negociacao');
     if (ngCtx === 'bmp') ngCtx = 'baixa';   // aba BMP (04/12/2026) virou Baixa manual no mesmo dia
@@ -5269,10 +5449,11 @@
     const ngChave = () => ngNoAtendimento() ? 'acordo:' + ngModalidade() : ngModeloAtual();
     const ngDef = () => NG_ALL[ngChave()];
     // "3" -> "3° parcela"; "8, 9 e 10" ou "3 4 5" -> "8°, 9° e 10° parcelas"; texto livre fica como digitado
-    function ngParcelasTxt(v) {
-      const t = String(v == null ? '' : v).trim(), ns = t.match(/\d+/g);
-      if (!ns || t.replace(/\d+|[°ºª,;/]|\be\b|\s|parcelas?/gi, '')) return t.replace(/\s+/g, ' ');
-      const ord = ns.map(ngOrdinal);
+    function ngParcelasTxt(v) {   // "3" -> "3° parcela"; "3, 4 e 7" -> "3°, 4° e 7° parcelas"; "3 a 5" -> "3° a 5° parcelas"
+      const t = String(v == null ? '' : v).trim(), u = t.replace(/(\d+)\s*[°ºª]?\s*(?:a|à|até|ate)\s*(\d+)/gi, (m, x, y) => (+x < +y ? x + '~' + y : m)), ns = u.match(/\d+(~\d+)?/g);
+      if (!ns || t.includes('~') || u.replace(/\d+(~\d+)?|[°ºª,;/]|\be\b|\s|parcelas?/gi, '')) return t.replace(/\s+/g, ' ');
+      const ord = ns.map(n => n.split('~').map(ngOrdinal).join(' a '));
+      if (ord.length === 1 && ns[0].includes('~')) return ord[0] + ' parcelas';
       return (ord.length > 1 ? ord.slice(0, -1).join(', ') + ' e ' + ord[ord.length - 1] + ' parcelas' : ord[0] + ' parcela');
     }
     // texto da mensagem do grupo: a Renegociação fechada/concluída tem um modelo próprio (05/12/2026); o formulário continua o da modalidade (ngDef)
@@ -5306,18 +5487,18 @@
       if (k === 'operacao' || k === 'operacao_maiusc') {   // Resultado do Atendimento -> "Acordo solicitado/realizado/finalizado"
         if (!ngNoAtendimento()) return '';
         const sel = $('#mf-ng-frase-tipo');
-        const t = { fechou: 'Acordo realizado', finalizou: 'Acordo finalizado', solicitou: 'Acordo solicitado', nao: 'Negociação não concluída' }[sel ? sel.value : 'fechou'] || 'Acordo realizado';
+        const t = { fechou: 'Acordo realizado', finalizou: 'Acordo finalizado', solicitou: 'Acordo solicitado' }[sel ? sel.value : 'fechou'] || 'Acordo realizado';
         return k === 'operacao' ? t : t.toUpperCase();
       }
-      if (k === 'acao_parcial') {   // solicitado / não concluída: o cliente ainda não pagou
+      if (k === 'acao_parcial') {   // solicitado: o cliente ainda não pagou
         if (!ngNoAtendimento()) return '';
         const sel = $('#mf-ng-frase-tipo'), r = sel ? sel.value : 'fechou';
-        return r === 'solicitou' || r === 'nao' ? 'Cliente solicita pagar parcialmente' : 'Cliente pagou parcialmente';
+        return r === 'solicitou' ? 'Cliente solicita pagar parcialmente' : 'Cliente pagou parcialmente';
       }
-      if (k === 'acao_negociou') {   // solicitado / não concluída: ainda é pedido
+      if (k === 'acao_negociou') {   // solicitado: ainda é pedido
         if (!ngNoAtendimento()) return '';
         const sel = $('#mf-ng-frase-tipo'), r = sel ? sel.value : 'fechou';
-        return r === 'solicitou' || r === 'nao' ? 'Cliente solicitou negociar o contrato:' : 'Cliente negociou o contrato:';
+        return r === 'solicitou' ? 'Cliente solicitou negociar o contrato:' : 'Cliente negociou o contrato:';
       }
       if (k === 'data_entrada_txt') return ngValores.data_entrada ? ' (' + ngValor('data_entrada') + ')' : '';
       if (k === 'quebra_acordo_txt') return ngValores.quebra_acordo ? ', após quebra de acordo' : '';
@@ -5337,6 +5518,11 @@
         const t = String(ngValores.parcela_antecipada || '').trim(), m = t.match(/^(\d+)\s*[°º]?\s*(?:(?:a|até|-|–)\s*(\d+)\s*[°º]?)?$/i);
         return !t ? '' : !m ? t : m[2] ? m[1] + '° a ' + m[2] + '°' : m[1] + '°';
       }
+      if (k === 'antecipa_rotulo' || k === 'antecipa_motivo') {   // várias: a chave ligada ou mais de uma parcela digitada ("3 a 12", "3 e 4")
+        const varias = !!ngValores.antecipa_varias || /\d\s*[°ºª]?\s*(?:a|até|e|,|-|–)\s*\d/i.test(ngValores.parcela_antecipada || '');
+        return k === 'antecipa_rotulo' ? (varias ? 'Parcelas antecipadas' : 'Parcela antecipada') : varias ? 'quitação antecipada do contrato' : 'antecipação de apenas uma parcela';
+      }
+      if (k === 'tratamento_abrev') return ngValores.tratamento === 'Senhora' ? 'Sra.' : 'Sr.';
       if (k === 'vencimento_original_txt') {   // várias parcelas: "08/01/2027 a 08/10/2027"
         const d1 = ngValor('vencimento_original'), d2 = ngValores.antecipa_varias ? ngValor('vencimento_final') : '';
         return d1 && d2 ? d1 + ' a ' + d2 : d1;
@@ -5411,7 +5597,19 @@
       });
       return saida.join('\n\n').replace(/\{\{[^}]*\}\}/g, '').trim();
     }
-    const ngModeloAtual = () => GM_getValue('negModeloAtual', 'retornoPix') in NG_MODELOS ? GM_getValue('negModeloAtual', 'retornoPix') : 'retornoPix';
+    let ngModeloEscolhido = GM_getValue('negModeloAtual', 'retornoPix');   // desta aba, como a modalidade
+    const ngModeloAtual = () => (ngModeloEscolhido in NG_MODELOS ? ngModeloEscolhido : 'retornoPix');
+    const ngMudarModelo = k => { ngModeloEscolhido = k; GM_setValue('negModeloAtual', k); };
+    // linha do modelo com dois ou mais campos e só parte deles preenchida: a linha inteira sairia da mensagem (ver ngMontar). Diz o que falta
+    function ngFaltaNaLinha(modelo, m) {
+      const f = new Set();
+      modelo.split('\n').forEach(l => {
+        const vars = [...new Set([...l.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(x => x[1]))].filter(c => NG_CAMPOS[c] && !['calc', 'select', 'check'].includes(NG_CAMPOS[c].tipo));
+        const vazios = vars.filter(c => !ngValor(c));
+        if (vazios.length < vars.length) vazios.forEach(c => f.add(((m.rotulos && m.rotulos[c]) || NG_CAMPOS[c].rot) + ' (sem isso, sai da mensagem a linha "' + l.replace(/\{\{[^}]*\}\}/g, '…').replace(/^[*\s]+|[*\s]+$/g, '').slice(0, 40) + '")'));
+      });
+      return [...f];
+    }
     // campos que no Atendimento ficam nos blocos fixos (Cliente / Cobrança), e não repetidos na modalidade
     const AT_FIXOS = new Set(['nome', 'proposta', 'cpf', 'parcela_atual', 'valor_parcela', 'parcelas_atraso', 'parcelas_atraso_lista', 'dias_atraso', 'vencimento_antigo', 'vencimento_contrato']);
     function ngDesenharCampos() {
@@ -5465,6 +5663,7 @@
         if (ngNoAtendimento()) setTimeout(ngAcordoAuto, 0);   // Textos da planilha: "Acordo Realizado" acompanha o que o sistema liberou
         // Renegociação: a data do contrato novo e a periodicidade mudam as datas sugeridas do plano de parcelas
         if ((c === 'data_reneg' || c === 'plano_periodo') && ngCtx === 'renegociacao') atPlanoCampos();
+        if (ngCtx === 'renegociacao') setTimeout(atPlanoAvisar, 0);   // parcelas já montadas com o acordo de antes
       });
       if (def.switch) { inp.classList.add('mf-switch'); inp.setAttribute('role', 'switch'); }
       if (def.tipo === 'check') { lab.style.flexDirection = 'row'; lab.style.alignItems = 'center'; lab.append(inp, document.createTextNode(' ' + rot)); }
@@ -5481,7 +5680,7 @@
       const caixa = $('#mf-ng-campos');
       // Nova UI: os mesmos campos em blocos recolhíveis; abre o bloco com campo obrigatório ou já preenchido
       const nomes = { cliente: 'Cliente', abrangencia: 'O que foi renegociado', condicoes: 'Condições', textos: 'Textos e observações' };
-      const essenciais = new Set([...m.obrig, ...(m.umDe || []).flat()]);
+      const essenciais = new Set(m.obrig);
       Object.keys(nomes).forEach(b => {
         const labs = [...grade.children].filter(l => l.dataset.bloco === b);
         if (!labs.length) return;
@@ -5508,7 +5707,6 @@
     }
     // pagamento parcial: saldo = total − pago (atualiza a cada digitação; não aceita pagamento acima do total)
     // saldo: true = total em valor_total_devido (sem modalidade usando desde 19/11/2026); saldo: '<campo>' = total nesse campo (Campanha do Fôlego e retorno do Fôlego: valor_total_juros)
-    // saldoPago: '<campo>' = campo do valor pago (padrão valor_pago_parcial; retorno do Fôlego: valor_entrada)
     // Renegociação: as "Condições aceitas" copiam as solicitadas enquanto não forem alteradas à mão; a diferença fica destacada
     const ngAceitaAuto = {};
     function ngAceitasHook() {
@@ -5531,12 +5729,13 @@
       marcar();
     }
     function ngSaldoHook() {
+      ngValores._saldoErro = '';   // o erro é da conta desta tela: não fica o de outra modalidade
       const sd = ngDef().saldo;
       if (!sd) return;
       const campoTot = typeof sd === 'string' ? sd : 'valor_total_devido', nomeTot = campoTot === 'valor_total_juros' ? 'total com juros' : 'total devido';
-      const nomePago = ngDef().saldoPago === 'valor_entrada' ? 'valor da entrada' : 'valor pago';
+
       const g = c => painel.querySelector('#mf-ng-campos [data-campo="' + c + '"]');
-      const tot = g(campoTot), pago = g(ngDef().saldoPago || 'valor_pago_parcial'), rest = g('valor_restante');
+      const tot = g(campoTot), pago = g('valor_pago_parcial'), rest = g('valor_restante');
       if (!tot || !pago || !rest) return;
       const box = document.createElement('div');
       box.className = 'mf-ng-saldo mf-cheia';
@@ -5546,10 +5745,11 @@
         ngValores._saldoErro = '';
         box.classList.remove('erro');
         if (t != null && p != null) {
-          if (p > t) { ngValores._saldoErro = 'O ' + nomePago + ' (' + ngReais(p) + ') é maior que o ' + nomeTot + ' (' + ngReais(t) + ').'; box.textContent = ngValores._saldoErro; box.classList.add('erro'); rest.readOnly = false; return; }
+          if (p > t) { ngValores._saldoErro = 'O valor pago (' + ngReais(p) + ') é maior que o ' + nomeTot + ' (' + ngReais(t) + ').'; box.textContent = ngValores._saldoErro; box.classList.add('erro'); rest.readOnly = false;
+            rest.value = ''; ngValores.valor_restante = ''; return; }   // o restante era da conta anterior
           rest.value = ((t - p) / 100).toFixed(2).replace('.', ','); rest.readOnly = true; ngValores.valor_restante = rest.value;
           box.textContent = 'Saldo restante: ' + ngReais(t - p);
-        } else { rest.readOnly = false; box.textContent = tot.value.trim() ? 'Informe o ' + nomePago + ' para calcular o saldo.' : 'Informe o ' + nomeTot + ' para calcular o saldo (ou digite o restante).'; }
+        } else { rest.readOnly = false; box.textContent = tot.value.trim() ? 'Informe o valor pago para calcular o saldo.' : 'Informe o ' + nomeTot + ' para calcular o saldo (ou digite o restante).'; }
       };
       [tot, pago].forEach(i => i.addEventListener('input', calc));
       calc();
@@ -5567,7 +5767,7 @@
         if (c in NG_VARS_PAGAMENTO) { if (!ngValor(c)) f.push(NG_VARS_PAGAMENTO[c] + ' (Configurações > Gerador de negociações)'); return; }
         if (!ngValor(c)) f.push(((m.rotulos && m.rotulos[c]) || NG_CAMPOS[c].rot));
       });
-      (m.umDe || []).forEach(g => { if (!g.some(c => ngValor(c))) f.push('pelo menos um de: ' + g.map(c => (m.rotulos && m.rotulos[c]) || NG_CAMPOS[c].rot).join(', ')); });
+
       // valores digitados que não são válidos (não viram texto em vez de sumir sem aviso)
       m.campos.forEach(c => {
         const def = NG_CAMPOS[c], v = ngValores[c];
@@ -5578,19 +5778,22 @@
       });
       return f;
     }
-    const ngTemDados = () => Object.entries(ngValores).some(([k, v]) => NG_CAMPOS[k] && !['check', 'select'].includes(NG_CAMPOS[k].tipo) && String(v || '').trim()) || !!$('#mf-ng-texto').value.trim();
-    const ngLimpar = () => { Object.keys(ngValores).forEach(k => delete ngValores[k]); ngDesenharCampos(); };
+    // o que o próprio painel preenche (responsável e a data de hoje no contato) não conta como ficha com dados
+    const ngPreenchidoSo = (k, v) => k === 'responsavel' || (k === 'data_contato' && v === lbHoje());
+    const ngTemDados = () => Object.entries(ngValores).some(([k, v]) => NG_CAMPOS[k] && !['check', 'select'].includes(NG_CAMPOS[k].tipo) && !ngPreenchidoSo(k, v) && String(v || '').trim()) || !!$('#mf-ng-texto').value.trim();
+    const ngLimpar = () => { atZerarFicha(); ngDesenharCampos(); };
     const selNg = $('#mf-ng-modelo');
     Object.entries(NG_MODELOS).forEach(([k, m]) => { const o = document.createElement('option'); o.value = k; o.textContent = m.nome; selNg.appendChild(o); });
     selNg.value = ngModeloAtual();
-    selNg.addEventListener('change', () => { GM_setValue('negModeloAtual', selNg.value); $('#mf-ng-texto').value = ''; ngDesenharCampos(); });
+    selNg.addEventListener('change', () => { ngMudarModelo(selNg.value); $('#mf-ng-texto').value = ''; ngDesenharCampos(); });
     // "Acordo realizado": tipo de acordo (modalidade)
     const selMod = $('#mf-ng-modalidade');
     Object.entries(NG_MODALIDADES).forEach(([k, md]) => { const o = document.createElement('option'); o.value = k; o.textContent = md.nome; selMod.appendChild(o); });
     selMod.value = ngModalidade();
-    selMod.addEventListener('change', () => { GM_setValue('negModalidade', selMod.value); $('#mf-ng-texto').value = ''; ['#mf-ng-f-pedido', '#mf-ng-f-acordo', '#mf-ng-f-parcela'].forEach(x => { const e = $(x); if (e) e.value = ''; }); ngDesenharCampos(); });
+    selMod.addEventListener('change', () => { ngMudarModalidade(selMod.value); $('#mf-ng-texto').value = ''; ['#mf-ng-f-pedido', '#mf-ng-f-acordo', '#mf-ng-f-parcela'].forEach(x => { const e = $(x); if (e) e.value = ''; }); ngDesenharCampos(); });
     $('#mf-ng-gerar').onclick = () => {
       const f = ngFaltando();
+      if (!f.length) f.push(...ngFaltaNaLinha(ngTextoModelo(ngChaveTexto()), ngDef()));
       painel.querySelectorAll('#mf-ng-campos [data-campo]').forEach(i => i.classList.toggle('mf-erro', f.some(x => x.startsWith((ngDef().rotulos || {})[i.dataset.campo] || NG_CAMPOS[i.dataset.campo].rot))));
       painel.querySelectorAll('#mf-ng-campos .mf-erro').forEach(i => { const d = i.closest('details'); if (d) d.open = true; });   // Nova UI: abre o bloco do campo com erro
       if (f.length) return msg('Preencha antes de gerar:\n- ' + f.join('\n- '));
@@ -5620,7 +5823,7 @@
       const k = selCfgNg.value, m = NG_ALL[k];
       $('#mf-ng-cfg-texto').value = ngTextoModelo(k);
       const vars = [...m.campos.filter(c => NG_CAMPOS[c].tipo !== 'check').map(c => '{{' + c + '}} ' + ((m.rotulos && m.rotulos[c]) || NG_CAMPOS[c].rot)),
-        ...(/\{\{\s*acao_parcial/.test(NG_ALL[k].texto) ? ['{{acao_parcial}} "Cliente pagou parcialmente" ou, com Resultado = solicitou / não concluída, "Cliente solicita pagar parcialmente"'] : []),
+        ...(/\{\{\s*acao_parcial/.test(NG_ALL[k].texto) ? ['{{acao_parcial}} "Cliente pagou parcialmente" ou, com Resultado = solicitou, "Cliente solicita pagar parcialmente"'] : []),
         ...(/\{\{\s*operacao/.test(NG_ALL[k].texto) ? ['{{operacao}} "Acordo solicitado", "Acordo realizado" ou "Acordo finalizado" (campo Resultado do Atendimento)', '{{operacao_maiusc}} o mesmo, em MAIÚSCULAS'] : []),
         ...(m.campos.includes('abrangencia_tipo') ? ['{{abrangencia}} O que foi renegociado, por extenso (calculado)'] : []),
         // demais variáveis calculadas usadas no texto (ex.: Renegociação: {{reneg_condicoes}}, {{pedido_valor_parcela}})
@@ -5757,7 +5960,7 @@
       const r = document.createElement('span');
       r.textContent = 'Atrasados: ' + venc + ' · Para hoje: ' + deHoje + ' · Pendentes: ' + pend + (lbBase.invalidos.length ? ' · ' + lbBase.invalidos.length + ' registro(s) não reconhecido(s) preservado(s)' : '');
       $('#mf-lb-resumo').appendChild(r);
-      painel.querySelectorAll('.mf-lb-filtros button').forEach(b => b.classList.toggle('ativa', b.dataset.filtro === lbFiltro));
+      painel.querySelectorAll('.mf-lb-filtros:not(.mf-tm-filtros) button').forEach(b => b.classList.toggle('ativa', b.dataset.filtro === lbFiltro));   // os Timers usam o mesmo estilo
       const busca = $('#mf-lb-busca').value.trim().toLowerCase();
       let lista = itens.filter(it => lbFiltro === 'todos' ? true : lbFiltro === 'atencao' ? lbAtencao(it) : lbFiltro === 'pendentes' ? it.status === 'pendente' : it.status !== 'pendente');
       if (busca) {
@@ -5804,19 +6007,19 @@
       });
     }
     const lbHist = (it, texto) => { it.historico = [...(it.historico || []), { em: Date.now(), texto: new Date().toLocaleDateString() + ': ' + texto, por: eqNomeLocal() }].slice(-60); };
-    function lbMudarStatus(id, st) {
+    const lbMudarStatus = (id, st) => comPerguntas(pergunta => {
       lbRecarregar();
       const it = lbBase.itens.find(x => x.id === id);
       if (!it) return;
       const nome = { concluido: 'concluir', cancelado: 'cancelar', pendente: 'reabrir' }[st];
-      if (!confirm('Confirma ' + nome + ' o lembrete' + (it.proposta ? ' da proposta ' + it.proposta : '') + '?')) return;
+      if (!pergunta('Confirma ' + nome + ' o lembrete' + (it.proposta ? ' da proposta ' + it.proposta : '') + '?')) return;
       it.status = st; lbTocar(it); lbHist(it, { concluido: 'concluído', cancelado: 'cancelado', pendente: 'reaberto' }[st]);
       if (lbSalvar()) msg('Lembrete ' + { concluido: 'concluído', cancelado: 'cancelado', pendente: 'reaberto' }[st] + '.');
-    }
-    function lbExcluir(id) {
+    });
+    const lbExcluir = id => comPerguntas(pergunta => {
       lbRecarregar();
       const it = lbBase.itens.find(x => x.id === id);
-      if (!it || !confirm('EXCLUIR definitivamente o lembrete' + (it.proposta ? ' da proposta ' + it.proposta : '') + '?' + (it.compartilhado ? ' Ele é compartilhado: sai também para a equipe.' : '') + ' Esta ação não pode ser desfeita.')) return;
+      if (!it || !pergunta('EXCLUIR definitivamente o lembrete' + (it.proposta ? ' da proposta ' + it.proposta : '') + '?' + (it.compartilhado ? ' Ele é compartilhado: sai também para a equipe.' : '') + ' Esta ação não pode ser desfeita.')) return;
       lbBase.itens = lbBase.itens.filter(x => x.id !== id);
       if (it.compartilhado) {   // a exclusão também vai para a equipe (fica 30 dias para quem estava offline receber)
         const marca = { id, excluido: true, rev: (it.rev || 1) + 1, atualizadoEm: Date.now(), atualizadoPor: eqId(), atualizadoPorNome: eqNomeLocal(), proposta: it.proposta };
@@ -5824,7 +6027,7 @@
         eqEnviar('lb', marca);
       }
       if (lbSalvar()) msg('Lembrete excluído.');
-    }
+    });
     function lbUsarTelefone(id, t) {
       lbRecarregar();
       const it = lbBase.itens.find(x => x.id === id);
@@ -5832,22 +6035,29 @@
       it.telefone = t; it.telefoneOrigem = 'obs'; lbHist(it, 'telefone ' + t + ' (das observações)'); lbTocar(it);
       if (lbSalvar()) msg('Telefone ' + t + ' salvo no lembrete (as observações continuam iguais).');
     }
-    function lbCompartilhar(id) {
+    const lbCompartilhar = id => comPerguntas(pergunta => {
       lbRecarregar();
       const it = lbBase.itens.find(x => x.id === id);
-      if (!it || !confirm('Compartilhar este lembrete' + (it.proposta ? ' da proposta ' + it.proposta : '') + ' com a equipe? Ele passa a aparecer para os funcionários conectados.')) return;
+      if (!it || !pergunta('Compartilhar este lembrete' + (it.proposta ? ' da proposta ' + it.proposta : '') + ' com a equipe? Ele passa a aparecer para os funcionários conectados.')) return;
       it.compartilhado = true; if (!it.criadoPorNome) { it.criadoPor = eqId(); it.criadoPorNome = eqNomeLocal(); }
       lbHist(it, 'compartilhado com a equipe'); lbTocar(it);
       if (lbSalvar()) msg('Lembrete compartilhado com a equipe.');
-    }
+    });
+    // "Compartilhar com a equipe" só vale quando está à vista: nada vai para a equipe sem a pessoa ver a opção
+    const lbOpcaoEquipe = it => { $('#mf-lb-compartilhar-rot').style.display = eqPronta() && !(it && it.compartilhado) ? '' : 'none'; };
+    const lbVaiParaEquipe = () => eqPronta() && $('#mf-lb-compartilhar-rot').style.display !== 'none' && $('#mf-lb-compartilhar').checked;
+    $('#mf-lb-form-grupo').addEventListener('toggle', () => { if ($('#mf-lb-form-grupo').open && !lbEditando) lbOpcaoEquipe(null); });
+    // campos do formulário, com o nome deles nas mensagens
+    const LB_FORM = { cliente: 'cliente', proposta: 'proposta', telefone: 'telefone', total: 'valor total', proxima: 'próximo acompanhamento', obs: 'observações', status: 'status' };
     // formulário: novo, editar ou registrar novo pagamento
     function lbAbrirForm(it, modoForm) {
-      lbEditando = it ? { id: it.id, modo: modoForm } : null;
+      // como o lembrete estava ao abrir: ao salvar, só vai o que a pessoa mudou aqui (o que um colega mudou nesse meio-tempo fica)
+      lbEditando = it ? { id: it.id, modo: modoForm, antes: Object.fromEntries(Object.keys(LB_FORM).map(k => [k, it[k] == null ? '' : it[k]])) } : null;
       $('#mf-lb-form-grupo').open = true;
       $('#mf-lb-form-tit').textContent = !it ? 'Novo lembrete' : modoForm === 'pagamento' ? 'Registrar pagamento (proposta ' + (it.proposta || '—') + ')' : 'Editar lembrete';
       $('#mf-lb-cliente').value = it ? it.cliente : ''; $('#mf-lb-proposta').value = it ? it.proposta : '';
       $('#mf-lb-telefone').value = it ? it.telefone || '' : '';
-      $('#mf-lb-compartilhar-rot').style.display = eqPronta() && !(it && it.compartilhado) ? '' : 'none';
+      lbOpcaoEquipe(it);
       $('#mf-lb-compartilhar').checked = !it;
       $('#mf-lb-total').value = it ? (it.total / 100).toFixed(2).replace('.', ',') : '';
       $('#mf-lb-pago').value = '';
@@ -5872,7 +6082,7 @@
     }
     ['#mf-lb-total', '#mf-lb-pago'].forEach(s => $(s).addEventListener('input', lbAtualizarSaldoForm));
     $('#mf-lb-cancelar').onclick = () => { lbAbrirForm(null); $('#mf-lb-form-grupo').open = false; };
-    $('#mf-lb-salvar').onclick = () => {
+    $('#mf-lb-salvar').onclick = () => comPerguntas(pergunta => {
       lbRecarregar();
       const total = ngCentavos($('#mf-lb-total').value);
       const pagoTxt = $('#mf-lb-pago').value.trim(), pago = pagoTxt ? ngCentavos(pagoTxt) : 0;
@@ -5885,41 +6095,57 @@
       if (total == null || total <= 0) erros.push('valor total válido');
       if (pago == null || pago < 0) erros.push('valor pago válido');
       if (pagoTxt && pago > 0 && !lbDataOk(dataPag)) erros.push('data do pagamento');
+      const obs = $('#mf-lb-obs').value.trim().slice(0, 1000);
       const st = $('#mf-lb-status-rot').style.display === 'none' ? 'pendente' : $('#mf-lb-status').value;
       if (st === 'pendente' && !lbDataOk(proxima)) erros.push('data do próximo acompanhamento');
       if (erros.length) return msg('Preencha: ' + erros.join(', ') + '.');
-      let it = lbEditando && lbBase.itens.find(x => x.id === lbEditando.id);
-      if (!it) {
-        // já existe lembrete pendente desta proposta: oferece registrar o pagamento nele (sem duplicar)
-        const existente = proposta && lbBase.itens.find(x => x.status === 'pendente' && x.proposta === proposta);
-        if (existente && confirm('Já existe um lembrete pendente para a proposta ' + proposta + '. Registrar este pagamento nele?\n(Cancelar = criar outro lembrete separado)')) it = existente;
+      let it = lbEditando && lbBase.itens.find(x => x.id === lbEditando.id), somar = false;
+      if (lbEditando && !it) {
+        if (!pergunta('Este lembrete foi excluído enquanto o formulário estava aberto. Criar um lembrete novo com estes dados?')) return msg('Nada foi salvo.');
+        lbEditando = null;
       }
+      if (!it) {
+        // já existe lembrete pendente desta proposta: oferece somar nele (sem duplicar). Cliente, telefone e total dele não mudam
+        const existente = proposta && lbBase.itens.find(x => x.status === 'pendente' && x.proposta === proposta);
+        if (existente && pergunta('Já existe um lembrete pendente para a proposta ' + proposta + (existente.cliente ? ' (' + existente.cliente + ')' : '') + ', com saldo de ' + ngReais(lbSaldo(existente)) + '.\n\n'
+          + (pago > 0 ? 'Registrar este pagamento de ' + ngReais(pago) + ' nele?' : 'Atualizar o próximo acompanhamento dele?') + ' O cliente, o telefone e o total dele continuam iguais.\n(Cancelar = criar outro lembrete separado)')) { it = existente; somar = true; }
+      }
+      const antes = lbEditando && lbEditando.antes, valores = { cliente, proposta, telefone, total, proxima, obs, status: st };
+      // o que a pessoa mudou no formulário; no modo pagamento, só o acompanhamento e as observações
+      const pode = lbEditando && lbEditando.modo === 'pagamento' ? ['proxima', 'obs'] : Object.keys(LB_FORM);
+      const igual = (k, a, b) => { const v = x => (x == null ? '' : k === 'telefone' ? telFormatar(x) || String(x) : typeof x === 'string' ? x.trim() : x); return v(a) === v(b); };
+      const mudou = antes ? pode.filter(k => !igual(k, valores[k], antes[k]) && !(k === 'proxima' && !lbDataOk(proxima))) : [];
+      const chocam = it && antes ? mudou.filter(k => !igual(k, it[k], antes[k]) && !igual(k, it[k], valores[k])) : [];
+      if (chocam.length && !pergunta((it.atualizadoPorNome || 'Outra pessoa') + ' também mudou este lembrete enquanto o formulário estava aberto: ' + chocam.map(k => LB_FORM[k]).join(', ') + '.\n\nOK = ficar com o que você digitou\nCancelar = não salvar')) return msg('Nada foi salvo. Clique em "Cancelar" e abra o lembrete de novo para ver como ele está agora.');
       const jaPago = it ? lbPago(it) : 0;
-      const totalFinal = it && lbEditando && lbEditando.modo === 'pagamento' ? it.total : total;
+      const totalFinal = it && !mudou.includes('total') ? it.total : total;
       if (jaPago + pago > totalFinal) return msg('O valor pago (' + ngReais(jaPago + pago) + ') passa do total (' + ngReais(totalFinal) + '): o saldo não pode ficar negativo.');
       if (!it) {
         it = { id: lbNovoId(), cliente, proposta, telefone, total, pagamentos: [], proxima: '', obs: '', status: 'pendente', historico: [], criadoEm: Date.now(), atualizadoEm: Date.now(),
-          rev: 1, criadoPor: eqId(), criadoPorNome: eqNomeLocal(), compartilhado: eqPronta() && $('#mf-lb-compartilhar').checked };
+          rev: 1, criadoPor: eqId(), criadoPorNome: eqNomeLocal(), compartilhado: lbVaiParaEquipe() };
         lbBase.itens.push(it);
         lbHist(it, 'criado');
-      } else if (!(lbEditando && lbEditando.modo === 'pagamento')) {
-        if (telefone !== (it.telefone || '')) { lbHist(it, 'telefone ' + (it.telefone || '—') + ' → ' + (telefone || '—')); it.telefone = telefone; delete it.telefoneOrigem; }
-        it.cliente = cliente; it.proposta = proposta; it.total = total;
+        it.proxima = proxima; it.obs = obs; it.status = st;
+      } else if (somar) {   // no lembrete que já existia: entra só o que foi digitado, sem apagar nada dele
+        if (lbDataOk(proxima) && proxima !== it.proxima) mudou.push('proxima');
+        if (obs && !String(it.obs || '').includes(obs)) it.obs = [String(it.obs || '').trim(), obs].filter(Boolean).join('\n').slice(0, 1000);
+      } else {
+        if (mudou.includes('telefone')) { lbHist(it, 'telefone ' + (it.telefone || '—') + ' → ' + (telefone || '—')); it.telefone = telefone; delete it.telefoneOrigem; }
+        ['cliente', 'proposta', 'total', 'obs'].filter(k => mudou.includes(k)).forEach(k => { it[k] = valores[k]; });
+        if (mudou.includes('status')) { it.status = st; lbHist(it, 'status: ' + st); }
       }
-      if (!it.compartilhado && eqPronta() && $('#mf-lb-compartilhar-rot').style.display !== 'none' && $('#mf-lb-compartilhar').checked) { it.compartilhado = true; lbHist(it, 'compartilhado com a equipe'); }
+      if (!it.compartilhado && !somar && lbVaiParaEquipe()) { it.compartilhado = true; lbHist(it, 'compartilhado com a equipe'); }
       if (pago > 0) { it.pagamentos.push({ id: 'pg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), valor: pago, data: dataPag, registradoEm: Date.now(), por: eqNomeLocal() }); lbHist(it, 'pagamento de ' + ngReais(pago) + (dataPag ? ' em ' + ngData(dataPag) : '')); }
-      if (lbDataOk(proxima) && proxima !== it.proxima) { if (it.proxima) lbHist(it, 'acompanhamento ' + ngData(it.proxima) + ' → ' + ngData(proxima)); it.proxima = proxima; }
-      if ($('#mf-lb-obs').value.trim() !== it.obs) it.obs = $('#mf-lb-obs').value.trim().slice(0, 1000);
-      if (st !== it.status) { it.status = st; lbHist(it, 'status: ' + st); }
+      if (mudou.includes('proxima') && proxima !== it.proxima) { if (it.proxima) lbHist(it, 'acompanhamento ' + ngData(it.proxima) + ' → ' + ngData(proxima)); it.proxima = proxima; }
       lbTocar(it);
       if (!lbSalvar()) return;
       lbAberto = it.id; lbEditando = null;
       $('#mf-lb-form-grupo').open = false; lbAbrirForm(null); $('#mf-lb-form-grupo').open = false;
-      lbFiltro = 'pendentes';
+      lbFiltro = it.status === 'pendente' ? 'pendentes' : 'todos';
       lbDesenhar();
-      msg('Lembrete salvo. Saldo restante: ' + ngReais(lbSaldo(it)) + '.');
-    };
-    painel.querySelectorAll('.mf-lb-filtros button').forEach(b => b.addEventListener('click', () => { lbFiltro = b.dataset.filtro; lbDesenhar(); }));
+      msg('Lembrete salvo. Saldo restante: ' + ngReais(lbSaldo(it)) + '.' + (it.status !== 'pendente' && antes && antes.status === 'pendente' && !mudou.includes('status') ? ' Ele foi ' + (it.status === 'concluido' ? 'concluído' : 'cancelado') + ' por outra pessoa e continua assim: use "Reabrir" se precisar.' : ''));
+    });
+    painel.querySelectorAll('.mf-lb-filtros:not(.mf-tm-filtros) button').forEach(b => b.addEventListener('click', () => { lbFiltro = b.dataset.filtro; lbDesenhar(); }));
     $('#mf-lb-busca').addEventListener('input', lbDesenhar);
 
     // backup: exporta tudo (inclusive registros não reconhecidos); importa SOMANDO, sem duplicar (mesmo id: fica o mais recente)
@@ -5942,16 +6168,26 @@
       try { dados = JSON.parse(await f.text()); } catch (_) { return msg('Arquivo inválido: não é um JSON.'); }
       const vindos = Array.isArray(dados) ? dados : dados && Array.isArray(dados.itens) ? dados.itens : null;
       if (!vindos) return msg('Arquivo não reconhecido como backup de lembretes.');
-      lbRecarregar();
       let novos = 0, atualizados = 0, ignorados = 0;
-      vindos.forEach(x => {
-        const y = lbMigrar(x);
+      const itens = vindos.map(lbMigrar), excluidos = GM_getValue(LB_EXCLUIDOS, {}) || {}, voltam = itens.filter(y => y && excluidos[y.id]);
+      const trazer = voltam.length > 0 && confirm(voltam.length + ' lembrete(s) deste arquivo foram excluídos depois do backup' + (voltam[0].proposta ? ' (proposta ' + voltam.slice(0, 5).map(y => y.proposta || '—').join(', ') + ')' : '') + '.\n\nOK = trazer de volta, inclusive para a equipe\nCancelar = continuam excluídos');
+      if (voltam.length) await sleep(ESPERA_RELER);   // ver comPerguntas
+      lbRecarregar();
+      const marcas = GM_getValue(LB_EXCLUIDOS, {}) || {};
+      itens.forEach(y => {
         if (!y) { ignorados++; return; }
-        const i = lbBase.itens.findIndex(z => z.id === y.id);
-        if (i < 0) { lbBase.itens.push(y); novos++; }
-        else if ((y.atualizadoEm || 0) > (lbBase.itens[i].atualizadoEm || 0)) { lbBase.itens[i] = y; atualizados++; }
+        const i = lbBase.itens.findIndex(z => z.id === y.id), marca = marcas[y.id];
+        if (i < 0 && marca) {
+          if (!trazer) return;
+          y.rev = marca.rev || 1; lbTocar(y); lbHist(y, 'trazido de volta pelo backup'); delete marcas[y.id];
+        }
+        if (i < 0) { lbBase.itens.push(y); novos++; return; }
+        // os dois existem: vale o mais recente, e pagamentos e acompanhamento dos dois se somam
+        const junto = lbV2({ ...eqUnir('lb', lbBase.itens[i], y), compartilhado: lbBase.itens[i].compartilhado || y.compartilhado });
+        if (JSON.stringify(junto) !== JSON.stringify(lbBase.itens[i])) { lbBase.itens[i] = junto; atualizados++; }
       });
-      if (lbSalvar()) msg('Importação: ' + novos + ' novos, ' + atualizados + ' atualizados, ' + ignorados + ' não reconhecidos. Nenhum lembrete existente foi apagado.');
+      if (trazer) GM_setValue(LB_EXCLUIDOS, marcas);
+      if (lbSalvar()) msg('Importação: ' + novos + ' novos, ' + atualizados + ' atualizados, ' + ignorados + ' não reconhecidos' + (voltam.length && !trazer ? ', ' + voltam.length + ' continuam excluídos' : '') + '. Nenhum lembrete nem pagamento existente foi apagado.');
     });
     $('#mf-lb-notif').onclick = async () => {
       if (!('Notification' in window)) return msg('Este navegador não oferece notificações.');
@@ -5975,6 +6211,8 @@
       if (!devidos.length) return lbFecharPopup();
       const av = lbAviso();
       if (av.adiadoAte && Date.now() < av.adiadoAte) return lbFecharPopup();   // "Lembrar mais tarde" (vale para todas as abas)
+      const data = lbPopup && lbPopup.querySelector('input[type=date]');
+      if (data && devidos.some(it => it.id === data.dataset.id)) return;   // alguém escolhendo a data do "Adiar": não redesenha por cima
       lbMostrarPopup(devidos);
     }
     function lbMostrarPopup(devidos) {
@@ -6010,16 +6248,18 @@
         d.append(t, s);
         if (it.obs) { const o = document.createElement('div'); o.style.color = '#64748b'; o.textContent = it.obs.slice(0, 160); d.appendChild(o); }
         const b = (txt, cls, fn) => { const x = document.createElement('button'); x.textContent = txt; if (cls) x.className = cls; x.onclick = fn; d.appendChild(x); return x; };
-        b('Ver lembrete', 'pri', () => { lbAberto = it.id; lbFiltro = 'atencao'; if (GM_getValue('min', false)) { GM_setValue('min', false); aplicarMin(false); trazerParaTela(); } mostrarAba('lem'); lbDesenhar(); });
+        b('Ver lembrete', 'pri', () => { lbAberto = it.id; lbFiltro = 'atencao'; abrirPainel(); mostrarAba('lem'); lbDesenhar(); });
         const adiarBt = b('Adiar', '', () => {
-          if (d.querySelector('input[type=date]')) return;
-          const inp = document.createElement('input'); inp.type = 'date'; inp.min = (() => { const x = new Date(); x.setDate(x.getDate() + 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); })();
+          const ja = d.querySelector('input[type=date]');
+          if (ja) { ja.nextSibling.remove(); ja.remove(); return; }   // segundo clique: desiste
+          const inp = document.createElement('input'); inp.type = 'date'; inp.dataset.id = it.id; inp.min = (() => { const x = new Date(); x.setDate(x.getDate() + 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); })();
           const ok = document.createElement('button'); ok.textContent = 'OK'; ok.className = 'pri';
           ok.onclick = () => {
             if (!lbDataOk(inp.value) || inp.value <= lbHoje()) return msg('Escolha uma data a partir de amanhã.');
             lbRecarregar();
             const x = lbBase.itens.find(z => z.id === it.id);
-            if (!x) return;
+            inp.removeAttribute('data-id');   // escolheu: a lista de avisos pode ser refeita
+            if (!x) return lbVerificarPopup();
             lbHist(x, 'adiado de ' + ngData(x.proxima) + ' para ' + ngData(inp.value)); x.proxima = inp.value; lbTocar(x);
             if (lbSalvar()) msg('Lembrete adiado para ' + ngData(inp.value) + '.');
           };
@@ -6037,7 +6277,7 @@
     }
     $('#mf-lb-badge-topo').addEventListener('click', e => {
       e.stopPropagation();
-      if (GM_getValue('min', false)) { GM_setValue('min', false); aplicarMin(false); trazerParaTela(); }
+      abrirPainel();
       lbFiltro = 'atencao'; mostrarAba('lem'); lbDesenhar();
     });
     // a cada minuto: virada do dia, mudanças feitas em outra aba e fim do "lembrar mais tarde"
@@ -6080,7 +6320,8 @@
     };
     erGuardarBase();
     setTimeout(erGuardarBase, CONFIG.ER_BASE_RECONFERIR * 1000);
-    let cacOcupado = false;
+    let cacOcupado = false, cacAviso = '';   // cacAviso: por que a última consulta não trouxe dados
+    let cacVez = 0;   // cada consulta tem a sua vez; a busca de outro cliente aumenta o número e a consulta velha para no próximo passo
     const cacStatus = t => { $('#mf-cac-st').textContent = t; };
     async function cacReq(caminho, params, metodo) {
       const ctl = new AbortController();
@@ -6107,16 +6348,20 @@
       termo = limpoTxt(termo).toUpperCase();
       if (termo.replace(/\D/g, '').length === 11 && /^[\d.\-\s]+$/.test(termo)) termo = termo.replace(/\D/g, '');
       if (termo.length < 3) return msg('Informe o CPF ou o nome do cliente.');
-      cacOcupado = true;
+      cacOcupado = true; cacAviso = '';
+      const vez = ++cacVez;
       $('#mf-cac-buscar').disabled = true;
+      $('#mf-cac-escolha').innerHTML = '';
       cacMostrar(null);
       try {
         cacStatus('Pesquisando no CAC...');
         const r = await cacReq('/CentralAtendimento/CentralPesquisaCliente', { strCliente: termo });
+        if (vez !== cacVez) return;
         const doc = r.texto ? cacDoc(r.texto) : null;
         const tab = doc && doc.querySelector('#tabCentralClientes');
         // sem resultado: avisa e, se o script trocou de conta para esta consulta, volta para a conta de antes
         const semResultado = texto => {
+          cacAviso = texto;
           const st = cacSS();
           if ((extra && extra.voltar) || (st && st.voltar)) return cacFim(texto, extra);
           cacSSSet(null); cacStatus(''); msg(texto);
@@ -6125,11 +6370,13 @@
           // Sem a tabela, o CAC responde um aviso (visto no sistema real). Só "sem direito" é falta de acesso:
           //   "Nenhum registro selecionado" = não achou · "Informe corretamente o CPF / CNPJ..." = termo inválido
           //   "Usuário sem direito de pesquisa por nome de cliente" = a conta só pesquisa pelo CPF (a master pesquisa pelo nome)
+          // internet caída, sessão vencida ou ER com erro não são falta de acesso: avisa e não sai da conta
+          const falhou = r.erro || (ehLogin(r.texto) ? 'a sessão do ER expirou, entre de novo' : r.status >= 500 ? 'o ER respondeu com erro ' + r.status : '');
+          if (falhou) return semResultado('Não consegui consultar o CAC (' + falhou + '). Isso não quer dizer que o cliente não existe: tente de novo.');
           const aviso = r.ok && doc && doc.body ? limpoTxt(doc.body.textContent) : '';
           if (/nenhum registro/i.test(aviso)) return semResultado('CAC: nenhum cliente encontrado para "' + termo + '".');
           if (/informe corretamente/i.test(aviso)) return semResultado('CAC: ' + aviso);
-          const motivo = r.erro || (ehLogin(r.texto) ? 'a sessão expirou' : /sem direito/i.test(aviso) ? 'esta conta não pesquisa o CAC pelo nome do cliente (pelo CPF ela pesquisa)'
-            : 'esta conta não tem acesso ao CAC (HTTP ' + r.status + ')');
+          const motivo = /sem direito/i.test(aviso) ? 'esta conta não pesquisa o CAC pelo nome do cliente (pelo CPF ela pesquisa)' : 'esta conta não tem acesso ao CAC (HTTP ' + r.status + ')';
           return cacSemAcesso(termo, motivo, extra);
         }
         let rows = [...tab.querySelectorAll('tbody tr[onclick*="Atendimento("]')].map(tr => {
@@ -6153,18 +6400,21 @@
           });
           return;
         }
-        await cacAbrir(rows[0], termo, extra, true);
+        await cacAbrir(rows[0], termo, extra, vez);
       } finally {
         cacOcupado = false;
+        if (vez !== cacVez) cacStatus('');
         $('#mf-cac-buscar').disabled = false;
       }
     }
 
-    async function cacAbrir(row, termo, extra, dentro) {
-      if (!dentro) { if (cacOcupado) return; cacOcupado = true; }
+    async function cacAbrir(row, termo, extra, dentro) {   // dentro = a vez da consulta que chamou
+      if (!dentro) { if (cacOcupado) return; cacOcupado = true; cacAviso = ''; }
+      const vez = dentro || ++cacVez, velha = () => vez !== cacVez;
       try {
         cacStatus('Abrindo o cliente (somente leitura)...');
         const r = await cacReq('/CentralAtendimento/BuscaCartao', { strProduto: row.produto, strCartao: row.conta });
+        if (velha()) return;
         let js = null;
         try { js = JSON.parse(r.texto); } catch (_) {}
         const c = Array.isArray(js) ? js[0] : js;
@@ -6172,29 +6422,41 @@
         if (c.strResultado) return cacFim('CAC: ' + limpoTxt(cacDoc(String(c.strResultado)).body.textContent), extra);
         if (c.strValidarDadosCliente === 'S') return cacFim('O CAC exige a confirmação de identidade deste cliente. Faça esta consulta pela tela do CAC.', extra);
         let posicao = null, contratos = [];
+        const avisos = [];
         if (cfg('cacPosicaoGeral')) {
           cacStatus('Lendo a Posição Geral...');
           const p = await cacReq('/CentralAtendimento/CentralInicio', { strProduto: row.produto, strCartao: row.conta, lngProtocolo: c.lngProtocoloAtendimento || 0 }, 'POST');
+          if (velha()) return;
           if (p.ok && p.texto) { const d = cacDoc(p.texto); posicao = cacDl(d); contratos = cacContratos(d); }
         }
         if (!contratos.length) {
           cacStatus('Lendo os contratos...');
           const p = await cacReq('/CentralAtendimento/CentralCompras', { strProduto: row.produto, strCartao: row.conta });
-          if (p.ok && p.texto) contratos = cacContratos(cacDoc(p.texto));
+          if (velha()) return;
+          if (p.ok && p.texto && !ehLogin(p.texto)) contratos = cacContratos(cacDoc(p.texto));
+          else avisos.push('O ER não respondeu à lista de contratos (' + (p.erro || (ehLogin(p.texto) ? 'sessão expirada' : 'HTTP ' + p.status)) + '): valores e parcelas podem estar faltando.');
         }
-        const detalhes = [];
+        const detalhes = [], semLer = [];
         for (const aut of contratos.slice(0, 5)) {
           cacStatus('Lendo o contrato ' + aut + '...');
           const d = await cacReq('/CentralAtendimento/DetalheCompra', { strAutorizacao: aut });
-          if (!d.ok || !d.texto) continue;
+          if (velha()) return;
+          if (!d.ok || !d.texto || ehLogin(d.texto)) { semLer.push(aut); continue; }
           const doc = cacDoc(d.texto), dl = cacDl(doc);
           // o contrato tem que ser do MESMO cliente pesquisado (CPF)
           const cpfDet = (dl['cpf'] || '').replace(/\D/g, '');
           if (cpfDet && row.cpf && !row.cpf.startsWith(cpfDet)) continue;
           detalhes.push({ aut, dl, parcelas: cacParcelas(doc) || [] });
         }
-        // vários contratos: usa o que tem atraso (o mais atrasado); senão o primeiro
-        const escolhido = detalhes.slice().sort((a, b) => Math.max(0, ...b.parcelas.map(p => p.dias)) - Math.max(0, ...a.parcelas.map(p => p.dias)))[0] || null;
+        if (semLer.length) avisos.push('O ER não respondeu ao(s) contrato(s) ' + semLer.join(', ') + ': confira no CAC.');
+        if (contratos.length > 5) avisos.push('O cliente tem ' + contratos.length + ' contratos; li os 5 primeiros.');
+        // busca do topo: o contrato da proposta escolhida, com aviso quando não dá para ter certeza. Consulta direta no CAC: o mais atrasado
+        const doTopo = extra.origemBusca ? ((bsGet() || {}).cliente || {}).campos : null, ref = doTopo && doTopo.proposta ? { proposta: doTopo.proposta, data: doTopo.dataProposta } : null;
+        const resumo = detalhes.map(d => ({ id: d.aut, data: ((d.dl['data contrato'] || '').match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0], proposta: (d.dl['nro da proposta'] || '').replace(/\D/g, ''), atraso: cacAtraso(d.parcelas) }));
+        const achado = cacContratoDaProposta(resumo, ref, CONFIG.CAC_DIAS_CONTRATO), escolhido = detalhes[achado.i] || null;
+        const duvida = achado.motivo && escolhido ? cacAvisoContrato(achado.motivo, resumo[achado.i], ref) : '';
+        if (duvida) avisos.unshift(duvida);
+        else if (ref && escolhido) resumo.filter((x, i) => i !== achado.i && x.atraso > 0).forEach(x => avisos.push('Este CPF tem outro contrato em atraso: ' + x.id + ' (' + x.atraso + ' dias).'));
         const calc = cacCalcular(row, posicao, escolhido && escolhido.dl, escolhido && escolhido.parcelas);
         const resultado = {
           termo, consultadoEm: new Date().toLocaleString(), conta: (contaAtiva() || {}).usuario || '',
@@ -6202,7 +6464,7 @@
           contrato: escolhido ? escolhido.aut : '', outrosContratos: detalhes.filter(d => d !== escolhido).map(d => d.aut),
           produto: row.produtoTxt, situacao: (posicao && posicao['situação']) || row.situacao + (row.motivo ? ' / ' + row.motivo : ''),
           protocolo: c.lngProtocoloAtendimento || '', posicaoGeral: !!posicao,
-          campos: calc.campos, origem: calc.origem,
+          campos: calc.campos, origem: calc.origem, avisos, duvida,
           // tabela de parcelas do contrato escolhido (Baixa manual: escolher a parcela preenche o vencimento dela)
           parcelas: ((escolhido && escolhido.parcelas) || []).map(p => ({ num: p.num, venc: p.venc || '', saldo: p.saldo, dias: p.dias, situacao: p.situacao || '' })).sort((a, b) => a.num - b.num),
         };
@@ -6210,14 +6472,14 @@
         cacSSSet({ etapa: 'resultado', resultado, voltar: extra.voltar || st.voltar || '', quando: Date.now(), abrirAba: !(extra.origemBusca || st.origemBusca) });
         cacMostrar(resultado);
         cacStatus('');
-        msg('CAC: dados de ' + resultado.cliente.nome + ' lidos. Para a planilha, use o Atendimento ("Aplicar cliente atual").');
+        msg('CAC: dados de ' + resultado.cliente.nome + ' lidos. Para a planilha, use o Atendimento ("Aplicar cliente atual").' + avisos.map(t => '\n⚠ ' + t).join(''));
         cacVoltarConta(extra);
       } finally {
-        if (!dentro) cacOcupado = false;
+        if (!dentro) { cacOcupado = false; if (velha()) cacStatus(''); }
       }
     }
     function cacFim(texto, extra) {
-      cacStatus('');
+      cacStatus(''); cacAviso = texto;
       const st = cacSS();
       // o aviso fica guardado nesta aba para ser mostrado de novo depois da volta para a conta anterior
       if (!st || st.etapa !== 'resultado') cacSSSet({ etapa: 'aviso', texto, voltar: (extra && extra.voltar) || (st && st.voltar) || '', quando: Date.now() });
@@ -6230,40 +6492,44 @@
       if (!voltar || !cfg('cacVoltarConta')) return;
       const c = contas().find(x => x.usuario.toLowerCase() === voltar.toLowerCase());
       const st = cacSS();
-      if (st) cacSSSet({ ...st, voltar: '' });
+      // "voltando": os dados esperam a volta para entrar na ficha; preenchida aqui, ela se perderia ao trocar de conta (ver bsJuntarCac)
+      if (st) cacSSSet({ ...st, voltar: '', voltando: !!c });
       if (!c) return msg('Consulta feita. A conta anterior (' + voltar + ') não está cadastrada: volte para ela manualmente.');
-      setTimeout(() => trocarPara(c), 1500);
+      setTimeout(() => { if (!trocarPara(c, true)) cacChegou(); }, 1500);
     }
+    const cacChegou = () => { const s = cacSS(); if (s && s.voltando) cacSSSet({ ...s, voltando: false }); };
     // sem acesso com a conta atual: troca para a conta master (se configurada) e continua sozinho depois do login
     function cacSemAcesso(termo, motivo, extra) {
       const master = contas().find(x => x.usuario === GM_getValue('cacContaMaster', ''));
       const atual = contaAtiva();
       if (extra.jaTrocou || !master || !cfg('cacTrocaAuto') || (atual && atual.usuario.toLowerCase() === master.usuario.toLowerCase())) {
         cacSSSet(null); cacStatus('');
-        return msg('CAC indisponível: ' + motivo + '.' + (!master ? ' Escolha a conta master em Configurações > Consulta CAC para trocar automaticamente.' : ''));
+        cacAviso = 'CAC indisponível: ' + motivo + '.' + (!master ? ' Escolha a conta master em Configurações > Consulta CAC para trocar automaticamente.' : '');
+        return msg(cacAviso);
       }
-      if (GM_getValue('trocaConta', null)) return msg('Já existe uma troca de conta em andamento. Aguarde terminar.');
+      if (trocaAndando()) return msg('Já existe uma troca de conta em andamento. Aguarde terminar.');
       cacSSSet({ etapa: 'trocando', termo, voltar: atual ? atual.usuario : '', quando: Date.now(), origemBusca: !!extra.origemBusca });
       cacStatus('Trocando para a conta master (' + rotuloConta(master) + ')...');
       msg('A conta atual não acessa o CAC (' + motivo + '). Trocando para a conta master; a consulta continua sozinha depois do login.');
-      trocarPara(master);
+      if (!trocarPara(master)) { cacSSSet(null); cacStatus(''); cacAviso = 'CAC não consultado: a conta não foi trocada para a master (' + motivo + ').'; }
     }
     // a cada página carregada: continua a consulta depois da troca, ou mostra o resultado guardado nesta aba
     function cacRetomar() {
+      if (!campoSenha() && !trocaAndando()) cacChegou();
       const st = cacSS();
       if (!st) return;
       if (st.etapa === 'resultado') {
         cacMostrar(st.resultado);
-        if (st.abrirAba && !campoSenha() && !GM_getValue('trocaConta', null)) { cacSSSet({ ...st, abrirAba: false }); mostrarAba('cac'); }
+        if (st.abrirAba && !campoSenha() && !trocaAndando()) { cacSSSet({ ...st, abrirAba: false }); mostrarAba('cac'); }
         return;
       }
       if (st.etapa === 'aviso') {
-        if (campoSenha() || GM_getValue('trocaConta', null)) return;
+        if (campoSenha() || trocaAndando()) return;
         cacSSSet(null); mostrarAba('cac'); msg('Consulta CAC: ' + st.texto);
         return;
       }
       if (Date.now() - st.quando > 15 * 60 * 1000) return cacSSSet(null);
-      if (campoSenha() || GM_getValue('trocaConta', null)) { cacStatus('Aguardando o login da conta master...'); return; }
+      if (campoSenha() || trocaAndando()) { cacStatus('Aguardando o login da conta master...'); return; }
       const master = GM_getValue('cacContaMaster', '');
       const a = contaAtiva();
       if (st.etapa === 'trocando' && a && a.usuario.toLowerCase() === master.toLowerCase()) {
@@ -6301,6 +6567,7 @@
       add('Última parcela vencida', res.campos.ultimaVencida, res.origem.ultimaVencida);
       add('Vencimentos do contrato', res.campos.periodoVenc, res.origem.periodoVenc);
       add('Total de parcelas', res.campos.totalParcelas, res.origem.totalParcelas);
+      (res.avisos || []).forEach(x => { const w = document.createElement('div'); w.className = 'mf-info mf-aviso-cac'; w.style.color = '#b45309'; w.textContent = '⚠ ' + x; t.appendChild(w); });
       const info = document.createElement('div'); info.className = 'mf-info'; info.style.marginTop = '4px';
       info.textContent = 'Consultado em ' + res.consultadoEm + (res.conta ? ' com a conta ' + res.conta : '') + (res.posicaoGeral ? ' · Posição Geral aberta (protocolo ' + (res.protocolo || 'do sistema') + ')' : ' · sem Posição Geral') + '. Passe o mouse no valor para ver a origem.';
       t.appendChild(info);
@@ -6309,6 +6576,7 @@
     $('#mf-cac-termo').addEventListener('keydown', e => { if (e.key === 'Enter') $('#mf-cac-buscar').click(); });
     $('#mf-cac-limpar').onclick = () => {
       cacSSSet(null); cacMostrar(null); cacStatus('');
+      $('#mf-cac-escolha').innerHTML = '';
       $('#mf-cac-termo').value = '';
       msg('Pronto para uma nova consulta.');
     };
@@ -6390,8 +6658,7 @@
     // parcelas do CAC -> vencimento mais antigo, término e valor (centavos) = soma do valor original de todas as parcelas
     // em aberto (vencidas + a vencer), sem juros; pagas ficam de fora. "hoje" (AAAA-MM-DD) só registra a data da consulta
     function pfDivida(parcelas, hoje) {
-      const aberta = p => (p.saldo == null ? !/liquid/i.test(p.situacao) : p.saldo > 0);
-      const emAberto = parcelas.filter(aberta);
+      const emAberto = parcelas.filter(cacAberta);
       const vencidas = emAberto.filter(p => p.venc && p.dias > 0);
       const vencs = parcelas.map(p => p.venc).filter(Boolean).sort();
       const valor = emAberto.reduce((s, p) => s + (p.valor != null ? p.valor : (p.saldo || 0)), 0);
@@ -6435,27 +6702,33 @@
         return { produto: m[1] || '', conta: m[2] || '', cpf: (limpoTxt(tr.children[0] && tr.children[0].textContent)).replace(/\D/g, '') };
       }).filter(x => x.produto && x.conta && x.cpf.startsWith(cpf));
       if (!rows.length) return { erro: 'CAC: nenhum cliente com este CPF' };
-      const detalhes = [];
+      const detalhes = [], semLer = [], avisos = [];   // semLer: o que o ER não respondeu (pode ser a dívida mais antiga)
+      if (rows.length > 3) avisos.push('o CPF tem ' + rows.length + ' contas no CAC e li as 3 primeiras: confira as outras antes de negativar');
       for (const row of rows.slice(0, 3)) {
         const b = await cacReq('/CentralAtendimento/BuscaCartao', { strProduto: row.produto, strCartao: row.conta });
         let js = null; try { js = JSON.parse(b.texto); } catch (_) {}
         const c = Array.isArray(js) ? js[0] : js;
-        if (!b.ok || !c || c.strResultado) continue;
+        if (ehLogin(b.texto)) return { erro: 'CAC: sessão expirada' };
+        if (!b.ok || !c || c.strResultado) { semLer.push('conta ' + row.conta); continue; }
         if (c.strValidarDadosCliente === 'S') return { erro: 'o CAC exige a confirmação de identidade deste cliente (consulte pela tela do CAC)' };
         const p = await cacReq('/CentralAtendimento/CentralCompras', { strProduto: row.produto, strCartao: row.conta });
-        const contratos = p.ok && p.texto ? cacContratos(cacDoc(p.texto)) : [];
+        if (ehLogin(p.texto)) return { erro: 'CAC: sessão expirada' };
+        if (!p.ok || !p.texto) { semLer.push('conta ' + row.conta); continue; }
+        const contratos = cacContratos(cacDoc(p.texto));
+        if (contratos.length > 5) avisos.push('a conta ' + row.conta + ' tem ' + contratos.length + ' contratos e li os 5 primeiros: confira os outros antes de negativar');
         for (const aut of contratos.slice(0, 5)) {
           const d = await cacReq('/CentralAtendimento/DetalheCompra', { strAutorizacao: aut });
-          if (!d.ok || !d.texto) continue;
+          if (ehLogin(d.texto)) return { erro: 'CAC: sessão expirada' };
+          if (!d.ok || !d.texto) { semLer.push('contrato ' + aut); continue; }
           const dd = cacDoc(d.texto), dl = cacDl(dd), cpfDet = (dl['cpf'] || '').replace(/\D/g, '');
           if (cpfDet && !cpf.startsWith(cpfDet)) continue;   // o contrato tem de ser do mesmo CPF
           detalhes.push({ aut, dl, parcelas: cacParcelas(dd) || [] });
         }
       }
-      if (!detalhes.length) return { erro: 'CAC: nenhum contrato com parcelas para este CPF' };
-      const atraso = d => Math.max(0, ...d.parcelas.map(p => p.dias));
-      const esc = detalhes.slice().sort((a, b) => atraso(b) - atraso(a))[0];
-      return { contrato: esc.aut, dl: esc.dl, parcelas: esc.parcelas, outros: detalhes.filter(d => d !== esc).map(d => d.aut) };
+      if (!detalhes.length) return { erro: semLer.length ? 'CAC: o ER não respondeu (' + semLer.join(', ') + '), tente de novo' : 'CAC: nenhum contrato com parcelas para este CPF' };
+      if (semLer.length) avisos.push('o ER não respondeu: ' + semLer.join(', ') + '. Pode haver dívida mais antiga que esta: confira no CAC antes de negativar');
+      const esc = detalhes.slice().sort((a, b) => cacAtraso(b.parcelas) - cacAtraso(a.parcelas))[0];
+      return { contrato: esc.aut, dl: esc.dl, parcelas: esc.parcelas, outros: detalhes.filter(d => d !== esc).map(d => d.aut), avisos };
     }
 
     // monta o item de um cliente a partir das linhas da Mesa já escolhidas (todas do mesmo cliente)
@@ -6477,6 +6750,7 @@
       const div = cac.erro ? null : pfDivida(cac.parcelas, hoje);
       if (cac.erro) avisos.push(cac.erro + ': vencimento, término e valor ficaram em branco');
       else if (!div.qtd) avisos.push('nenhuma parcela vencida em aberto no contrato ' + cac.contrato + ': confira antes de negativar');
+      avisos.push(...(cac.avisos || []));
       if (cac.outros && cac.outros.length) avisos.push('outros contratos no CAC: ' + cac.outros.join(', ') + ' (usei o ' + cac.contrato + ', o mais atrasado)');
       const faltam = ['cep', 'logradouro', 'numero', 'bairro', 'cidade', 'uf'].filter(k => !cad[k]);
       if (!cad.nascimento) faltam.unshift('nascimento');
@@ -6492,8 +6766,34 @@
       } };
     }
 
-    // adiciona (ou atualiza) um cliente pelo CPF ou pelo nome; com nome de mais de um cliente, mostra a escolha
-    async function pfAdicionar(termo, lote) {
+    /* Nome igual não é a mesma pessoa: antes de juntar as propostas, lê o CPF de cada uma na aba Cliente. Um CPF só: segue;
+       mais de um: devolve a escolha, com o CPF de cada pessoa. Volta { item }, { erro } ou { titulo, escolha: [{ rotulo, ir }] }. */
+    async function pfPessoa(linhas) {
+      const props = [...new Map(linhas.map(l => [l.proposta, l])).values()], porCpf = new Map(), semCpf = [];
+      if (props.length === 1) return pfMontar(props, '');
+      if (props.length > CONFIG.PF_NOME_MAX) return { erro: 'há ' + props.length + ' propostas com esse nome: busque pelo CPF' };
+      for (const [i, l] of props.entries()) {
+        pfStatus('Conferindo se é a mesma pessoa: proposta ' + (i + 1) + ' de ' + props.length + '...');
+        const c = await dadosCliente(cacBase(), l.proposta);
+        if (c.motivo === SESSAO_EXPIRADA) return { erro: 'sessão do ER expirada' };
+        if (!c.ok || !c.cpf) { semCpf.push(l.proposta); continue; }
+        if (!porCpf.has(c.cpf)) porCpf.set(c.cpf, []);
+        porCpf.get(c.cpf).push(l);
+      }
+      if (!porCpf.size) return { erro: 'não consegui ler o CPF das propostas com esse nome: busque pelo CPF' };
+      const montar = async (cpf, ls) => {
+        const r = await pfMontar(ls, cpf);
+        if (r.item && semCpf.length) r.item.avisos.push('proposta(s) com o mesmo nome e sem CPF lido, deixadas de fora: ' + semCpf.join(', '));
+        return r;
+      };
+      if (porCpf.size === 1) return montar(...[...porCpf][0]);
+      return { titulo: 'São pessoas diferentes com o mesmo nome: escolha pelo CPF.', escolha: [...porCpf].map(([cpf, ls]) => ({
+        rotulo: ls[0].nome + ' · CPF ' + pfValor({ doc: cpf }, 'doc') + ' · ' + ls.length + ' proposta(s), a mais recente ' + (pfEscolherProposta(ls).data || ''), ir: () => montar(cpf, ls) })) };
+    }
+
+    // adiciona (ou atualiza) um cliente pelo CPF ou pelo nome; com mais de uma pessoa, devolve a escolha (ver pfPessoa).
+    // A lista colada de vários só aceita CPF/CNPJ
+    async function pfAdicionar(termo) {
       termo = limpoTxt(termo).toUpperCase();
       const dig = termo.replace(/\D/g, '');
       const ehCpf = /^[\d.\-/\s]+$/.test(termo) && (dig.length === 11 || dig.length === 14);
@@ -6506,8 +6806,9 @@
       if (!ehCpf) {
         const porNome = new Map();
         m.linhas.forEach(l => { const k = limpoTxt(l.nome).toUpperCase(); if (!porNome.has(k)) porNome.set(k, []); porNome.get(k).push(l); });
-        if (porNome.size > 1 && !lote) return { escolha: [...porNome.entries()] };
-        return pfMontar([...porNome.values()][0], '');
+        if (porNome.size > 1) return { titulo: 'Mais de um cliente com esse nome: escolha.', escolha: [...porNome].map(([nome, ls]) => ({
+          rotulo: nome + ' · ' + ls.length + ' proposta(s), a mais recente ' + (pfEscolherProposta(ls).data || ''), ir: () => pfPessoa(ls) })) };
+        return pfPessoa([...porNome.values()][0]);
       }
       return pfMontar(m.linhas, dig);
     }
@@ -6571,26 +6872,21 @@
       $('#mf-pf-corpo').style.display = ab ? '' : 'none';
       $('#mf-pf-tit').classList.toggle('aberta', ab);
     });
-    $('#mf-pf-add').onclick = async () => {
+    // roda uma etapa (buscar, ou abrir a pessoa escolhida) e mostra o que veio: outra escolha, o erro ou o cliente na lista
+    async function pfExecutar(etapa) {
       if (!pfPodeIniciar()) return;
-      $('#mf-pf-escolha').innerHTML = '';
+      const caixa = $('#mf-pf-escolha');
+      caixa.innerHTML = '';
       pfOcupar(true);
       try {
-        const r = await pfAdicionar($('#mf-pf-termo').value, false);
+        const r = await etapa();
         if (r.escolha) {
-          pfStatus('Mais de um cliente com esse nome: escolha.');
-          r.escolha.slice(0, 20).forEach(([nome, linhas]) => {
+          pfStatus(r.titulo + (r.escolha.length > 20 ? ' Mostro 20 de ' + r.escolha.length + ': escreva mais do nome ou use o CPF.' : ''));
+          r.escolha.slice(0, 20).forEach(o => {
             const b = document.createElement('button'); b.className = 'cinza';
             b.style.cssText = 'width:100%;margin-top:4px;text-align:left;font-size:12px;padding:6px';
-            b.textContent = nome + ' · ' + linhas.length + ' proposta(s), a mais recente ' + (pfEscolherProposta(linhas).data || '');
-            b.onclick = async () => {
-              if (!pfPodeIniciar()) return;
-              $('#mf-pf-escolha').innerHTML = '';
-              pfOcupar(true);
-              try { const x = await pfMontar(linhas, ''); if (x.erro) { pfStatus(''); msg('PEFIN: ' + x.erro + '.'); } else { pfGuardar(x.item); pfStatus(''); msg('PEFIN: ' + x.item.nome + ' na lista.'); } }
-              finally { pfOcupar(false); }
-            };
-            $('#mf-pf-escolha').appendChild(b);
+            b.textContent = o.rotulo; b.onclick = () => pfExecutar(o.ir);
+            caixa.appendChild(b);
           });
           return;
         }
@@ -6600,7 +6896,8 @@
         $('#mf-pf-termo').value = '';
         msg('PEFIN: ' + r.item.nome + ' na lista' + (r.item.avisos.length ? ' (veja os avisos no cartão).' : '.'));
       } finally { pfOcupar(false); }
-    };
+    }
+    $('#mf-pf-add').onclick = () => { const termo = $('#mf-pf-termo').value; pfExecutar(() => pfAdicionar(termo)); };
     $('#mf-pf-termo').addEventListener('keydown', e => { if (e.key === 'Enter') $('#mf-pf-add').click(); });
     $('#mf-pf-lote-ir').onclick = async () => {
       if (!pfPodeIniciar()) return;
@@ -6614,7 +6911,7 @@
         for (let i = 0; i < docs.length; i++) {
           if (pfParar) break;
           pfStatus('Cliente ' + (i + 1) + ' de ' + docs.length + '...');
-          const r = await pfAdicionar(docs[i], true);
+          const r = await pfAdicionar(docs[i]);
           if (r.erro) erros.push(pfValor({ doc: docs[i] }, 'doc') + ': ' + r.erro); else pfGuardar(r.item);
           if (i < docs.length - 1 && !pfParar) await sleep(CONFIG.PF_PAUSA_MS);
         }
@@ -6714,11 +7011,12 @@
       const ehMaster = !!(master && atual && atual.usuario.toLowerCase() === master.usuario.toLowerCase());
       // a fila fica na conta master: troca antes (quando há master escolhida e a troca automática está ligada)
       if (master && !ehMaster && !extra.jaTrocou && cfg('cacTrocaAuto')) {
-        if (GM_getValue('trocaConta', null)) return pdStatus('Já existe uma troca de conta em andamento. Aguarde terminar.');
+        if (trocaAndando()) return pdStatus('Já existe uma troca de conta em andamento. Aguarde terminar.');
         pdSSSet({ etapa: 'trocando', quando: Date.now() });
         pdStatus('Trocando para a conta master (' + rotuloConta(master) + ')...');
         msg('As pendências ficam na conta master. Trocando para ela; o relatório é gerado sozinho depois do login.');
-        return trocarPara(master);
+        if (!trocarPara(master)) { pdSSSet(null); pdStatus('Relatório não gerado: a conta não foi trocada para a master.'); }
+        return;
       }
       pdRodando = true; $('#mf-pd-gerar').disabled = true;
       try {
@@ -6759,7 +7057,7 @@
       if (!st) return;
       if (st.etapa === 'resultado') return pdMostrar(st);
       if (Date.now() - st.quando > 15 * 60 * 1000) return pdSSSet(null);
-      if (campoSenha() || GM_getValue('trocaConta', null)) return pdStatus('Aguardando o login da conta master...');
+      if (campoSenha() || trocaAndando()) return pdStatus('Aguardando o login da conta master...');
       const master = GM_getValue('cacContaMaster', ''), a = contaAtiva();
       pdSSSet(null);
       if (a && master && a.usuario.toLowerCase() === master.toLowerCase()) { mostrarAba('rel'); pdDobra(true); pdGerar({ jaTrocou: true }); }
@@ -6815,21 +7113,21 @@
       if (ehLogin(r.texto)) return { erro: 'sessão do ER expirada: entre de novo' };
       if (!r.ok) return { erro: 'o ER respondeu com erro (HTTP ' + r.status + ')' };
       const doc = cacDoc(r.texto), t = doc.querySelector('#tabPropostasLista');
-      if (!t) return /n[ãa]o foi localizada/i.test(doc.body.textContent) ? { linhas: [] } : { erro: 'a resposta não trouxe a Fila de Propostas (a conta tem acesso a ela?)' };
+      if (!t) return /n[ãa]o foi localizada/i.test(doc.body.textContent) ? { linhas: [], todas: [] } : { erro: 'a resposta não trouxe a Fila de Propostas (a conta tem acesso a ela?)' };
+      const numero = tr => { const alvo = tr.querySelector('[onclick*="MostraDetalheProposta"]'); return ((alvo && alvo.getAttribute('onclick') || '').match(/MostraDetalheProposta\(\s*['"]?(\d+)/) || [])[1] || ''; };
       const ths = [...t.querySelectorAll('thead th')].map(th => limpoTxt(th.textContent).toLowerCase());
       const col = (n, padrao) => { const i = ths.findIndex(x => x.startsWith(n)); return i >= 0 ? i : padrao; };
       const ci = { cli: col('cliente', 3), cpf: col('cpf', 8) };
       const linhas = [...t.querySelectorAll('tbody tr')].map(tr => {
         const ban = tr.querySelector('.fa-ban');
         if (!ban) return null;
-        const alvo = tr.querySelector('[onclick*="MostraDetalheProposta"]');
-        const proposta = ((alvo && alvo.getAttribute('onclick') || '').match(/MostraDetalheProposta\(\s*['"]?(\d+)/) || [])[1] || '';
+        const proposta = numero(tr);
         const c = [...tr.cells];
         const motivo = limpoTxt((ban.closest('[title]') || { getAttribute: () => '' }).getAttribute('title'));
         const dataProp = (((tr.querySelector('[title^="Data da Proposta"]') || { getAttribute: () => '' }).getAttribute('title')).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0];
         return proposta ? { proposta, nome: limpoTxt(c[ci.cli] && c[ci.cli].textContent), cpf: ((c[ci.cpf] && c[ci.cpf].textContent) || '').replace(/\D/g, '').slice(0, 11), motivo, dataProp } : null;
       }).filter(Boolean);
-      return { linhas };
+      return { linhas, todas: [...t.querySelectorAll('tbody tr')].map(numero).filter(Boolean) };   // linhas = com o ícone 🚫; todas = as propostas que vieram
     }
     // data e hora da efetivação (aba Histórico da análise na Mesa de Crédito)
     async function ibEfetivacao(proposta) {
@@ -6930,11 +7228,23 @@
     const anNum = v => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(x) ? null : x; };
     const anReais = v => 'R$' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const anBase = () => ((document.getElementById('txtCaminhoSistema') || {}).value || '').replace(/\/$/, '');
-    async function anLerPagina(base, id) {
-      let html = '';
-      try { html = await (await fetch(base + '/MesaCredito/MesaAnaliseProposta?lngProposta=' + encodeURIComponent(id), { credentials: 'include' })).text(); }
-      catch (_) { return { erro: 'o ER não respondeu' }; }
-      if (erSemSessao(html)) return { erro: SESSAO_EXPIRADA };
+    // consulta ao ER com tempo máximo. parar = o sinal do botão "Parar": corta a consulta na hora
+    async function anPedir(url, parar, pelaPagina) {
+      const ctl = new AbortController(), corta = () => ctl.abort(), tm = setTimeout(corta, CONFIG.TIMEOUT_REDE * 1000);
+      if (parar) parar.addEventListener('abort', corta);
+      try {
+        const r = await fetch(url, { credentials: 'include', signal: ctl.signal, ...(pelaPagina && { headers: { 'X-Requested-With': 'XMLHttpRequest' } }) }), html = await r.text();
+        return erSemSessao(html) ? { erro: SESSAO_EXPIRADA } : r.status >= 500 ? { erro: 'o ER respondeu com erro (HTTP ' + r.status + ')' } : { html };
+      } catch (_) { return { erro: 'o ER não respondeu' + (ctl.signal.aborted && !(parar && parar.aborted) ? ' em ' + CONFIG.TIMEOUT_REDE + ' s' : '') }; }
+      finally { clearTimeout(tm); if (parar) parar.removeEventListener('abort', corta); }
+    }
+    // o pedido ao MobFacil é um só no navegador: duas abas analisando ao mesmo tempo derrubam uma à outra
+    const AN_TRABALHO = 'uma análise de proposta';
+    const anOutraAba = () => abasOutras().some(x => (x.roda || []).includes(AN_TRABALHO));
+    const AN_OUTRA_ABA = 'Outra aba está analisando propostas. Espere terminar para analisar aqui.';
+    async function anLerPagina(base, id, parar) {
+      const { html, erro } = await anPedir(base + '/MesaCredito/MesaAnaliseProposta?lngProposta=' + encodeURIComponent(id), parar);
+      if (erro) return { erro };
       const doc = new DOMParser().parseFromString(html, 'text/html');
       const r = rot => acharRotulo(doc, rot);
       let dig = r('Digitador');
@@ -6942,12 +7252,10 @@
       if (dig) dig = dig.replace(/^\d+\s+/, '').replace(/\s+-\s+.*$/, '').trim();
       return { sit: r('Situação'), data: ((r('Data da Proposta') || '').match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0], dig, compra: r('Valor da Compra') };
     }
-    async function anLerMotor(base, id) {
-      let html = '';
-      try { html = await (await fetch(base + '/MesaCredito/MesaAnaliseMobFacil?lngProposta=' + encodeURIComponent(id), { credentials: 'include' })).text(); }
-      catch (_) { return { erro: 'o ER não respondeu (página do MobFacil)' }; }
+    async function anLerMotor(base, id, parar) {
+      const { html, erro } = await anPedir(base + '/MesaCredito/MesaAnaliseMobFacil?lngProposta=' + encodeURIComponent(id), parar);
+      if (erro) return { erro: erro === SESSAO_EXPIRADA ? erro : erro + ' (página do MobFacil)' };
       if (!html.trim()) return { erro: 'MobFacil indisponível' };
-      if (erSemSessao(html)) return { erro: SESSAO_EXPIRADA };
       const src = (new DOMParser().parseFromString(html, 'text/html').querySelector('iframe') || {}).src;
       if (!src) return { erro: 'a proposta não tem análise do MobFacil' };
       const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -6959,7 +7267,7 @@
       document.body.appendChild(fr);
       try {
         const ini = Date.now();
-        while (Date.now() - ini < CONFIG.AN_ESPERA * 1000) {
+        while (Date.now() - ini < CONFIG.AN_ESPERA * 1000 && !(parar && parar.aborted)) {
           await sleep(300);
           const r = GM_getValue('anMotor', null);
           if (r && r.pedido === nonce) return { motor: r };
@@ -6975,9 +7283,10 @@
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataProp || '')) return { st: 'nc', det: 'sem a data da proposta para procurar na Fila de Propostas' };
       if (filas && !filas.has(dataProp)) filas.set(dataProp, ibLista(dataProp, dataProp));
       const l = await (filas ? filas.get(dataProp) : ibLista(dataProp, dataProp));
-      if (l.erro) return { st: 'nc', det: 'não deu para ler a Fila de Propostas (' + l.erro + ')' };
+      if (l.erro) { if (filas) filas.delete(dataProp); return { st: 'nc', det: 'não deu para ler a Fila de Propostas (' + l.erro + ')' }; }   // a próxima proposta do dia tenta de novo
       const x = l.linhas.find(r => r.proposta === String(id));
       if (x) return { st: 'erro', det: 'ícone 🚫 da BMP na Fila: ' + (x.motivo || 'sem motivo no ícone') };
+      if (!l.todas.includes(String(id))) return { st: 'nc', det: 'a proposta não apareceu na Fila de Propostas de ' + dataProp + ' (' + l.todas.length + ' lida(s)): não dá para confirmar' };
       if (!/efetiv|cancel/i.test(sit || '')) return { st: 'nc', det: 'sem o ícone 🚫 na Fila, mas a proposta ainda não foi efetivada (o KYC da BMP roda na efetivação)' };
       const dias = Math.floor((Date.now() - ibTs(dataProp)) / 864e5);
       return dias <= CONFIG.AN_KYC_DIAS ? { st: 'ok', det: 'sem o ícone 🚫 da BMP na Fila de Propostas' }
@@ -7052,7 +7361,11 @@
       } else porStatus(INASC, vd, simil);
       // o MobFacil analisou o CPF da proposta? (CPF da aba Cliente x CPF enviado ao motor)
       const cpfMotor = String(((p2 && p2.dados) || (p1 && p1.dados) || {}).PROP_CPF || '').replace(/\D/g, '');
-      if (m && cli && cli.cpf && cpfMotor) add(cli.cpf === cpfMotor ? 'ok' : 'erro', 'CPF analisado pelo MobFacil', cli.cpf === cpfMotor ? 'o mesmo da proposta' : 'diferente: o MobFacil analisou ' + cacCpfFmt(cpfMotor) + ', a proposta é ' + cacCpfFmt(cli.cpf));
+      const ICPF = 'CPF analisado pelo MobFacil';
+      if (!m) add('nc', ICPF, semMotor);
+      else if (!cli || !cli.cpf) add('nc', ICPF, 'não deu para ler o CPF da proposta na aba Cliente' + (ctx.cliente && ctx.cliente.motivo ? ' (' + ctx.cliente.motivo + ')' : ''));
+      else if (!cpfMotor) add('nc', ICPF, 'o MobFacil não trouxe o CPF que analisou');
+      else add(cli.cpf === cpfMotor ? 'ok' : 'erro', ICPF, cli.cpf === cpfMotor ? 'o mesmo da proposta' : 'diferente: o MobFacil analisou ' + cacCpfFmt(cpfMotor) + ', a proposta é ' + cacCpfFmt(cli.cpf));
       const rb = r1.requisitosBiroValores || {};
       porStatus('CPF regular na Receita Federal', p1 && rb.SituacaoCpf, rg => rg.SituacaoCPF);
       porStatus('Sem marcação de óbito', p1 && rb.MarcacaoObito, rg => rg.MarcacaoObitoBiro);
@@ -7195,15 +7508,19 @@
     function anConferencia(r) {
       if (r.erroGeral) return { nivel: 'nc', txt: '❔ Não analisada: ' + r.erroGeral };
       // problemas de política/divergência (fora o próprio "reprovado" do MobFacil e a comparação da decisão dele)
-      const pol = r.lista.filter(x => x.st === 'erro' && !/^Resultado do MobFacil|^Análise ER: MOBFACIL|^Decisão do MobFacil/i.test(x.item));
-      const motorErrou = r.lista.some(x => x.item === AN_DEC && x.st === 'erro');
+      const erros = r.lista.filter(x => x.st === 'erro' && !/^Resultado do MobFacil|^Análise ER: MOBFACIL|^Decisão do MobFacil/i.test(x.item));
+      // conferências da equipe que não são motivo de reprovação (aparelho fora da nossa base, KYC da BMP, CPF trocado): não justificam a decisão
+      const naoMotivo = /^IMEI na base|^Impeditivo da BMP|^CPF analisado/i;
+      const pol = erros.filter(x => !naoMotivo.test(x.item)), tambem = erros.filter(x => naoMotivo.test(x.item)).map(x => x.item).join(', ');
+      // reprovou pelo crédito estando DENTRO da política. A decisão também pode estar errada ao contrário (aprovou estando fora): aí a reprovação está certa
+      const motorErrou = r.lista.some(x => x.item === AN_DEC && x.st === 'erro') && anPolitica(anNumeros(r.motor)) === 'dentro';
       const tipo = anTipo(r.sitFila || r.pag.sit);
       const c = anContar(r.lista);
       if (tipo === 'rep') {
-        if (motorErrou && !pol.length) return { nivel: 'erro', txt: '❌ Reprovada pelo crédito, mas DENTRO da política da equipe: o MobFacil reprovou errado' };
+        if (motorErrou && !pol.length) return { nivel: 'erro', txt: '❌ Reprovada pelo crédito, mas DENTRO da política da equipe: o MobFacil reprovou errado' + (tambem ? '. Confira também: ' + tambem : '') };
         if (pol.length) return { nivel: 'ok', txt: '✅ Reprovação confere: ' + pol.map(x => x.item).join(', ') + (motorErrou ? ' (o crédito estava dentro da política)' : '') };
         if (!r.motor) return { nivel: 'nc', txt: '❔ Reprovada, sem o resultado do MobFacil para conferir' };
-        return { nivel: 'alerta', txt: '⚠️ Reprovada, mas nenhum motivo de política foi encontrado: conferir' };
+        return { nivel: 'alerta', txt: '⚠️ Reprovada, mas nenhum motivo de política foi encontrado: conferir' + (tambem ? ' (' + tambem + ')' : '') };
       }
       if (c.erro) return { nivel: 'erro', txt: '❌ ' + (tipo === 'efe' ? 'Efetivada' : tipo === 'apr' ? 'Aprovada' : 'Proposta') + ' com problema: ' + r.lista.filter(x => x.st === 'erro').map(x => x.item).join(', ') };
       if (c.alerta) return { nivel: 'alerta', txt: '⚠️ Sem problema, com alertas: ' + r.lista.filter(x => x.st === 'alerta').map(x => x.item).join(', ') };
@@ -7215,27 +7532,24 @@
        APROVADOR = aprovação automática; EFETIVACAO = efetivação. Usuário "LOGINEXEMPLO I ANALISTA EXEMPLO" -> "ANALISTA EXEMPLO". */
     // "LOGIN I NOME" / "LOGIN E NOME" (o login pode ter espaço: "CONTA MESA E CONTA MESA" -> "CONTA MESA")
     const anUsuario = s => { const x = String(s || '').match(/^(.+?)\s+[IE]\s+(.+)$/); return (x ? x[2] : String(s || '')).trim(); };
-    async function anHistorico(base, id) {
-      let html = '';
-      try { html = await (await fetch(base + '/MesaCredito/MesaAnaliseHistorico?lngProposta=' + encodeURIComponent(id), { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } })).text(); }
-      catch (_) { return { erro: 'o ER não respondeu (histórico)' }; }
-      if (erSemSessao(html)) return { erro: SESSAO_EXPIRADA };
+    async function anHistorico(base, id, parar) {
+      const { html, erro } = await anPedir(base + '/MesaCredito/MesaAnaliseHistorico?lngProposta=' + encodeURIComponent(id), parar, true);
+      if (erro) return { erro };
       const rows = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('table tbody tr')].map(tr => [...tr.children].map(td => limpoTxt(td.textContent)));
+      if (!rows.length) return { erro: 'o histórico veio vazio' };   // toda proposta tem pelo menos a inclusão: sem linha nenhuma, não foi lido
       const dt = r => (r && ((r[1] || '').match(/\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}(:\d{2})?/) || [])[0]) || '';
       const inc = rows.find(r => /^INCLUSAO/i.test(r[0]));
       const man = rows.filter(r => /^APROVADA/i.test(r[0])).pop();
       const aut = rows.filter(r => /^APROVADOR/i.test(r[0])).pop();
       const efe = rows.filter(r => /^EFETIVA/i.test(r[0])).pop();
-      return { ok: rows.length > 0, inclusao: dt(inc), manual: !!man, aprovQuando: dt(man || aut), aprovPor: man ? anUsuario(man[2]) : aut ? 'Automática' : '', efetivacao: dt(efe) };
+      return { inclusao: dt(inc), manual: !!man, aprovQuando: dt(man || aut), aprovPor: man ? anUsuario(man[2]) : aut ? 'Automática' : '', efetivacao: dt(efe) };
     }
     // ponto de atendimento como na Fila ("XPANSE NEGOCIOS LTDA - CAMPO LIMPO"), pela formalização da proposta
-    async function anPontoAtendimento(base, id) {
-      try {
-        const h = await (await fetch(base + '/FilaPropostas/DetalhePropostaFormalizacao?lngProposta=' + encodeURIComponent(id), { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } })).text();
-        if (erSemSessao(h)) return { erro: SESSAO_EXPIRADA };
-        const v = acharRotulo(new DOMParser().parseFromString(h, 'text/html'), 'Ponto de Atendimento');
-        return { loja: v ? v.replace(/\s*\(\d+\)\s*$/, '').trim() : '' };
-      } catch (_) { return { loja: '' }; }
+    async function anPontoAtendimento(base, id, parar) {
+      const { html, erro } = await anPedir(base + '/FilaPropostas/DetalhePropostaFormalizacao?lngProposta=' + encodeURIComponent(id), parar, true);
+      if (erro) return { erro, loja: '' };
+      const v = acharRotulo(new DOMParser().parseFromString(html, 'text/html'), 'Ponto de Atendimento');
+      return { loja: v ? v.replace(/\s*\(\d+\)\s*$/, '').trim() : '' };
     }
     // motivos que levaram a proposta para a mesa/loja (mensagens "Derivar"/"Reprovar" do MobFacil), sem repetir P1/P2/reanálise
     function anDerivacoes(m) {
@@ -7352,18 +7666,24 @@
         ...ord.map(x => AN_ICONE[x.st] + ' ' + x.item + ': ' + x.det)].join('\n');
     }
     // análise de UMA proposta (a tela de uma e a em massa usam a mesma). fila: cache das Filas por dia (KYC), na massa
-    async function anAnalisarUm(base, id, avisar, filas) {
+    // parar: sinal do botão "Parar" (só na massa); entre uma etapa e outra, a análise parada não continua por trás
+    async function anAnalisarUm(base, id, avisar, filas, parar) {
+      const parou = () => !!parar && parar.aborted;
       avisar('lendo a proposta no ER');
-      const pag = await anLerPagina(base, id);
+      const pag = await anLerPagina(base, id, parar);
+      if (parou()) return { id, parado: true };
       if (pag.erro === SESSAO_EXPIRADA) return { id, erro: SESSAO_EXPIRADA };
       avisar('lendo a análise da proposta');
       const an = await itensAnalise(base, id);
+      if (parou()) return { id, parado: true };
       if (an.erro === SESSAO_EXPIRADA) return { id, erro: SESSAO_EXPIRADA };
       avisar('lendo os dados atuais do cliente, o histórico e o ponto de atendimento no ER');
-      const [cliente, hist, pa] = await Promise.all([dadosCliente(base, id), anHistorico(base, id), anPontoAtendimento(base, id)]);   // nome, CPF e nascimento como estão AGORA
+      const [cliente, hist, pa] = await Promise.all([dadosCliente(base, id), anHistorico(base, id, parar), anPontoAtendimento(base, id, parar)]);   // nome, CPF e nascimento como estão AGORA
+      if (parou()) return { id, parado: true };
       if (cliente.motivo === SESSAO_EXPIRADA || hist.erro === SESSAO_EXPIRADA || pa.erro === SESSAO_EXPIRADA) return { id, erro: SESSAO_EXPIRADA };
       avisar('lendo o resultado do MobFacil (até ' + CONFIG.AN_ESPERA + ' s)');
-      const mt = await anLerMotor(base, id);
+      const mt = await anLerMotor(base, id, parar);
+      if (parou()) return { id, parado: true };
       if (mt.erro === SESSAO_EXPIRADA) return { id, erro: SESSAO_EXPIRADA };
       const p1 = mt.motor && mt.motor.p1, p2 = mt.motor && mt.motor.p2;
       const dataProp = (p1 && p1.data) || (p2 && p2.data) || pag.data || '';
@@ -7371,7 +7691,7 @@
       const kyc = await anKyc(id, dataProp, pag.sit, filas);
       const lista = anConferir({ itens: an.itens, itensErro: an.erro, motor: mt.motor, motorErro: mt.erro, kyc, cliente });
       const r = { id, pag: pag.erro ? {} : pag, pagErro: pag.erro || '', motor: mt.motor || null, motorErro: mt.erro || '', dataProp, lista, cliente,
-        hist: hist.erro ? {} : hist, loja: pa.loja || '', derivacoes: anDerivacoes(mt.motor) };
+        hist: hist.erro ? {} : hist, histErro: hist.erro || '', loja: pa.loja || '', derivacoes: anDerivacoes(mt.motor) };
       if (r.hist.manual) r.motivoAprov = anMotivoAprovacao(r);
       return r;
     }
@@ -7381,12 +7701,14 @@
       if (!id) return anStatus('Digite o número da proposta.');
       const base = anBase();
       if (!base) return anStatus('Abra o ER (com o sistema carregado) para analisar.');
-      anRodando = true; $('#mf-an-ir').disabled = true; $('#mf-an-massa').disabled = true; $('#mf-an-res').style.display = 'none'; anTexto = '';
+      if (anOutraAba()) return anStatus(AN_OUTRA_ABA);
+      anRodando = true; abaPublicar(); $('#mf-an-ir').disabled = true; $('#mf-an-massa').disabled = true; $('#mf-an-res').style.display = 'none'; anTexto = '';
       try {
         const r = await anAnalisarUm(base, id, t => anStatus('Proposta ' + id + ': ' + t + '...'));
         if (r.erro === SESSAO_EXPIRADA) return anStatus('A sessão do ER expirou: entre de novo e analise outra vez.');
         anMostrar(r);
-        anStatus(r.pagErro ? 'Atenção: a página da proposta não abriu (' + r.pagErro + '); situação, digitador e valor ficaram N/A.' : '');
+        anStatus([r.pagErro && 'a página da proposta não abriu (' + r.pagErro + '); situação, digitador e valor ficaram N/A', r.histErro && 'o histórico não foi lido (' + r.histErro + '); não dá para saber se a aprovação foi manual']
+          .filter(Boolean).map(t => 'Atenção: ' + t + '.').join(' '));
       } catch (e) {
         anStatus('A análise parou com erro: ' + ((e && e.message) || e) + '. Nada foi alterado; tente de novo.');
       } finally { anRodando = false; $('#mf-an-ir').disabled = false; $('#mf-an-massa').disabled = false; }
@@ -7404,7 +7726,7 @@
        Resultado por proposta: a conferência da decisão (anConferencia) e os detalhes (clique para abrir).
        Cópias: resumo (texto), planilha (colunas) e a conferência no formato da equipe ("5545 - Score 602, Faixa C, R$2238,64
        (Intervalo: 552 a 674)"). Os resultados ficam só nesta aba (memória). */
-    let anMassa = [], anParar = false;
+    let anMassa = [], anParar = null;   // anParar: o que corta a análise em massa em andamento (botão "Parar")
     const anMStatus = t => { $('#mf-an-mst').textContent = t || ''; };
     const AN_TIPOS = { rep: 'Reprovadas', efe: 'Efetivadas', apr: 'Aprovadas (não efetivadas)', man: 'Aprovadas manualmente', todas: 'Reprovadas, efetivadas e aprovadas' };
     // linhas da Fila de Propostas no período (data de inclusão): { id, sit, cli }. Mais de 500 no período: lê dia a dia
@@ -7446,19 +7768,21 @@
       if (f.erro) return anMStatus(f.erro === SESSAO_EXPIRADA ? 'A sessão do ER expirou: entre de novo.' : 'Não deu para ler a Fila: ' + f.erro + '.');
       let sel = f.linhas.filter(l => { const t = anTipo(l.sit); return tipo === 'todas' ? t !== 'outra' : tipo === 'man' ? t === 'efe' || t === 'apr' : t === tipo; });
       // aprovadas manualmente: a situação da Fila não diz quem aprovou (a efetivada perde o "APROV MAN"): confere no histórico
+      const semHist = [];   // histórico que não deu para ler: a proposta entra na lista, para ser conferida, em vez de sumir
       if (tipo === 'man') {
         const base = anBase(), man = [];
         for (let i = 0; i < sel.length; i += 6) {
           anMStatus('Conferindo no histórico quais foram aprovadas por um analista (' + Math.min(i + 6, sel.length) + ' de ' + sel.length + ')...');
-          const parte = sel.slice(i, i + 6), hs = await Promise.all(parte.map(l => anHistorico(base, l.id)));
+          const parte = sel.slice(i, i + 6), hs = await Promise.all(parte.map(async l => { const h = await anHistorico(base, l.id); return h.erro && h.erro !== SESSAO_EXPIRADA ? anHistorico(base, l.id) : h; }));
           if (hs.some(h => h.erro === SESSAO_EXPIRADA)) return anMStatus('A sessão do ER expirou: entre de novo.');
-          parte.forEach((l, k) => { if (hs[k].manual) man.push(l); });
+          parte.forEach((l, k) => { if (hs[k].erro) semHist.push(l.id); if (hs[k].manual || hs[k].erro) man.push(l); });
         }
         sel = man;
       }
       anMassaFila = Object.fromEntries(sel.map(l => [l.id, l]));
       $('#mf-an-ids').value = sel.map(l => l.id).join('\n');
-      anMStatus(sel.length + ' proposta(s) ' + AN_TIPOS[tipo].toLowerCase() + ' no período (de ' + f.linhas.length + ' na Fila). Clique em "Analisar todas".');
+      anMStatus((sel.length - semHist.length) + ' proposta(s) ' + AN_TIPOS[tipo].toLowerCase() + ' no período (de ' + f.linhas.length + ' na Fila). '
+        + (semHist.length ? '⚠ Não deu para ler o histórico de ' + semHist.join(', ') + ': deixei na lista para conferir. ' : '') + 'Clique em "Analisar todas".');
     }
     let anMassaFila = {};
     async function anAnalisarMassa() {
@@ -7467,18 +7791,21 @@
       if (!ids.length) return anMStatus('Cole os números das propostas ou busque na Fila.');
       const base = anBase();
       if (!base) return anMStatus('Abra o ER (com o sistema carregado) para analisar.');
-      anRodando = true; anParar = false; anMassa = [];
+      if (anOutraAba()) return anMStatus(AN_OUTRA_ABA);
+      anRodando = true; abaPublicar(); anMassa = [];
+      const ctl = anParar = new AbortController(), parar = ctl.signal, soltar = new Promise(ok => parar.addEventListener('abort', () => ok({ parado: true })));
       $('#mf-an-massa').disabled = true; $('#mf-an-ir').disabled = true; $('#mf-an-parar').disabled = false;
       const filas = new Map();
       const t0 = Date.now();
       try {
         for (const [i, id] of ids.entries()) {
-          if (anParar) break;
+          if (parar.aborted) break;
           const fl = anMassaFila[id] || {};
           let r;
           try {
-            r = await anAnalisarUm(base, id, t => anMStatus('Proposta ' + id + ' (' + (i + 1) + ' de ' + ids.length + '): ' + t + '...'), filas);
+            r = await Promise.race([anAnalisarUm(base, id, t => { if (!parar.aborted) anMStatus('Proposta ' + id + ' (' + (i + 1) + ' de ' + ids.length + '): ' + t + '...'); }, filas, parar), soltar]);
           } catch (e) { r = { id, erroGeral: 'erro na análise (' + ((e && e.message) || e) + ')', pag: {}, lista: [] }; }
+          if (r.parado) break;
           if (r.erro === SESSAO_EXPIRADA) { anMStatus('A sessão do ER expirou na proposta ' + id + ': ' + anMassa.length + ' de ' + ids.length + ' analisadas. Entre de novo e analise as que faltaram.'); break; }
           r.sitFila = fl.sit || ''; r.cliFila = fl.cli || '';
           r.conf = anConferencia(r);
@@ -7486,7 +7813,7 @@
           anMassaDesenhar();
         }
         if (anMassa.length === ids.length) anMStatus(ids.length + ' proposta(s) analisada(s) em ' + Math.round((Date.now() - t0) / 1000) + ' s.');
-        else if (anParar) anMStatus('Parado: ' + anMassa.length + ' de ' + ids.length + ' analisadas.');
+        else if (parar.aborted) anMStatus('Parado: ' + anMassa.length + ' de ' + ids.length + ' analisadas.');
       } finally {
         anRodando = false;
         $('#mf-an-massa').disabled = false; $('#mf-an-ir').disabled = false; $('#mf-an-parar').disabled = true;
@@ -7519,7 +7846,7 @@
     }
     function anMassaPlanilha() {
       const H = ['Proposta', 'Cliente', 'CPF', 'Data', 'Situação', 'Score', 'Faixa', 'Valor restrições', 'Qtd restrições', 'Conferência', 'Problemas', 'Alertas', 'Não confirmados'];
-      const cel = t => String(t == null ? '' : t).replace(/[\t\r\n]+/g, ' ');
+      const cel = t => semFormula(String(t == null ? '' : t).replace(/[\t\r\n]+/g, ' '));
       const lin = anMassaOrd().map(r => {
         const cab = anCabecalho(r), nf = anNumeros(r.motor);
         const so = st => r.lista.filter(x => x.st === st).map(x => x.item + ': ' + x.det).join(' | ');
@@ -7543,7 +7870,7 @@
     $('#mf-an-fim').value = ibIsoDias(0);
     $('#mf-an-buscar').addEventListener('click', () => { if (!anRodando) anBuscarFila(); });
     $('#mf-an-massa').addEventListener('click', () => anAnalisarMassa());
-    $('#mf-an-parar').addEventListener('click', () => { anParar = true; anMStatus('Parando depois da proposta atual...'); });
+    $('#mf-an-parar').addEventListener('click', () => { if (anParar) anParar.abort(); });
     $('#mf-an-ids').addEventListener('input', () => { anMassaFila = {}; });
     const anCopiarMassa = (fn, o) => () => { if (!anMassa.length) return msg('Analise as propostas primeiro.'); GM_setClipboard(fn(), 'text'); msg(o + ' copiado (' + anMassa.length + ' proposta(s)).'); };
     $('#mf-an-mcopiar').addEventListener('click', anCopiarMassa(anMassaTexto, 'Resumo'));
@@ -7552,19 +7879,20 @@
     // Excel das aprovadas manualmente (colunas A a I, sem cabeçalho): CPF, Nome Cliente, N° Proposta, Ponto Atendimento,
     // Vendedor, DataInclusao, Analista, Motivo Derivação, Motivo Aprovação
     function anMassaExcelManual() {
-      const cel = t => String(t == null || t === '' ? NA : t).replace(/[\t\r\n]+/g, ' ');
+      const cel = t => semFormula(String(t == null || t === '' ? NA : t).replace(/[\t\r\n]+/g, ' '));
       return anMassa.filter(r => r.hist && r.hist.manual).sort((a, b) => Number(a.id) - Number(b.id)).map(r => {
         const cab = anCabecalho(r);
         return [cab[2][1], cab[1][1], r.id, r.loja, r.pag.dig, r.hist.inclusao, r.hist.aprovPor,
-          (r.derivacoes || []).map(x => x.txt).join(' / ') || 'Sem derivação do MobFacil', r.motivoAprov].map(cel).join('\t');
+          (r.derivacoes || []).map(x => x.txt).join(' / ') || (r.motor ? 'Sem derivação do MobFacil' : NA), r.motivoAprov].map(cel).join('\t');   // MobFacil não lido: N/A, não "sem derivação"
       }).join('\n');
     }
     $('#mf-an-mman').addEventListener('click', () => {
       if (!anMassa.length) return msg('Analise as propostas primeiro.');
-      const n = anMassa.filter(r => r.hist && r.hist.manual).length;
-      if (!n) return msg('Nenhuma das propostas analisadas foi aprovada manualmente (APROVADA no histórico).');
+      const n = anMassa.filter(r => r.hist && r.hist.manual).length, semHist = anMassa.filter(r => r.histErro || r.erroGeral).map(r => r.id);
+      const aviso = semHist.length ? ' ⚠ Fora do Excel, porque o histórico não foi lido: ' + semHist.join(', ') + '. Analise de novo para saber se foram manuais.' : '';
+      if (!n) return msg('Nenhuma das propostas analisadas foi aprovada manualmente (APROVADA no histórico).' + aviso);
       GM_setClipboard(anMassaExcelManual(), 'text');
-      msg('Excel das aprovadas manualmente copiado (' + n + ' de ' + anMassa.length + ' analisadas). Cole na coluna A, na primeira linha vazia.');
+      msg('Excel das aprovadas manualmente copiado (' + n + ' de ' + anMassa.length + ' analisadas). Cole na coluna A, na primeira linha vazia.' + aviso);
     });
 
     /* ---- Gerador: frases de uma linha para a planilha (colunas "Pedido do cliente" e "Acordo Realizado") ----
@@ -7577,27 +7905,39 @@
       if (falta.length) return { erro: 'Para as frases, preencha: ' + falta.join(', ') + '.' };
       return md.frases(v, verbo);
     }
-    // Atendimento: Resultado decide o verbo (Negociação e Renegociação). "Finalizado" usa as frases do acordo fechado. "Não concluída": só o pedido, se houver dados.
+    // Atendimento: Resultado decide o verbo (Negociação e Renegociação). "Finalizado" usa as frases do acordo fechado.
     function ngGerarTextos(silencioso) {
-      const res = $('#mf-ng-frase-tipo').value;
-      const r = ngFrases(res === 'nao' ? 'solicitou' : res === 'finalizou' ? 'fechou' : res);
-      if (r.erro && res !== 'nao') { if (!silencioso) msg(r.erro); return false; }
-      $('#mf-ng-f-pedido').value = r.erro ? '' : r.pedido;
-      $('#mf-ng-f-acordo').value = res === 'nao' || r.erro ? '' : r.acordo;
-      const pi = ngValor('parcela_inicial');
-      $('#mf-ng-f-parcela').value = pi ? 'A partir da ' + ngOrdinal(pi) : '';
-      if (!silencioso) msg(res === 'nao' && r.erro ? 'Negociação não concluída: sem dados de acordo, os textos ficam em branco (pode digitar).' : 'Textos gerados. Revise (pode editar) e copie.');
+      const r = ngFrasesDoResultado();
+      if (r.erro) { if (!silencioso) msg(r.erro); return false; }
+      $('#mf-ng-f-pedido').value = r.pedido;
+      $('#mf-ng-f-acordo').value = r.acordo;
+      $('#mf-ng-f-parcela').value = ngParcelaTexto();
+      atTextoAuto = { pedido: $('#mf-ng-f-pedido').value, parcela: $('#mf-ng-f-parcela').value };
+      if (!silencioso) msg('Textos gerados. Revise (pode editar) e copie.');
       return true;
+    }
+    const ngFrasesDoResultado = () => { const res = $('#mf-ng-frase-tipo').value; return ngFrases(res === 'finalizou' ? 'fechou' : res); };
+    const ngParcelaTexto = () => { const pi = ngValor('parcela_inicial'); return pi ? 'A partir da ' + ngOrdinal(pi) : ''; };
+    // Antes de copiar ou registrar: gera os textos que ainda estão vazios (os escritos à mão ficam) e devolve os que continuam em branco
+    function atTextosCompletar() {
+      const r = ngFrasesDoResultado(), novos = { pedido: r.erro ? '' : r.pedido, acordo: r.erro ? '' : r.acordo, parcela: ngParcelaTexto() };
+      Object.entries(novos).forEach(([k, t]) => { const e = $('#mf-ng-f-' + k); if (t && !e.value.trim()) { e.value = t; atTextoAuto[k] = t; } });
+
+      const falta = k => !$('#mf-ng-f-' + k).value.trim(), pedeParcela = ngCtx === 'negociacao' && ngDef().campos.includes('abrangencia_tipo') && !['inteiro', 'especificas'].includes(ngValores.abrangencia_tipo);
+      return { motivo: r.erro || '', vazios: [falta('pedido') && (ngCtx === 'renegociacao' ? 'Acordo Solicitado' : 'Pedido do cliente'), falta('acordo') && 'Acordo Realizado', pedeParcela && falta('parcela') && 'A partir de qual parcela'].filter(Boolean) };
     }
     $('#mf-ng-frases').onclick = () => { atAcordoManual = false; ngGerarTextos(false); };
     // "Acordo Realizado" automático: refeito a cada digitação com as condições liberadas pelo sistema (aceitas; vazias = solicitadas).
-    // Editado à mão, não é mais sobrescrito (até "Gerar textos", "Novo atendimento" ou "Limpar"). "Não concluída": fica em branco.
-    let atAcordoManual = false;
+    // Editado à mão, não é mais sobrescrito (até "Gerar textos", "Novo atendimento" ou "Limpar").
+    // "Pedido" e "A partir de qual parcela" também acompanham o acordo enquanto forem o texto gerado (atTextoAuto).
+    let atAcordoManual = false, atTextoAuto = {};
     function ngAcordoAuto() {
+      if (['negociacao', 'renegociacao'].includes(ngCtx)) {
+        const f = ngFrasesDoResultado(), novos = { pedido: f.erro ? '' : f.pedido, parcela: ngParcelaTexto() };
+        Object.entries(novos).forEach(([k, t]) => { const e = $('#mf-ng-f-' + k); if (e.value.trim() && e.value === atTextoAuto[k]) { e.value = t; atTextoAuto[k] = t; } });
+      }
       if (atAcordoManual || !['negociacao', 'renegociacao'].includes(ngCtx)) return;
-      const res = $('#mf-ng-frase-tipo').value;
-      if (res === 'nao') { $('#mf-ng-f-acordo').value = ''; return; }
-      const r = ngFrases(res === 'finalizou' ? 'fechou' : res);
+      const r = ngFrasesDoResultado();
       $('#mf-ng-f-acordo').value = r.erro ? '' : r.acordo;
     }
     $('#mf-ng-f-acordo').addEventListener('input', () => { atAcordoManual = !!$('#mf-ng-f-acordo').value.trim(); });
@@ -7715,6 +8055,33 @@
     const AT_BAIXA_TELA = ['proposta', 'nome', 'cpf', 'imei', 'data_proposta', 'filial', 'atendente', 'baixa_parcela', 'baixa_vencimento', 'baixa_data_pagamento', 'baixa_valor_pago', 'baixa_validacao', 'baixa_obs'];
     let atBaixaParcelas = [];   // parcelas do contrato (CAC) do cliente aplicado: { num, venc (aaaa-mm-dd), saldo (centavos), dias, situacao }
     let atPlano = [];   // linhas da Renegociação (em memória, como o resto da ficha)
+    let atPlanoBase = '';   // o acordo com que as linhas foram montadas (ver atPlanoEmDia)
+    // Zera a ficha: tudo o que é de um cliente, em todas as telas do Atendimento. É um lugar só, para nenhum botão deixar dado do anterior
+    function atZerarFicha(manter) {
+      const ficam = (manter || []).filter(k => ngValores[k] != null).map(k => [k, ngValores[k]]);
+      [ngValores, ngAceitaAuto].forEach(o => Object.keys(o).forEach(k => delete o[k]));
+      ficam.forEach(([k, v]) => { ngValores[k] = v; });
+      atPlano = []; atPlanoAuto = {}; atPlanoBase = ''; atBaixaParcelas = []; atAcordoManual = false; atTextoAuto = {};
+      atDebLimpar();   // calculadora de débito
+      ['#mf-ng-f-pedido', '#mf-ng-f-acordo', '#mf-ng-f-parcela', '#mf-at-msg-texto', '#mf-ng-texto', '#mf-at-baixa-msg-texto'].forEach(x => { $(x).value = ''; });
+      $('#mf-at-msg-caixa').style.display = 'none';
+      const res = $('#mf-ng-frase-tipo'); res.value = ([...res.options].find(o => o.defaultSelected) || res.options[0]).value;
+    }
+    // A ficha é de outro cliente (ou de outra proposta dele)? Compara o que os dois lados têm: proposta, senão CPF, senão nome
+    function atOutroCliente(c) {
+      const dig = v => String(v || '').replace(/\D/g, ''), nm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+      for (const k of ['proposta', 'cpf']) { const a = dig(ngValores[k]), b = dig(c[k]); if (a && b) return a !== b; }
+      const a = nm(ngValores.nome), b = nm(c.nome);
+      return !!a && !!b && !a.includes(b) && !b.includes(a);
+    }
+    // Antes de aplicar o cliente da busca. Se a ficha é de outro, pergunta e apaga TUDO dele, para não misturar os dois. false = não aplicar
+    function atPrepararFicha(c) {
+      if (!atOutroCliente(c)) return true;
+      const quem = (n, p) => (n || 'cliente sem nome') + (p ? ' (proposta ' + p + ')' : '');
+      if (!confirm('A ficha está com ' + quem(ngValores.nome, ngValores.proposta) + '.\nVocê vai aplicar ' + quem(c.nome, c.proposta) + '.\n\nTudo o que está na ficha será apagado: dados, acordo, valores, parcelas, telefone e textos. Continuar?')) return false;
+      atZerarFicha(['responsavel', 'quem_negociou']);
+      return true;
+    }
     const atIso = br => { const m = String(br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
     const atNomeEquipe = () => String(GM_getValue('equipeNome', '') || '').trim();
     const atResponsavelPadrao = () => atNomeEquipe() || ((contaAtiva() || {}).apelido || '');
@@ -7768,7 +8135,7 @@
         const tem = c => String(ngValores[c] || '').trim(), mod = ngModalidade();
         const ret = mod === 'folego' && tem('valor_pago_parcial') ? 'retornoFolego'
           : mod === 'entrada' && (tem('aceita_quantidade_parcelas') || tem('quantidade_parcelas')) ? 'retornoPix' : '';
-        if (ret) { GM_setValue('negModeloAtual', ret); $('#mf-ng-modelo').value = ret; }
+        if (ret) { ngMudarModelo(ret); $('#mf-ng-modelo').value = ret; }
       }
       $('#mf-ng-texto').value = '';
       atDesenhar();
@@ -7777,7 +8144,7 @@
     const selAtMod = $('#mf-at-modalidade');
     [...$('#mf-ng-modalidade').options].forEach(o => selAtMod.appendChild(o.cloneNode(true)));
     selAtMod.addEventListener('change', () => {
-      GM_setValue('negModalidade', selAtMod.value); $('#mf-ng-modalidade').value = selAtMod.value;
+      ngMudarModalidade(selAtMod.value); $('#mf-ng-modalidade').value = selAtMod.value;
       ['#mf-ng-f-pedido', '#mf-ng-f-acordo', '#mf-ng-f-parcela'].forEach(x => { $(x).value = ''; });
       atPlano = []; AT_PLANO.forEach(k => delete ngValores[k]); atPlanoAuto = {};
       atDesenhar();
@@ -7868,14 +8235,34 @@
           for (let i = 0; i < qtd; i++) linhas.push({ valor, venc: semanal ? atSomarDias(ini, 7 * i) : atSomarMeses(ini, i) });
         }
       }
+      if (ngValores._saldoErro) erros.push('o acordo sem erro (' + ngValores._saldoErro + ')');
       if (erros.length) return msg('Para montar as parcelas, preencha: ' + erros.join(', ') + '.');
       const n = linhas.length, pre = semanal ? 'Pagamentos ' : 'Pagamento Parcela ';
       atPlano = linhas.map((l, i) => ({ acao: pre + atPad(i + 1) + '/' + atPad(n), valor: l.valor, pago: i === 0 ? ngReais(l.valor) : 'N/A', venc: l.venc,
         situacao: i === 0 ? (l.situacao || 'Efetivado (Entrada)') : 'Em Aberto', baixa: '', quebra: '' }));
+      atPlanoBase = atPlanoRetrato();
       atPlanoDesenhar();
       msg(n + ' linha(s) montadas. A 1ª é a entrada; revise valores, vencimentos e situações antes de copiar.');
     }
     $('#mf-at-plano-gerar').onclick = atMontarPlano;
+    // as linhas não mudam sozinhas quando o acordo muda (podem ter sido editadas à mão): o painel avisa e não deixa copiar as antigas
+    const atPlanoRetrato = () => JSON.stringify([ngModalidade(), atSugestao(), ngValores.plano_periodo || '', ngValores.plano_inicio || '']);
+    const atPlanoEmDia = () => !atPlano.length || !atPlanoBase || atPlanoBase === atPlanoRetrato();
+    function atPlanoAvisar() {
+      const caixa = $('#mf-at-plano'), ja = caixa.querySelector('.mf-at-plano-velho');
+      if (atPlanoEmDia()) { if (ja) ja.remove(); return; }
+      if (ja) return;
+      const d = document.createElement('div'); d.className = 'mf-ng-saldo erro mf-at-plano-velho';
+      d.textContent = 'O acordo mudou depois que estas parcelas foram montadas: elas ainda têm os valores de antes. Clique em "Montar parcelas" de novo.';
+      caixa.prepend(d);
+    }
+    // true = pode copiar ou registrar
+    function atPlanoConferir() {
+      if (ngCtx !== 'renegociacao' || atPlanoEmDia()) return true;
+      if (confirm('O acordo mudou depois que as parcelas foram montadas: as linhas ainda têm os valores de antes.\n\nOK = montar de novo com o acordo atual (o que foi editado nas linhas se perde)\nCancelar = voltar, sem copiar nem registrar')) atMontarPlano();
+      else msg('Nada foi copiado nem registrado: as parcelas são do acordo anterior.');
+      return false;
+    }
     function atPlanoDesenhar() {
       const caixa = $('#mf-at-plano'); caixa.innerHTML = '';
       if (!atPlano.length) { const i = document.createElement('div'); i.className = 'mf-info'; i.textContent = 'Nenhuma parcela montada.'; caixa.appendChild(i); return; }
@@ -7893,6 +8280,7 @@
         inp(l.pago, v => { l.pago = v; }, 'text', 'Valor pago');
         caixa.appendChild(d);
       });
+      atPlanoAvisar();
     }
 
     /* ---- débito atualizado: calculadora de encargos das parcelas em atraso (só em memória, nada é salvo) ----
@@ -8034,7 +8422,9 @@
         return msg('Linha copiada (' + AT_COL_DESBLOQUEIO.length + ' colunas, Proposta → Observação). Cole na coluna Proposta da aba Desbloqueios. Campos vazios vão em branco.');
       }
       if (ngCtx === 'renegociacao' && !atPlano.length) return msg('Monte as parcelas (bloco Renegociação) antes de copiar.');
-      if (!atTexto('pedido') && !atTexto('acordo') && !ngGerarTextos(true) && !confirm('Os textos "Pedido" e "Acordo Realizado" não puderam ser gerados (faltam dados do acordo). Copiar a linha com eles em branco?')) return;
+      if (!atPlanoConferir()) return;
+      const txt = atTextosCompletar();
+      if (txt.vazios.length && !confirm('Vai em branco para a planilha: ' + txt.vazios.join(', ') + '.' + (txt.motivo ? '\n' + txt.motivo : '') + '\n\nCopiar assim mesmo?')) return;
       const linhas = atLinhas();
       GM_setClipboard(textoTab(linhas), 'text');
       msg(ngCtx === 'renegociacao' ? linhas.length + ' linha(s) copiadas (' + AT_COL_RENEG.length + ' colunas, Proposta → Negociação Concluída?). Cole na coluna Proposta da aba Renegociação.'
@@ -8063,6 +8453,9 @@
       $('#mf-at-msg-caixa').style.display = '';
       $('#mf-at-msg-etapa').textContent = { grupo: '1. Mensagem para o grupo', confirmacao: '2. Confirmação para o cliente (antes do pagamento)', pagamento: '3. Retorno para o cliente com os dados de pagamento' }[etapa] + ' — ' + def.nome;
       const f = etapa === 'grupo' ? ngFaltando() : def.obrig.filter(c => !ngValor(c)).map(c => c in NG_VARS_PAGAMENTO ? NG_VARS_PAGAMENTO[c] + ' (Configurações > Gerador de negociações)' : ((def.rotulos && def.rotulos[c]) || NG_CAMPOS[c].rot));
+      // pago maior que o total vale para as três mensagens, não só a do grupo
+      if (etapa !== 'grupo' && ngValores._saldoErro && ['valor_restante', 'valor_pago_parcial'].some(c => def.campos.includes(c))) f.unshift(ngValores._saldoErro);
+      if (!f.length) f.push(...ngFaltaNaLinha(ngTextoModelo(chave), def));
       if (f.length) { $('#mf-at-msg-texto').value = ''; return msg('Para a mensagem, preencha:\n- ' + f.join('\n- ')); }
       $('#mf-at-msg-texto').value = ngMontar(ngTextoModelo(chave));
       msg('Mensagem gerada (modelo editável em Configurações > Gerador de negociações). Revise e copie.');
@@ -8076,19 +8469,17 @@
     $('#mf-at-sugerir').onclick = () => {
       const feitos = [];
       const set = (k, v, rot) => { if (v && !String(ngValores[k] || '').trim()) { ngValores[k] = v; feitos.push(rot); } };
-      set('data_1pag', ngValores.data_entrada || ngValores.data_pagamento || '', 'Data 1° pagamento');
-      set('qtd_parcelas_neg', String(ngValores.quantidade_parcelas || ngValores.qtd_semanas || ngValores.dividir_qtd || '').trim(), 'Quantidade de parcelas');
+      // Renegociação: vale o que o sistema liberou; o pedido do cliente só entra se o liberado estiver vazio (é igual ao pedido)
+      const reneg = ngModalidade() === 'entrada', lib = (a, s) => (reneg && String(ngValores[a] || '').trim()) || ngValores[s] || '';
+      set('data_1pag', lib('aceita_data_entrada', 'data_entrada') || ngValores.data_pagamento || '', 'Data 1° pagamento');
+      set('qtd_parcelas_neg', String(lib('aceita_quantidade_parcelas', 'quantidade_parcelas') || ngValores.qtd_semanas || ngValores.dividir_qtd || '').trim(), 'Quantidade de parcelas');
       if (ngValores.abrangencia_tipo === 'inteiro') set('parcelas_negociadas', 'Todo Contrato', 'Parcela(s) negociadas');
       atBloco('#mf-at-acomp', AT_ACOMP);
       msg(feitos.length ? 'Preenchido do acordo: ' + feitos.join(', ') + '. Revise.' : 'Nada a trazer: os campos já estão preenchidos ou o acordo não tem essas informações.');
     };
     $('#mf-at-novo').onclick = () => {
       if ((ngTemDados() || atPlano.length) && !confirm('Começar um novo atendimento? Os dados digitados serão apagados (o que já foi registrado no histórico continua lá).')) return;
-      Object.keys(ngValores).forEach(k => delete ngValores[k]);
-      atPlano = []; atPlanoAuto = {};
-      atDebLimpar();   // calculadora de débito: não leva o cálculo do cliente anterior
-      ['#mf-ng-f-pedido', '#mf-ng-f-acordo', '#mf-ng-f-parcela', '#mf-at-msg-texto', '#mf-ng-texto', '#mf-at-baixa-msg-texto'].forEach(x => { $(x).value = ''; });
-      $('#mf-at-msg-caixa').style.display = 'none';
+      atZerarFicha();
       atDesenhar(); msg('Pronto para um novo atendimento.');
     };
     // cliente da busca do topo -> ficha (pergunta antes de trocar o que já foi digitado). NUNCA o telefone da proposta.
@@ -8099,11 +8490,15 @@
       const t = fx.map(([a, b]) => a === b ? String(a) : b === a + 1 ? a + ' e ' + b : a + ' a ' + b);
       return t.length > 1 ? t.slice(0, -1).join(', ') + ' e ' + t[t.length - 1] : (t[0] || '');
     }
+    // proposta de um contrato e cobrança de outro não podem ir juntas para a ficha sem a pessoa saber (ver cacContratoDaProposta)
+    const atContratoCerto = cli => !cli.duvida || confirm(cli.duvida + '\n\nUsar estes dados mesmo assim?');
     function atAplicarCliente(auto) {   // auto = chamado pela busca (CAC terminou) com o Atendimento vazio: não troca de aba
       auto = auto === true;
       const st = bsGet();
       if (!st || !st.cliente) return auto ? undefined : msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
+      if (!atContratoCerto(st.cliente)) return;
       const c = st.cliente.campos;
+      if (!atPrepararFicha(c)) return msg('Nada mudou: a ficha continua com ' + (ngValores.nome || 'o cliente anterior') + '.');
       const num = v => String(v || '').replace(/\D/g, '');
       const novos = {
         nome: c.nome, proposta: c.proposta, cpf: c.cpf, imei: c.imei, data_proposta: atIso(c.dataProposta), filial: c.filial, atendente: c.vendedor,
@@ -8171,6 +8566,7 @@
       const st = bsGet();
       if (!st || !st.cliente) return msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
       const c = st.cliente.campos;
+      if (!atPrepararFicha(c)) return msg('Nada mudou: a ficha continua com ' + (ngValores.nome || 'o cliente anterior') + '.');
       const novos = { nome: c.nome, proposta: c.proposta, cpf: c.cpf, imei: c.imei, data_proposta: atIso(c.dataProposta), filial: c.filial, atendente: c.vendedor };
       const conflitos = Object.entries(novos).filter(([k, v]) => v && String(ngValores[k] || '').trim() && String(ngValores[k]).trim() !== String(v));
       if (conflitos.length && !confirm(conflitos.length + ' campo(s) já preenchido(s) serão substituídos pelos dados do cliente atual. Continuar?')) return;
@@ -8190,9 +8586,19 @@
     $('#mf-at-desb-novo').onclick = () => {
       const tem = AT_DESBLOQUEIO.some(k => String(ngValores[k] || '').trim());
       if (tem && !confirm('Começar um novo desbloqueio? Os dados digitados serão apagados.')) return;
-      AT_DESBLOQUEIO.forEach(k => delete ngValores[k]);
-      atDesenhar(); msg('Pronto para um novo desbloqueio.');
+      const ficou = atLimparTela(AT_DESBLOQUEIO);
+      atDesenhar(); msg(ficou || 'Pronto para um novo desbloqueio.');
     };
+    // "Novo desbloqueio" e "Nova baixa": apagam os campos da própria tela. Os dados do cliente são os mesmos da Negociação: só saem se
+    // não houver mais nada dele na ficha (senão o acordo ficaria sem dono e entraria no próximo cliente). Devolve o aviso do que ficou
+    function atLimparTela(campos) {
+      const quem = ngValor('nome') || 'o cliente';
+      campos.filter(k => !AT_CLIENTE.includes(k)).forEach(k => delete ngValores[k]);
+      const resto = atPlano.length || ['#mf-ng-f-pedido', '#mf-ng-f-acordo'].some(x => $(x).value.trim()) || Object.entries(ngValores).some(([k, v]) => NG_CAMPOS[k] && (k === 'contato' || !AT_CLIENTE.includes(k))
+        && !['check', 'select'].includes(NG_CAMPOS[k].tipo) && !ngPreenchidoSo(k, v) && String(v || '').trim());
+      if (!resto) { atZerarFicha(['responsavel']); return ''; }
+      return 'Campos desta tela limpos. Os dados de ' + quem + ' ficaram porque há outra parte do atendimento preenchida (acordo ou contato). Para outro cliente, use "Novo atendimento" ou "Aplicar cliente atual".';
+    }
 
     /* ---- Baixa manual: renderização e handlers (ficha em memória ngValores; nada é salvo) ---- */
     // texto de cada parcela na lista: "4 — venc. 10/11/2026 — Em aberto (R$ 274,92, 24 dias de atraso)"
@@ -8222,7 +8628,9 @@
       auto = auto === true;
       const st = bsGet();
       if (!st || !st.cliente) return auto ? undefined : msg('Busque um cliente antes (campo "Buscar cliente" no topo).');
+      if (!atContratoCerto(st.cliente)) return;
       const c = st.cliente.campos;
+      if (!atPrepararFicha(c)) return msg('Nada mudou: a ficha continua com ' + (ngValores.nome || 'o cliente anterior') + '.');
       const novos = { proposta: c.proposta, nome: c.nome, cpf: c.cpf, imei: c.imei, data_proposta: atIso(c.dataProposta), filial: c.filial, atendente: c.vendedor,
         baixa_parcela: String(c.parcelaAtual || '').replace(/\D/g, ''), baixa_vencimento: atIso(c.vencParcelaAtual) || atIso(c.vencMaisAntigo) };
       // tabela de parcelas do CAC: a lista da Parcela; o vencimento sai da parcela escolhida (padrão: a parcela atual, 1ª em aberto)
@@ -8257,10 +8665,9 @@
     $('#mf-at-baixa-novo').onclick = () => {
       const tem = AT_BAIXA.some(k => String(ngValores[k] || '').trim()) || !!$('#mf-at-baixa-msg-texto').value.trim();
       if (tem && !confirm('Começar uma nova baixa manual? Os dados digitados serão apagados.')) return;
-      AT_BAIXA.forEach(k => delete ngValores[k]);
-      atBaixaParcelas = [];
+      const ficou = atLimparTela(AT_BAIXA);
       $('#mf-at-baixa-msg-texto').value = '';
-      atDesenhar(); msg('Pronto para uma nova baixa manual.');
+      atDesenhar(); msg(ficou || 'Pronto para uma nova baixa manual.');
     };
     atDesenhar();
 
@@ -8330,6 +8737,7 @@
       return !!tmAudio && tmAudio.state === 'running';
     };
     painel.addEventListener('pointerdown', () => tmLiberarAudio(), true);   // o navegador só libera áudio depois de um clique
+    const tmTemSom = () => !!tmAudio && tmAudio.state === 'running';
     const tmBip = () => {
       if (!tmLiberarAudio()) return false;
       const vol = Math.max(0, Math.min(100, GM_getValue('tmVolume', 70))) / 100;
@@ -8374,15 +8782,16 @@
         : it.tipo === 'expediente' ? 'Timer "' + titulo + '" agendado: começa quando você entrar no ER a partir de ' + ngData(it.ativarData) + '.'
         : 'Timer "' + titulo + '" agendado para ' + ngData(it.ativarData) + ' às ' + it.ativarHora + '.');
     }
+    const tmSemAlarme = it => { ['alarmeAba', 'alarmeEm', 'silenciado', 'perdido', 'resumoVisto'].forEach(k => delete it[k]); tmPerdidosNaTela.delete(it.id); };   // vai contar de novo
     const TM_ACOES = {
       pausar: it => { if (it.status !== 'rodando') return false; it.restanteMs = Math.max(0, it.fimEm - Date.now()); it.status = 'pausado'; delete it.fimEm; tmHist(it, 'pausado'); },
       retomar: it => { if (it.status !== 'pausado') return false; it.fimEm = Date.now() + it.restanteMs; it.status = 'rodando'; delete it.restanteMs; tmHist(it, 'retomado'); },
-      reiniciar: it => { if (!['rodando', 'pausado', 'disparado', 'concluido', 'expirado'].includes(it.status)) return false; it.status = 'rodando'; it.fimEm = Date.now() + it.duracaoMs; it.ativadoEm = Date.now(); delete it.restanteMs; delete it.alarmeAba; delete it.silenciado; delete it.perdido; tmHist(it, 'reiniciado'); },
+      reiniciar: it => { if (!['rodando', 'pausado', 'disparado', 'concluido', 'expirado'].includes(it.status)) return false; it.status = 'rodando'; it.fimEm = Date.now() + it.duracaoMs; it.ativadoEm = Date.now(); delete it.restanteMs; tmSemAlarme(it); tmHist(it, 'reiniciado'); },
       iniciar: it => { if (it.status !== 'agendado') return false; it.status = 'rodando'; it.ativadoEm = Date.now(); it.fimEm = Date.now() + it.duracaoMs; tmHist(it, 'iniciado manualmente'); },
       cancelar: it => { if (['concluido', 'cancelado'].includes(it.status)) return false; it.status = 'cancelado'; it.silenciado = true; delete it.fimEm; tmHist(it, 'cancelado'); },
       concluir: it => { if (['concluido', 'cancelado'].includes(it.status)) return false; it.status = 'concluido'; it.silenciado = true; it.concluidoEm = Date.now(); delete it.fimEm; tmHist(it, 'concluído'); },
       silenciar: it => { if (it.silenciado) return false; it.silenciado = true; tmHist(it, 'alarme silenciado'); },
-      adiar5: it => { it.status = 'rodando'; it.fimEm = Date.now() + 5 * 60000; it.ativadoEm = Date.now(); delete it.alarmeAba; delete it.silenciado; delete it.perdido; tmHist(it, 'adiado 5 min'); },
+      adiar5: it => { it.status = 'rodando'; it.fimEm = Date.now() + 5 * 60000; it.ativadoEm = Date.now(); tmSemAlarme(it); tmHist(it, 'adiado 5 min'); },
     };
     const tmAcao = (id, acao) => {
       if (acao === 'cancelar' && !confirm('Cancelar este timer?')) return;
@@ -8418,11 +8827,20 @@
       if (erAvisoSessaoNaTela()) return null;   // sessão expirada
       return u;
     };
+    // dia em que a pessoa usou esta página pela última vez (abrir a página conta). Página deixada aberta de um dia para o outro
+    // não é entrada no ER: sem isto, o expediente começava à meia-noite
+    let tmUsoDia = tmHoje(), tmUsoEm = 0;
+    ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, e => {
+      if (!e.isTrusted || Date.now() - tmUsoEm < 30000) return;
+      tmUsoEm = Date.now();
+      const hoje = tmHoje();
+      if (hoje !== tmUsoDia) { tmUsoDia = hoje; tmIniciarExpediente(false); }
+    }, true));
     // ativa os agendamentos "próximo expediente" (uma vez por dia; o mesmo agendamento nunca duas vezes)
     function tmIniciarExpediente(manual) {
       const hoje = tmHoje(), u = tmLogado();
       if (!manual && !cfg('tmExpedienteAuto')) return;
-      if (!manual && !u) return;
+      if (!manual && (!u || tmUsoDia !== hoje)) return;
       const ex = GM_getValue('tmExpediente', {}) || {};
       if (!manual && ex.dia === hoje) return;   // já começou hoje (ex.: troca de conta, recarregar a página)
       GM_setValue('tmExpediente', { dia: hoje, em: Date.now(), usuario: u ? u.codigo : '', manual: !!manual });
@@ -8441,8 +8859,17 @@
 
     /* ---- relógio (via Web Worker: não fica lento com a aba em segundo plano) ---- */
     let tmUltimaCarga = 0;
+    // terminaram com tudo fechado: um resumo só, depois do login (na tela de login ninguém vê) e até alguém fechar o aviso
+    const tmPerdidosNaTela = new Set();
+    function tmAvisarPerdidos() {
+      const perdidos = tmBase.itens.filter(x => x.status === 'disparado' && x.perdido && !x.resumoVisto && !tmPerdidosNaTela.has(x.id));
+      if (!perdidos.length || !tmLogado()) return;
+      perdidos.forEach(x => tmPerdidosNaTela.add(x.id));
+      tmMostrarResumo(perdidos.length + ' timer(s) terminaram enquanto o navegador ou o ER estavam fechados: ' + perdidos.map(x => x.titulo + ' (' + tmFmtDataHora(x.fimEm) + ')').join(', ') + '. O alarme não tocou; eles estão na lista como vencidos.');
+    }
     function tmTick(forcar) {
       const agora = Date.now();
+      tmAvisarPerdidos();
       // com alarme pendente relê a base a cada volta (silenciar/concluir em outra aba para o som aqui na hora)
       // sem nada ativo, relê só a cada 5 s (outra aba pode ter criado um timer); com timers ativos, a cada 1 s
       const ativo = tmBase.itens.some(x => x.status === 'rodando' || (x.status === 'agendado' && x.tipo === 'horario'));
@@ -8467,11 +8894,7 @@
         const salvo = tmCarregar(), meus = tmBase.itens;
         salvo.itens = salvo.itens.map(s => { const m = meus.find(x => x.id === s.id); return m && (s.status === 'agendado' || s.status === 'rodando') && m.status !== s.status ? m : s; });
         tmBase = salvo; tmSalvar();
-        const perdidos = tmBase.itens.filter(x => x.perdido && !x.resumoVisto);
-        if (perdidos.length) {
-          tmMostrarResumo(perdidos.length + ' timer(s) terminaram enquanto o navegador ou o ER estavam fechados: ' + perdidos.map(x => x.titulo + ' (' + tmFmtDataHora(x.fimEm) + ')').join(', ') + '. O alarme não tocou; eles estão na lista como vencidos.');
-          perdidos.forEach(x => { x.resumoVisto = true; }); tmSalvar();
-        }
+        tmAvisarPerdidos();
       }
       tmAlarme();
       tmAtualizarVisual();
@@ -8510,19 +8933,30 @@
           tmPop.appendChild(d);
         });
       }
-      // som: só a aba que disparou; bipes a cada 1 s nos primeiros 2 min, depois a cada 5 s, até silenciar
+      // som: uma aba só (a dona do alarme); bipes a cada 1 s nos primeiros 2 min, depois a cada 5 s, até silenciar
       // só toca depois de reconfirmar (na volta seguinte, relendo a base) que esta aba é a dona do alarme
-      if (!tocando.some(x => x.alarmeAba === tmAba && Date.now() - x.disparadoEm >= 400)) return;
+      tocando.forEach(x => {
+        const ha = Date.now() - (x.alarmeEm || x.disparadoEm);
+        // a dona não pode tocar (o navegador só libera o som na aba que recebeu um clique): passa adiante. Sem dona: assume quem pode tocar
+        if (x.alarmeAba === tmAba && ha >= 1500 && !tmLiberarAudio()) tmAlterar(x.id, it => { if (it.alarmeAba !== tmAba) return false; it.alarmeAba = ''; it.alarmeEm = Date.now(); });
+        else if (!x.alarmeAba && !x.perdido && tmTemSom()) tmAlterar(x.id, it => { if (it.alarmeAba || it.silenciado || it.status !== 'disparado') return false; it.alarmeAba = tmAba; it.alarmeEm = Date.now(); });
+      });
+      if (!tocando.some(x => x.alarmeAba === tmAba && Date.now() - (x.alarmeEm || x.disparadoEm) >= 400)) return;
       if (!tmTocandoDesde) tmTocandoDesde = Date.now();
       const intervalo = Date.now() - tmTocandoDesde < 120000 ? 1000 : 5000;
       if (Date.now() - tmUltimoBip >= intervalo) { tmUltimoBip = Date.now(); tmBip(); }
     }
+    addEventListener('pagehide', () => tmBase.itens.filter(x => x.status === 'disparado' && !x.silenciado && x.alarmeAba === tmAba)   // a dona do alarme fechou: outra aba assume
+      .forEach(x => tmAlterar(x.id, it => { if (it.alarmeAba !== tmAba) return false; it.alarmeAba = ''; it.alarmeEm = Date.now(); })));
     function tmMostrarResumo(texto) {
       msg(texto);
       const bx = $('#mf-tm-resumo');
       bx.textContent = (bx.style.display === 'none' ? '' : bx.textContent + '\n') + texto;   // acumula; clique para fechar
       bx.style.display = ''; bx.style.whiteSpace = 'pre-wrap'; bx.style.cursor = 'pointer'; bx.title = 'Clique para fechar';
-      bx.onclick = () => { bx.style.display = 'none'; bx.textContent = ''; };
+      bx.onclick = () => {
+        bx.style.display = 'none'; bx.textContent = '';
+        tmPerdidosNaTela.forEach(id => tmAlterar(id, it => { it.resumoVisto = true; }));   // só agora: até aqui ninguém tinha confirmado que viu
+      };
     }
 
     /* ---- lista ---- */
@@ -8593,7 +9027,7 @@
     $('#mf-tm-volume').addEventListener('change', () => GM_setValue('tmVolume', +$('#mf-tm-volume').value));
     $('#mf-tm-testar').onclick = () => { if (!tmBip()) msg('O navegador bloqueou o som: clique de novo em "Testar som".'); };
     $('#mf-tm-expediente').onclick = () => tmIniciarExpediente(true);
-    $('#mf-tm-topo').addEventListener('click', e => { e.stopPropagation(); if (GM_getValue('min', false)) { GM_setValue('min', false); aplicarMin(false); trazerParaTela(); } tmFiltro = 'ativos'; mostrarAba('tim'); tmDesenhar(); });
+    $('#mf-tm-topo').addEventListener('click', e => { e.stopPropagation(); abrirPainel(); tmFiltro = 'ativos'; mostrarAba('tim'); tmDesenhar(); });
     ligarOpcao('#mf-tm-auto', 'tmExpedienteAuto');
     tmTick(true);
     tmIniciarExpediente(false);
@@ -8602,12 +9036,45 @@
     (async () => { for (;;) { await sleep(500); try { tmTick(false); if (++tmVoltas % 120 === 0) tmIniciarExpediente(false); } catch (e) { console.warn('[PaymobiFin] timers', e && e.message); } } })();
 
 
+    /* ================= PRAZO DO QUE FICA GUARDADO =================
+       Depois de CONFIG.GUARDA_DIAS saem deste navegador: os dados de clientes da coleta ('dados', 'meta' e 'extra'), os timers encerrados e as
+       cópias feitas na troca de formato ('mfLembretesBackup_v*', 'mfTimersBackup_v*'). O que não tem data conta de quando foi visto aqui pela
+       primeira vez (GM 'guardaVisto'). Lembretes e histórico têm regra própria. Durante uma coleta, nada dela sai. */
+    function limparGuardados() {
+      const agora = Date.now(), velho = em => agora - em > CONFIG.GUARDA_DIAS * 864e5, visto = { ...(GM_getValue('guardaVisto', {}) || {}) }, antes = JSON.stringify(visto);
+      const vistoEm = k => (visto[k] = visto[k] || agora);
+      if (!executando && !outraAbaRodando()) {
+        const tabelas = ['dados', 'meta', 'extra'].map(k => [k, GM_getValue(k, {}) || {}]), ids = new Set(tabelas.flatMap(([, t]) => Object.keys(t))), saem = new Set();
+        ids.forEach(id => {
+          const em = Math.max(...tabelas.map(([, t]) => (t[id] && t[id].em) || 0));
+          if (em ? velho(em) : velho(vistoEm('coleta'))) saem.add(id);
+        });
+        if (saem.size) {
+          tabelas.forEach(([k, t]) => { const fica = Object.fromEntries(Object.entries(t).filter(([id]) => !saem.has(id))); if (Object.keys(fica).length !== Object.keys(t).length) GM_setValue(k, fica); });
+          GM_setValue('feitas', feitas().filter(id => !saem.has(id)));   // sem os dados, a proposta volta a faltar na fila
+          if (saem.size === ids.size) { GM_deleteValue('debug'); GM_deleteValue('extraDbg'); delete visto.coleta; }
+        } else if (!ids.size) delete visto.coleta;
+      }
+      tmBase = tmCarregar();
+      const fim = it => Math.max(it.atualizadoEm || 0, it.criadoEm || 0, ...(it.historico || []).map(h => (h && h.em) || 0)) || vistoEm('timers');
+      const ficam = tmBase.itens.filter(it => !['concluido', 'cancelado', 'expirado'].includes(it.status) || !velho(fim(it)));
+      if (!tmBase.somenteLeitura && ficam.length !== tmBase.itens.length) { tmBase.itens = ficam; tmSalvar(); }
+      [['mfLembretesBackup_v', LB_VERSAO], ['mfTimersBackup_v', TM_VERSAO]].forEach(([nome, atual]) => {
+        for (let v = 0; v < atual; v++) if (GM_getValue(nome + v, null) != null && velho(vistoEm(nome + v))) { GM_deleteValue(nome + v); delete visto[nome + v]; }
+      });
+      GM_deleteValue('filaReqModelo');   // até a 13.58: modelo aprendido da pesquisa da Fila, que nada mais usa
+      if (JSON.stringify(visto) !== antes) GM_setValue('guardaVisto', visto);
+    }
+    limparGuardados();
+    setInterval(limparGuardados, 60 * 60 * 1000);
+
+
     /* ================= NAVEGAÇÃO E APARÊNCIA (Nova UI / UI Antiga) =================
        A organização das abas é a mesma nas duas aparências (v12): Atendimento · Histórico · Agenda (Lembretes | Timers)
        · Relatórios · Mais ▾ (Consulta CAC, CCBs, Contas, Configurações). As páginas e botões de aba são os mesmos de
        sempre (nada duplicado). A aparência só muda o visual: data-ui="nova" (CSS escopado, ⓘ, chip da conta) ou "antiga". */
     const UI_MAIS = [['ana', 'Analisar proposta'], ['cac', 'Consulta CAC'], ['ccb', 'CCBs'], ['cta', 'Contas'], ['cfg', 'Configurações']];
-    const uiAtual = () => painel.dataset.ui;
+
     // menu "Mais ▾" e o botão "Agenda" (Pagamentos | Timers)
     const abas = $('.mf-abas');
     const btAgenda = document.createElement('button');
@@ -8646,9 +9113,10 @@
     gradeCopia.classList.add('mf-ui-copias');
     ['#mf-cid', '#mf-cfull', '#mf-colr'].forEach(s => $(s).classList.add('mf-ui-extra'));
     const btCopMais = document.createElement('button');
-    btCopMais.className = 'mf-ui-nova'; btCopMais.textContent = 'Mais cópias ▾'; btCopMais.title = 'Copiar c/ proposta, auditoria completa (A–R), motivo (coluna R)';
+    btCopMais.id = 'mf-cop-mais'; btCopMais.className = 'mf-ui-nova'; btCopMais.textContent = 'Mais cópias ▾'; btCopMais.title = 'Copiar c/ proposta, auditoria completa (A–R), motivo (coluna R)';
     btCopMais.onclick = () => { gradeCopia.classList.toggle('aberto'); btCopMais.textContent = gradeCopia.classList.contains('aberto') ? 'Menos cópias ▴' : 'Mais cópias ▾'; };
     $('#mf-cop').after(btCopMais);
+    atualizarConfigUI();
     // textos de ajuda fixos: na Nova UI viram ⓘ ao lado do título da seção (mesmo texto, ao passar o mouse)
     painel.querySelectorAll('.mf-info:not([id])').forEach(el => {
       const txt = limpoTxt(el.textContent);
@@ -8663,7 +9131,7 @@
     });
     // contadores e estado das abas (Agenda = lembretes + timers vencidos)
     function uiSincronizar() {
-      const a = GM_getValue('abaPainel', 'neg');
+      const a = painel.dataset.abaAtiva;
       btAgenda.classList.toggle('ativa', a === 'lem' || a === 'tim');
       btMais.classList.toggle('ativa', UI_MAIS.some(([x]) => x === a));
       btMais.textContent = ({ ana: 'Analisar', cac: 'CAC', ccb: 'CCBs', cta: 'Contas', cfg: 'Config.' }[a] || 'Mais') + ' ▾';   // curto: cabe na linha das abas
@@ -8728,10 +9196,12 @@
            texto cifrado. O Pusher NÃO guarda nada: cada computador mantém a sua cópia local, e quem estava offline recebe
            o que faltou quando outro funcionário estiver conectado ao mesmo tempo (troca de "resumos").
          · Uma aba por navegador mantém a conexão (as outras leem o armazenamento); envio pela API REST do Pusher.
-         · Retenção: registros da equipe ficam 30 dias depois da última alteração (lembrete pendente fica até encerrar).
+         · Retenção: registros da equipe ficam 30 dias depois da última alteração; o Fôlego, 60 (hsPrazo). Lembrete pendente fica até encerrar.
        Coleções: 'lb' = lembretes compartilhados (e exclusões), 'ac' = histórico de acordos. */
     const EQ = { app: '2208097', key: 'dabed4eab8cfd1428193', cluster: 'sa1', canal: 'presence-paymobifin-equipe' };
-    const EQ_RETENCAO = 30 * 24 * 3600 * 1000, EQ_LIMITE = 9500, EQ_ABA = 'aba' + Math.random().toString(36).slice(2, 10);
+    const EQ_RETENCAO = 30 * 24 * 3600 * 1000, EQ_LIMITE = 9500, EQ_PARTE = 5000,   // EQ_PARTE: caracteres por parte de um registro grande
+      EQ_ENCERRADOS = 'equipeEncerrados', EQ_ENCERRADOS_DIAS = 400,
+      EQ_ABA = 'aba' + Math.random().toString(36).slice(2, 10);
     function eqId() { let id = GM_getValue('equipeId', ''); if (!id) { id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); GM_setValue('equipeId', id); } return id; }
     function eqNomeLocal() { return String(GM_getValue('equipeNome', '') || '').trim() || (typeof contaAtiva === 'function' && contaAtiva() && contaAtiva().apelido) || 'Este computador'; }
     function eqCfg() { return { nome: String(GM_getValue('equipeNome', '') || '').trim(), secret: String(GM_getValue('equipeSecret', '') || '').trim(), chave: String(GM_getValue('equipeChave', '') || ''), ativa: !!cfg('equipeAtiva') }; }
@@ -8815,32 +9285,42 @@
     }
     const eqFila = [];
     let eqEnviando = false, eqErroEnvio = '';
-    function eqEnfileirar(nome, dados) { if (!eqPronta()) return; eqFila.push({ nome, dados }); eqDespachar(); }
+    // fim(foi): chamada quando o Pusher responde, para o painel só dizer "enviado" se foi mesmo
+    function eqEnfileirar(nome, dados, fim) { if (!eqPronta()) return; eqFila.push({ nome, dados, fim }); eqDespachar(); }
+    // não coube em uma mensagem (acordo com muitas parcelas): vai em partes, juntadas por quem recebe (eqJuntarParte)
+    async function eqEmPartes(ev) {
+      const texto = JSON.stringify(ev.dados), n = Math.ceil(texto.length / EQ_PARTE), lote = Date.now().toString(36) + Math.random().toString(36).slice(2, 8), partes = [];
+      for (let i = 0; i < n; i++) partes.push({ nome: 'mf-parte', dados: { lote, parte: i, total: n, evento: ev.nome, texto: texto.slice(i * EQ_PARTE, (i + 1) * EQ_PARTE) }, ...(i === n - 1 && { fim: ev.fim }) });
+      return partes;
+    }
     async function eqDespachar() {
       if (eqEnviando) return;
       eqEnviando = true;
       try {
         while (eqFila.length && eqPronta()) {
-          const lote = [];
+          const lote = [], avisar = [];
           while (eqFila.length && lote.length < 10) {
             const ev = eqFila.shift(), dados = JSON.stringify(await eqCifrar(ev.dados));
-            if (dados.length > EQ_LIMITE) { eqErroEnvio = 'um registro passou do limite de tamanho do Pusher e não foi enviado (' + (ev.dados.rec && ev.dados.rec.proposta || '') + ')'; continue; }
+            if (dados.length > EQ_LIMITE) { eqFila.unshift(...await eqEmPartes(ev)); continue; }
             lote.push({ channel: EQ.canal, name: ev.nome, data: dados, ...(eqSocket ? { socket_id: eqSocket } : {}) });
+            if (ev.fim) avisar.push(ev.fim);
           }
           if (!lote.length) continue;
           let r = await eqPost('/batch_events', { batch: lote });
           if (!r.ok) { await sleep(2000); r = await eqPost('/batch_events', { batch: lote }); }
-          eqErroEnvio = r.ok ? '' : 'falha ao enviar para o Pusher (HTTP ' + r.status + (r.status === 401 ? ': secret incorreta' : '') + '). O registro está salvo aqui e vai na próxima sincronização.';
+          eqErroEnvio = r.ok ? '' : 'falha ao enviar para o Pusher (' + (r.status ? 'HTTP ' + r.status : 'sem resposta') + (r.status === 401 ? ': secret incorreta' : '') + '). O registro está salvo aqui e vai na próxima sincronização.';
+          avisar.forEach(f => { try { f(r.ok); } catch (_) { /* só aviso na tela */ } });
           await sleep(250);
         }
       } finally { eqEnviando = false; eqStatusUI(); }
     }
     // registro alterado aqui -> equipe (os outros mesclam pela versão)
-    function eqEnviar(col, rec) { if (eqPronta()) eqEnfileirar('mf-reg', { col, rec: eqEnxugar(col, rec), de: eqId() }); }
-    // cabe no limite de 10 KB do Pusher: corta o histórico mais antigo se precisar (a cópia local fica inteira)
+    function eqEnviar(col, rec, fim) { if (eqPronta()) eqEnfileirar('mf-reg', { col, rec: eqEnxugar(col, rec), de: eqId() }, fim); }
+    // tenta caber em uma mensagem do Pusher (10 KB): corta o histórico mais antigo se precisar (a cópia local fica inteira).
+    // As parcelas não contam: não podem ser cortadas, e o registro que não couber vai em partes
     function eqEnxugar(col, rec) {
       let r = rec;
-      for (let corte = 40; JSON.stringify(r).length > 6500 && corte >= 0; corte -= 10) {
+      for (let corte = 40; JSON.stringify({ ...r, plano: undefined }).length > 6500 && corte >= 0; corte -= 10) {
         r = { ...r };
         if (Array.isArray(r.historico)) r.historico = r.historico.slice(-corte);
         if (Array.isArray(r.revisoes)) r.revisoes = r.revisoes.slice(-Math.max(1, Math.floor(corte / 4)));
@@ -8853,7 +9333,7 @@
     const eqExpirado = (col, r) => {
       const idade = Date.now() - (r.atualizadoEm || r.criadoEm || 0);
       if (col === 'lb') return (r.excluido || r.status !== 'pendente') && idade > EQ_RETENCAO;
-      return idade > EQ_RETENCAO;
+      return idade > hsPrazo(r);
     };
     // impressão digital do conteúdo: mesma versão com conteúdo diferente (dois funcionários alterando ao mesmo tempo, sem
     // conexão) também é detectada, e os dois lados trocam e somam os registros
@@ -8880,13 +9360,30 @@
     function eqUnir(col, a, b) {
       const base = JSON.parse(JSON.stringify(eqVence(a, b) ? b : a));
       if (!a || a.excluido || b.excluido) return base;
-      const uniao = (x, y, chave, ord) => { const m = new Map(); [...(x || []), ...(y || [])].forEach(i => { if (i) m.set(chave(i), i); }); return [...m.values()].sort(ord); };
+      const uniao = (x, y, chave, ord) => { const m = new Map(); [...(x || []), ...(y || [])].forEach(i => { if (i) m.set(chave(i), i); }); return [...m.values()].sort((p, q) => ord(p, q) || (chave(p) > chave(q) ? 1 : -1)); };
       if (col === 'lb') {
         base.pagamentos = uniao(a.pagamentos, b.pagamentos, p => p.id || p.registradoEm + ':' + p.valor, (x, y) => (x.registradoEm || 0) - (y.registradoEm || 0));
         base.historico = uniao(a.historico, b.historico, h => h.em + '|' + h.texto, (x, y) => x.em - y.em).slice(-60);
-      } else base.revisoes = uniao(a.revisoes, b.revisoes, r => r.id, (x, y) => x.em - y.em);
+      } else {
+        base.revisoes = uniao(a.revisoes, b.revisoes, r => r.id, (x, y) => x.em - y.em);
+        // dois funcionários sem conexão: a situação é a da última mudança de situação, não a de quem mexeu mais vezes ("finalizado" não volta para "em aberto")
+        const muda = base.revisoes.flatMap(v => v.mudancas || []).filter(m => m.campo === 'Situação').pop(), st = muda && Object.keys(HS_STATUS).find(k => HS_STATUS[k] === muda.para);
+        if (st) base.status = st;
+      }
       return base;
     }
+    /* Lembrete que já saiu da equipe pela retenção: guarda só o id, a versão e a data (nada do cliente). Sem isso, um computador que ficou desligado
+       mais de 30 dias devolvia a todos os lembretes que já tinham sido concluídos ou excluídos. */
+    const eqEncerrados = () => GM_getValue(EQ_ENCERRADOS, {}) || {};
+    function eqEncerrar(regs) {
+      if (!regs.length) return;
+      const e = eqEncerrados(), corte = Date.now() - EQ_ENCERRADOS_DIAS * 864e5;
+      regs.forEach(r => { e[r.id] = [r.rev || 1, r.atualizadoEm || 0]; });
+      Object.keys(e).forEach(k => { if (e[k][1] < corte) delete e[k]; });
+      GM_setValue(EQ_ENCERRADOS, e);
+    }
+    // o registro é o mesmo que já foi encerrado, ou mais antigo? Alterado depois disso, vale de novo
+    const eqJaEncerrado = (id, rev, em, e = eqEncerrados()) => !!e[id] && (rev || 1) <= e[id][0] && (em || 0) <= e[id][1];
     // aplica um registro vindo da equipe na cópia local; avisa quem está com o sistema aberto
     function eqAplicar(col, rec) {
       if (!rec || typeof rec.id !== 'string' || eqExpirado(col, rec)) return false;
@@ -8895,6 +9392,7 @@
         if (lbBase.somenteLeitura) return false;
         const marcas = GM_getValue(LB_EXCLUIDOS, {}) || {};
         const atual = lbBase.itens.find(x => x.id === rec.id) || marcas[rec.id];
+        if (!atual && (rec.excluido ? !!eqEncerrados()[rec.id] : eqJaEncerrado(rec.id, rec.rev, rec.atualizadoEm))) return false;   // já saiu daqui, encerrado: não volta
         if (rec.excluido) {
           if (atual && !eqVence(atual, rec)) return false;
           if (atual && atual.excluido && atual.rev === rec.rev) return false;
@@ -8938,15 +9436,16 @@
       if (antes.status !== depois.status) return eqAvisar('Lembrete ' + ({ concluido: 'concluído', cancelado: 'cancelado', pendente: 'reaberto' }[depois.status] || depois.status) + ' — ' + quem, cab, alvo);
       eqAvisar('Lembrete atualizado — ' + quem, cab, alvo);
     }
-    // retenção: tira da cópia local o que passou de 30 dias (só registros da equipe; lembretes só deste navegador ficam)
+    // retenção: tira da cópia local o que passou do prazo (só registros da equipe; lembretes só deste navegador ficam)
     function eqLimpar() {
       let n = 0;
       lbRecarregar();
       if (!lbBase.somenteLeitura) {
-        const antes = lbBase.itens.length;
-        lbBase.itens = lbBase.itens.filter(it => !(it.compartilhado && eqExpirado('lb', it)));
+        const antes = lbBase.itens.length, saem = lbBase.itens.filter(it => it.compartilhado && eqExpirado('lb', it));
+        lbBase.itens = lbBase.itens.filter(it => !saem.includes(it));
         const marcas = GM_getValue(LB_EXCLUIDOS, {}) || {}, ficam = {};
-        Object.entries(marcas).forEach(([k, v]) => { if (!eqExpirado('lb', v)) ficam[k] = v; else n++; });
+        Object.entries(marcas).forEach(([k, v]) => { if (!eqExpirado('lb', v)) ficam[k] = v; else { n++; saem.push(v); } });
+        eqEncerrar(saem);
         if (lbBase.itens.length !== antes || Object.keys(ficam).length !== Object.keys(marcas).length) {
           n += antes - lbBase.itens.length;
           GM_setValue(LB_CHAVE, { versao: LB_VERSAO, itens: lbBase.itens, invalidos: lbBase.invalidos });
@@ -8954,24 +9453,60 @@
         }
       }
       acRecarregar();
+      let folego = [];   // Fôlego que saiu ainda em aberto: a pessoa precisa saber qual
       if (!acBase.somenteLeitura) {
         const antes = acBase.itens.length;
+        folego = acBase.itens.filter(r => eqExpirado('ac', r) && r.modalidade === 'folego' && r.status === 'realizado').map(r => String(r.cliente.proposta || 'sem número'));
         acBase.itens = acBase.itens.filter(r => !eqExpirado('ac', r));
         if (acBase.itens.length !== antes) { n += antes - acBase.itens.length; GM_setValue(AC_CHAVE, { versao: AC_VERSAO, itens: acBase.itens }); }
       }
-      if (n) { eqMarcarVersao(); GM_setValue('equipeLimpeza', { em: Date.now(), removidos: n }); }
+      if (n) {
+        const x = GM_getValue('equipeLimpeza', null), hoje = x && Date.now() - x.em < 24 * 3600 * 1000 ? x : null;   // mais de uma limpeza no dia: soma
+        eqMarcarVersao(); GM_setValue('equipeLimpeza', { em: Date.now(), removidos: n + (hoje ? hoje.removidos : 0), folego: [...new Set([...((hoje && hoje.folego) || []), ...folego])] });
+      }
       return n;
     }
 
     /* ---- recebimento ---- */
+    // partes de um registro grande: juntas, valem como a mensagem inteira. Lote que não se completa em 5 minutos é descartado
+    const eqLotes = new Map();
+    function eqJuntarParte(p) {
+      const agora = Date.now();
+      eqLotes.forEach((x, k) => { if (agora - x.em > 5 * 60000) eqLotes.delete(k); });
+      if (!p || typeof p.lote !== 'string' || !(p.total > 1 && p.total <= 60) || !(p.parte >= 0 && p.parte < p.total)) return null;
+      const x = eqLotes.get(p.lote) || { em: agora, partes: [] };
+      x.partes[p.parte] = String(p.texto || ''); eqLotes.set(p.lote, x);
+      if (x.partes.filter(t => t != null).length < p.total) return null;
+      eqLotes.delete(p.lote);
+      try { return { evento: p.evento, dados: JSON.parse(x.partes.join('')) }; } catch (_) { return null; }
+    }
     const eqVistos = new Map();   // id -> { n (impressão digital), em } que passaram pelo canal (não reenvia o que outro acabou de mandar)
+    /* Dois mexeram no mesmo registro sem conexão: quem recebe junta os dois, e quem mandou continuava sem a outra parte (um "finalizado", um
+       pagamento) até a próxima sincronização. Quem ficou com algo a mais devolve o registro inteiro. Cada conteúdo é devolvido uma vez só: não
+       vira vai e vem. */
+    const eqDevolvidos = new Map();   // id -> impressão digital do que já foi devolvido
+    function eqDevolver(col, rec) {
+      const recebidoEm = Date.now(), nRec = eqN(col, rec);
+      setTimeout(() => {
+        const x = eqTodos(col).find(y => y.id === rec.id); if (!x) return;
+        const meu = eqEnxugar(col, x), n = eqN(col, meu), v = eqVistos.get(rec.id);
+        if (n === nRec || eqDevolvidos.get(rec.id) === n || (v && v.n === n && v.em >= recebidoEm)) return;   // igual, já devolvido ou outro funcionário já mandou
+        eqDevolvidos.set(rec.id, n); eqVistos.set(rec.id, { n, em: Date.now() });
+        eqEnfileirar('mf-reg', { col, rec: meu, de: eqId() });
+      }, 300 + Math.random() * 1700);
+    }
     let eqFalhasChave = 0;
     async function eqReceber(evento, bruto) {
       let p;
       try { p = await eqDecifrar(typeof bruto === 'string' ? JSON.parse(bruto) : bruto); }
       catch (_) { eqFalhasChave++; eqStatusUI(); return; }   // outra chave da equipe (ou mensagem que não é nossa): ignora
+      if (evento === 'mf-parte') { const junto = eqJuntarParte(p); if (!junto) return; evento = junto.evento; p = junto.dados; }
       if (!p || !p.col || !['lb', 'ac'].includes(p.col)) return;
-      if (evento === 'mf-reg' && p.rec) { eqVistos.set(p.rec.id, { n: eqN(p.col, p.rec), em: Date.now() }); eqAplicar(p.col, p.rec); }
+      if (evento === 'mf-reg' && p.rec) {
+        eqVistos.set(p.rec.id, { n: eqN(p.col, p.rec), em: Date.now() });
+        if (!eqAplicar(p.col, p.rec) && p.col === 'lb' && !p.rec.excluido && eqJaEncerrado(p.rec.id, p.rec.rev, p.rec.atualizadoEm) && !lbBase.itens.some(x => x.id === p.rec.id)) eqAvisarEncerrado(p.rec);
+        else eqDevolver(p.col, p.rec);
+      }
       if (evento === 'mf-resumo') eqResumoRecebido(p);
     }
     // resumo = lista [id, versão, impressão digital] de tudo o que o funcionário tem; quem tem algo mais novo (ou diferente) manda
@@ -9004,6 +9539,7 @@
       const faltaLa = meus.filter(x => { const d = r.itens.get(x.id); return !d || d.rev < (x.rev || 1) || (d.rev === (x.rev || 1) && d.n !== eqN(p.col, x)); });
       const faltaAqui = [...r.itens].some(([id, d]) => { const x = meusPorId.get(id); return !x || (x.rev || 1) < d.rev || ((x.rev || 1) === d.rev && eqN(p.col, x) !== d.n); });
       if (faltaAqui) setTimeout(() => eqEnviarResumo(false, true), 500 + Math.random() * 1500);   // pede o que falta aqui
+
       if (!faltaLa.length) return;
       // espera um pouco: se outro funcionário já mandou o mesmo registro DEPOIS deste pedido, não manda de novo
       const pedidoEm = Date.now();
@@ -9013,6 +9549,16 @@
         eqVistos.set(x.id, { n, em: Date.now() });
         eqEnfileirar('mf-reg', { col: p.col, rec: eqEnxugar(p.col, x), de: eqId() });
       }), 300 + Math.random() * 1700);
+    }
+
+    // quem ficou fora muito tempo mandou como pendente um lembrete que a equipe já encerrou: avisa, e ele sai de lá também
+    function eqAvisarEncerrado(rec) {
+      const e = eqEncerrados()[rec.id], recebidoEm = Date.now();
+      setTimeout(() => {
+        const v = eqVistos.get(rec.id); if (v && v.em > recebidoEm) return;   // outro funcionário já avisou
+        eqVistos.set(rec.id, { n: '', em: Date.now() });
+        eqEnfileirar('mf-reg', { col: 'lb', de: eqId(), rec: { id: rec.id, excluido: true, compartilhado: true, rev: e[0] + 1, atualizadoEm: Date.now(), atualizadoPor: eqId(), atualizadoPorNome: 'equipe (já encerrado há mais de 30 dias)' } });
+      }, 300 + Math.random() * 1700);
     }
 
     /* ---- conexão: uma aba por navegador (as outras acompanham pelo armazenamento) ---- */
@@ -9049,7 +9595,7 @@
       eqCanal.bind('pusher:subscription_error', () => { eqEstado = 'acesso negado ao canal (confira a secret do Pusher)'; eqStatusUI(); });
       eqCanal.bind('pusher:member_added', membros);
       eqCanal.bind('pusher:member_removed', membros);
-      ['mf-reg', 'mf-resumo'].forEach(ev => eqCanal.bind(ev, d => eqReceber(ev, d)));
+      ['mf-reg', 'mf-resumo', 'mf-parte'].forEach(ev => eqCanal.bind(ev, d => eqReceber(ev, d)));
     }
     function eqDesconectar() {
       try { if (eqPusher) eqPusher.disconnect(); } catch (_) {}
@@ -9057,13 +9603,15 @@
       eqStatusUI();
     }
     function eqCiclo() {
-      const pronta = eqPronta(), l = GM_getValue('equipeLider', null), agora = Date.now();
+      // só com alguém logado no ER: na tela de login, um navegador que ainda tem as chaves não recebe nada da equipe
+      const logado = !!usuarioLogado(), pronta = eqPronta() && logado, l = GM_getValue('equipeLider', null), agora = Date.now();
       const livre = !l || l.aba === EQ_ABA || agora - (l.em || 0) > 15000;
       if (pronta && livre) {
-        GM_setValue('equipeLider', { aba: EQ_ABA, em: agora });
-        if (!eqPusher) setTimeout(() => { const x = GM_getValue('equipeLider', null); if (x && x.aba === EQ_ABA && !eqPusher && eqPronta()) eqConectar(); }, 400);   // duas abas ao mesmo tempo: fica uma
+        GM_setValue('equipeLider', { aba: EQ_ABA, em: agora, estado: eqPusher ? eqEstado : 'conectando' });   // as outras abas mostram o estado desta
+        if (!eqPusher) setTimeout(() => { const x = GM_getValue('equipeLider', null); if (x && x.aba === EQ_ABA && !eqPusher && eqPronta() && usuarioLogado()) eqConectar(); }, 400);   // duas abas ao mesmo tempo: fica uma
       } else if (eqPusher) eqDesconectar();
-      if (!pronta && eqEstado !== 'desligado') { eqEstado = 'desligado'; }
+      if (pronta && !livre) eqEstado = 'em espera (outra aba está conectada)';
+      if (!pronta) eqEstado = eqPronta() ? 'conecta depois que você entrar no ER' : 'desligado';
       eqStatusUI();
     }
     window.addEventListener('beforeunload', () => { const l = GM_getValue('equipeLider', null); if (l && l.aba === EQ_ABA) GM_deleteValue('equipeLider'); });
@@ -9103,7 +9651,7 @@
         if (a.alvo) {
           const ver = document.createElement('button'); ver.className = 'pri'; ver.textContent = 'Ver';
           ver.onclick = () => {
-            if (GM_getValue('min', false)) { GM_setValue('min', false); aplicarMin(false); trazerParaTela(); }
+            abrirPainel();
             if (a.alvo.aba === 'lem') { lbRecarregar(); lbAberto = a.alvo.id; lbFiltro = 'todos'; mostrarAba('lem'); lbDesenhar(); }
             else { hsAberto = a.alvo.id; mostrarAba('his'); hsDesenhar(); }
             fechar([a.id]);
@@ -9119,19 +9667,22 @@
 
     /* ---- configuração (Configurações > Equipe) ---- */
     function eqStatusUI() {
-      const c = eqCfg(), onl = GM_getValue('equipeOnline', null);
+      const c = eqCfg(), onl = GM_getValue('equipeOnline', null), lider = GM_getValue('equipeLider', null);
+      const outraAba = !eqPusher && !!lider && lider.aba !== EQ_ABA && Date.now() - (lider.em || 0) < 15000;   // a conexão deste navegador está em outra aba
       let t;
       if (!c.ativa) t = 'Compartilhamento desligado: lembretes e histórico ficam só neste navegador.';
       else if (!c.nome || !c.secret || !c.chave) t = 'Falta preencher: ' + [!c.nome && 'seu nome', !c.secret && 'secret do Pusher', !c.chave && 'chave da equipe'].filter(Boolean).join(', ') + '.';
       else if (eqPusher) t = 'Equipe: ' + eqEstado + (eqMembros.length ? ' · online: ' + eqMembros.join(', ') : '');
-      else t = 'Equipe: ' + (onl && Date.now() - onl.em < 60000 ? 'conectada por outra aba · online: ' + (onl.nomes || []).join(', ') : eqEstado);
-      const dif = eqPusher ? eqChaveDiferente : ((onl && Date.now() - onl.em < 60000 && onl.dif) || []);
+      else if (outraAba) t = 'Equipe: ' + (lider.estado || 'conectado') + ', por outra aba' + (onl && /^conectado|^connected/.test(lider.estado || 'conectado') && (onl.nomes || []).length ? ' · online: ' + onl.nomes.join(', ') : '');
+      else t = 'Equipe: ' + eqEstado;
+      const dif = eqPusher ? eqChaveDiferente : ((outraAba && onl && onl.dif) || []);
       if (c.ativa && dif.length) t += ' · ⚠ chave da equipe diferente de: ' + dif.join(', ') + ' (vocês não conseguem ler as mensagens um do outro; combinem a mesma chave)';
       else if (eqFalhasChave) t += ' · ' + eqFalhasChave + ' mensagem(ns) com outra chave da equipe (ignoradas)';
       if (eqErroEnvio) t += ' · ' + eqErroEnvio;
       const lim = GM_getValue('equipeLimpeza', null);
       [$('#mf-eq-status'), $('#mf-hs-equipe')].forEach(el => { if (el) el.textContent = t; });
-      if (lim && $('#mf-hs-equipe') && Date.now() - lim.em < 24 * 3600 * 1000) $('#mf-hs-equipe').textContent += ' · ' + lim.removidos + ' registro(s) com mais de 30 dias saíram hoje';
+      if (lim && $('#mf-hs-equipe') && Date.now() - lim.em < 24 * 3600 * 1000) $('#mf-hs-equipe').textContent += ' · ' + lim.removidos + ' registro(s) saíram hoje pelo prazo (30 dias; Fôlego, 60)'
+        + ((lim.folego || []).length ? '. ⚠ Fôlego que saiu ainda em aberto: proposta(s) ' + lim.folego.join(', ') + '. Confira se o cliente pagou o restante' : '');
     }
     $('#mf-eq-nome').value = eqCfg().nome;
     $('#mf-eq-secret').value = eqCfg().secret ? '••••••••' : '';
@@ -9172,9 +9723,17 @@
       if (!d || d.tipo !== 'PaymobiFin-Assistente-equipe') return msg('Arquivo não reconhecido como backup da equipe.');
       let n = 0;
       (d.lembretes || []).forEach(r => { const y = lbMigrar(r); if (y && eqAplicar('lb', { ...y, compartilhado: true })) n++; });
-      Object.values(d.exclusoes || {}).forEach(r => { if (eqAplicar('lb', r)) n++; });
+      // o backup também traz as exclusões feitas pela equipe: lembrete que ainda está aqui só sai se a pessoa confirmar
+      lbRecarregar();
+      const exc = Object.values(d.exclusoes || {}).filter(r => r && typeof r.id === 'string' && r.excluido), aqui = exc.filter(r => { const x = lbBase.itens.find(y => y.id === r.id); return x && !eqExpirado('lb', r) && eqVence(x, r); });
+      const tira = aqui.length > 0 && confirm('Neste backup, ' + aqui.length + ' lembrete(s) que ainda estão neste navegador foram excluídos pela equipe:\n- '
+        + aqui.slice(0, 10).map(r => { const x = lbBase.itens.find(y => y.id === r.id); return (x.proposta ? 'Proposta ' + x.proposta : 'Sem proposta') + (x.cliente ? ' · ' + x.cliente : ''); }).join('\n- ') + (aqui.length > 10 ? '\n- e mais ' + (aqui.length - 10) : '')
+        + '\n\nOK = excluir também aqui\nCancelar = manter');
+      let saiu = 0;
+      if (aqui.length) await sleep(ESPERA_RELER);   // ver comPerguntas
+      exc.forEach(r => { if (aqui.includes(r) ? tira && eqAplicar('lb', r) : eqAplicar('lb', r)) { if (aqui.includes(r)) saiu++; } });
       (d.acordos || []).forEach(r => { if (r && r.cliente && eqAplicar('ac', r)) n++; });
-      msg('Importação: ' + n + ' registro(s) novos ou mais recentes. Nada foi apagado (registros com mais de 30 dias não entram).');
+      msg('Importação: ' + n + ' registro(s) novos ou mais recentes. ' + (saiu ? saiu + ' lembrete(s) excluído(s), como a equipe tinha feito.' : 'Nada foi excluído.') + (aqui.length && !tira ? ' Os ' + aqui.length + ' lembrete(s) excluídos pela equipe continuam aqui.' : '') + ' Registros com mais de 30 dias (Fôlego, 60) não entram.');
       hsDesenhar();
     });
     // outras abas: acompanham as mudanças pelo armazenamento
@@ -9199,13 +9758,16 @@
       if ((raw.versao | 0) > AC_VERSAO) return { versao: raw.versao, itens: Array.isArray(raw.itens) ? raw.itens : [], somenteLeitura: true };
       return { versao: AC_VERSAO, itens: Array.isArray(raw.itens) ? raw.itens.filter(x => x && typeof x.id === 'string' && x.cliente) : [] };
     }
-    let acBase = acCarregar(), hsAberto = null, hsCorrigindo = null;
+    let acBase = acCarregar(), hsAberto = null, hsCorrigindo = null, hsEditorAtual = null;   // hsEditorAtual: { id, el } da correção sendo digitada
     function acRecarregar() { acBase = acCarregar(); }
     function acGravar() { GM_setValue(AC_CHAVE, { versao: AC_VERSAO, itens: acBase.itens }); eqMarcarVersao(); hsDesenhar(); }
-    function acSalvar(rec) {
+    // texto: o que dizer para a pessoa. Só diz que foi para a equipe depois que o Pusher aceitou
+    function acSalvar(rec, texto) {
       if (acBase.somenteLeitura) { msg('O histórico salvo é de uma versão mais nova do script: atualize o script antes de alterar.'); return false; }
       acGravar();
-      if (rec) eqEnviar('ac', rec);
+      const vai = eqPronta(), indo = texto && texto + (vai ? '. Enviando para a equipe…' : ' (só neste navegador: ligue o compartilhamento em Configurações > Equipe).');
+      if (rec) eqEnviar('ac', rec, foi => { if (texto && $('#mf-msg').textContent === indo) msg(texto + (foi ? ' e enviado para a equipe.' : ', mas NÃO foi para a equipe agora: ' + eqErroEnvio)); });
+      if (texto) msg(indo);
       return true;
     }
     const hsResumoValores = r => {
@@ -9239,17 +9801,22 @@
         rev: (rec.rev || 1) + 1, atualizadoEm: Date.now(), atualizadoPor: eqId(), atualizadoPorNome: eqNomeLocal() };
       return r;
     }
+    // quando o acordo foi fechado: a última mudança para "Acordo realizado". Se já nasceu realizado, a data do registro
+    const hsFechadoEm = r => { const v = (r.revisoes || []).filter(x => (x.mudancas || []).some(m => m.campo === 'Situação' && m.para === HS_STATUS.realizado && m.de !== HS_STATUS.finalizado)).pop(); return (v && v.em) || r.criadoEm; };
     // Campanha do Fôlego fechada na Renegociação: vai direto para o histórico (acordo em aberto) ao copiar a mensagem ou a linha
     const atFolegoAuto = () => ngCtx === 'renegociacao' && ngModalidade() === 'folego' && $('#mf-ng-frase-tipo').value === 'fechou';
     // registra o que está no Atendimento (evita duplicado: mesma proposta -> atualizar o existente, com revisão)
     // auto: chamado ao copiar (Campanha do Fôlego); não pede as parcelas e não troca de aba
-    function atRegistrar(auto) {
+    async function atRegistrar(auto) {
       auto = auto === true;
       const falta = atValidar();
       if (falta.length) return msg((auto ? 'Copiado, mas NÃO foi para o histórico. ' : '') + 'Preencha antes de registrar:\n- ' + falta.join('\n- '));
+      const perguntou = ngCtx === 'renegociacao' && (!atPlano.length || !atPlanoEmDia());   // as duas perguntas sobre as parcelas, aqui embaixo
       if (!auto && ngCtx === 'renegociacao' && !atPlano.length && !confirm('As parcelas da renegociação não foram montadas. Registrar assim mesmo?')) return;
-      if (!atTexto('pedido') && !atTexto('acordo')) ngGerarTextos(true);
-      const status = { fechou: 'realizado', finalizou: 'finalizado', solicitou: 'pendente', nao: 'nao_concluido' }[$('#mf-ng-frase-tipo').value] || 'pendente';
+      if (auto && !atPlanoEmDia()) return msg('Copiado, mas NÃO foi para o histórico: as parcelas são do acordo anterior. Clique em "Montar parcelas" e registre de novo.');
+      if (!atPlanoConferir()) return;
+      atTextosCompletar();
+      const status = { fechou: 'realizado', finalizou: 'finalizado', solicitou: 'pendente' }[$('#mf-ng-frase-tipo').value] || 'pendente';
       const valores = {};
       Object.entries(ngValores).forEach(([k, v]) => {
         if (k === 'cpf' || k.startsWith('_') || !NG_CAMPOS[k] || NG_CAMPOS[k].tipo === 'calc') return;   // CPF não vai para o histórico
@@ -9264,24 +9831,28 @@
         plano: ngCtx === 'renegociacao' ? atPlano.map(l => ({ ...l })) : [], obs: '',
         criadoEm: agora, criadoPor: eqId(), criadoPorNome: eqNomeLocal(), atualizadoEm: agora, atualizadoPor: eqId(), atualizadoPorNome: eqNomeLocal(), rev: 1, revisoes: [],
       };
-      acRecarregar();
-      const mesmos = acBase.itens.filter(x => x.cliente.proposta === rec.cliente.proposta && x.status !== 'anulado' && !eqExpirado('ac', x)).sort((a, b) => b.atualizadoEm - a.atualizadoEm);
-      const igual = mesmos.find(x => x.tipo === rec.tipo && x.modalidade === rec.modalidade && x.status === rec.status && JSON.stringify(x.textos) === JSON.stringify(rec.textos) && JSON.stringify(x.valores) === JSON.stringify(rec.valores));
-      if (igual && auto) return msg('Copiado. O acordo já está no histórico (acordos em aberto da Campanha do Fôlego).');
-      if (igual) { hsAberto = igual.id; mostrarAba('his'); hsDesenhar(); return msg('Este acordo já está no histórico (' + new Date(igual.criadoEm).toLocaleString('pt-BR') + ', por ' + igual.criadoPorNome + '). Nada foi duplicado.'); }
-      if (mesmos.length) {
-        const x = mesmos[0];
-        if (confirm('Já existe registro da proposta ' + rec.cliente.proposta + ': ' + (HS_STATUS[x.status] || x.status) + ', ' + new Date(x.atualizadoEm).toLocaleString('pt-BR') + ' por ' + (x.atualizadoPorNome || x.criadoPorNome) + '.\n\nOK = ATUALIZAR esse registro (a mudança fica nas alterações, com o valor anterior)\nCancelar = outras opções')) {
-          const novo = hsRevisar(x, { ...x, tipo: rec.tipo, modalidade: rec.modalidade, status: rec.status, cliente: rec.cliente, valores: rec.valores, textos: rec.textos, plano: rec.plano }, 'Atualizado pelo Atendimento');
-          if (!novo) { hsAberto = x.id; mostrarAba('his'); hsDesenhar(); return msg('Nada mudou em relação ao registro existente.'); }
-          acBase.itens[acBase.itens.findIndex(y => y.id === x.id)] = novo;
-          if (acSalvar(novo)) { hsAberto = novo.id; msg('Registro da proposta ' + rec.cliente.proposta + ' atualizado (' + novo.revisoes.slice(-1)[0].mudancas.length + ' alteração(ões)).'); }
-          return;
+      if (perguntou) await sleep(ESPERA_RELER);
+      return comPerguntas(pergunta => {
+        acRecarregar();
+        const mesmos = acBase.itens.filter(x => x.cliente.proposta === rec.cliente.proposta && x.status !== 'anulado' && !eqExpirado('ac', x)).sort((a, b) => b.atualizadoEm - a.atualizadoEm);
+        const igual = mesmos.find(x => x.tipo === rec.tipo && x.modalidade === rec.modalidade && x.status === rec.status && JSON.stringify(x.textos) === JSON.stringify(rec.textos) && JSON.stringify(x.valores) === JSON.stringify(rec.valores)
+          && (!rec.plano.length || JSON.stringify(x.plano || []) === JSON.stringify(rec.plano)));   // parcelas montadas aqui e diferentes das de lá: é uma mudança
+        if (igual && auto) return msg('Copiado. O acordo já está no histórico (acordos em aberto da Campanha do Fôlego).');
+        if (igual) { hsAberto = igual.id; mostrarAba('his'); hsDesenhar(); return msg('Este acordo já está no histórico (' + new Date(igual.criadoEm).toLocaleString('pt-BR') + ', por ' + igual.criadoPorNome + '). Nada foi duplicado.'); }
+        if (mesmos.length) {
+          const x = mesmos[0];
+          if (pergunta('Já existe registro da proposta ' + rec.cliente.proposta + ': ' + (HS_STATUS[x.status] || x.status) + ', ' + new Date(x.atualizadoEm).toLocaleString('pt-BR') + ' por ' + (x.atualizadoPorNome || x.criadoPorNome) + '.\n\nOK = ATUALIZAR esse registro (a mudança fica nas alterações, com o valor anterior)\nCancelar = outras opções')) {
+            const novo = hsRevisar(x, { ...x, tipo: rec.tipo, modalidade: rec.modalidade, status: rec.status, cliente: rec.cliente, valores: rec.valores, textos: rec.textos, plano: rec.plano }, 'Atualizado pelo Atendimento');
+            if (!novo) { hsAberto = x.id; mostrarAba('his'); hsDesenhar(); return msg('Nada mudou em relação ao registro existente.'); }
+            acBase.itens[acBase.itens.findIndex(y => y.id === x.id)] = novo;
+            if (acSalvar(novo, 'Registro da proposta ' + rec.cliente.proposta + ' atualizado (' + novo.revisoes.slice(-1)[0].mudancas.length + ' alteração(ões))')) hsAberto = novo.id;
+            return;
+          }
+          if (!pergunta('Criar um registro NOVO, separado, para a mesma proposta ' + rec.cliente.proposta + '?')) return msg('Nada foi registrado.');
         }
-        if (!confirm('Criar um registro NOVO, separado, para a mesma proposta ' + rec.cliente.proposta + '?')) return msg('Nada foi registrado.');
-      }
-      acBase.itens.push(rec);
-      if (acSalvar(rec)) { hsAberto = rec.id; msg((auto ? 'Copiado e registrado no histórico como acordo em aberto da Campanha do Fôlego' : 'Registrado no histórico') + (eqPronta() ? ' e enviado para a equipe' : ' (só neste navegador: ligue o compartilhamento em Configurações > Equipe)') + '.'); }
+        acBase.itens.push(rec);
+        if (acSalvar(rec, auto ? 'Copiado e registrado no histórico como acordo em aberto da Campanha do Fôlego' : 'Registrado no histórico')) hsAberto = rec.id;
+      });
     }
     $('#mf-at-registrar').onclick = () => atRegistrar();
 
@@ -9308,9 +9879,13 @@
           || (dig.length >= 4 && String(r.cliente.contato || '').replace(/\D/g, '').includes(dig))))
         .sort((a, b) => (b.atualizadoEm || 0) - (a.atualizadoEm || 0));
       $('#mf-hs-qtd').textContent = '(' + lista.length + ' de ' + itens.length + ')';
+      // a lista se refaz quando chega algo da equipe: a correção sendo digitada continua, com o cursor onde estava
+      if (!hsCorrigindo) hsEditorAtual = null;
+      const foco = hsEditorAtual && hsEditorAtual.el.contains(document.activeElement) ? document.activeElement : null, sel = foco && 'selectionStart' in foco ? [foco.selectionStart, foco.selectionEnd] : null;
       caixa.innerHTML = '';
       if (!lista.length) { const v = document.createElement('div'); v.className = 'mf-info'; v.textContent = itens.length ? 'Nenhum registro com esses filtros.' : 'Nenhum acordo registrado ainda. No Atendimento, use "Registrar no histórico".'; caixa.appendChild(v); }
       lista.slice(0, 150).forEach(r => caixa.appendChild(hsItem(r)));
+      if (foco && foco.isConnected) { foco.focus({ preventScroll: true }); try { if (sel) foco.setSelectionRange(sel[0], sel[1]); } catch (_) { /* lista de opções não tem cursor */ } }
       hsFolegoDesenhar();
       hsBadge();
       eqStatusUI();
@@ -9349,7 +9924,10 @@
       if (r.modalidade === 'folego' && r.status === 'finalizado') bt('Mensagem: acordo cumprido', 'cinza', () => hsFolegoGerar(r));
       if (r.status !== 'anulado') { bt('Corrigir', 'cinza', () => { hsCorrigindo = r.id; hsDesenhar(); }); bt('Anular', 'vermelho', () => hsAnular(r.id)); }
       el.append(det, acoes);
-      if (hsCorrigindo === r.id) el.appendChild(hsEditor(r));
+      if (hsCorrigindo === r.id) {
+        if (!hsEditorAtual || hsEditorAtual.id !== r.id) hsEditorAtual = { id: r.id, el: hsEditor(r) };
+        el.appendChild(hsEditorAtual.el);
+      }
       return el;
     }
     function hsEditor(r) {
@@ -9373,39 +9951,54 @@
         e.stopPropagation();
         if (!mot.value.trim()) { mot.classList.add('mf-erro'); return msg('Informe o motivo da correção (fica registrado).'); }
         if (tel.value.trim() && !telFormatar(tel.value)) { tel.classList.add('mf-erro'); return msg('Número de contato inválido (DDD + número) ou deixe em branco.'); }
-        acRecarregar();
-        const atual = acBase.itens.find(x => x.id === r.id);
-        if (!atual) return msg('O registro não existe mais (pode ter passado de 30 dias).');
-        const novo = hsRevisar(atual, { ...atual, status: sel.value, cliente: { ...atual.cliente, contato: telFormatar(tel.value) || '' }, textos: { ...atual.textos, pedido: ped.value.trim(), acordo: aco.value.trim() }, obs: obs.value.trim().slice(0, 1000) }, mot.value.trim().slice(0, 200));
-        if (!novo) return msg('Nada foi alterado.');
-        acBase.itens[acBase.itens.findIndex(x => x.id === r.id)] = novo;
-        hsCorrigindo = null;
-        if (acSalvar(novo)) msg('Correção salva (o valor anterior fica nas alterações).');
+        comPerguntas(pergunta => {
+          acRecarregar();
+          const atual = acBase.itens.find(x => x.id === r.id);
+          if (!atual) return msg('O registro não existe mais (pode ter passado do prazo do histórico).');
+          // salva só o que mudou aqui: o que um colega alterou enquanto isso continua. Os dois mudaram o mesmo campo: pergunta
+          const campos = [['Situação', sel.value, x => x.status], ['Número de contato', telFormatar(tel.value) || '', x => x.cliente.contato || ''], ['texto do pedido', ped.value.trim(), x => x.textos.pedido || ''], ['Acordo Realizado', aco.value.trim(), x => x.textos.acordo || ''], ['Observações', obs.value.trim().slice(0, 1000), x => x.obs || '']];
+          const mudei = ([, v, de]) => v !== String(de(r)).trim(), choque = campos.filter(c => mudei(c) && String(c[2](atual)).trim() !== String(c[2](r)).trim() && c[1] !== String(c[2](atual)).trim());
+          if (choque.length && !pergunta((atual.atualizadoPorNome || 'Outro funcionário') + ' também mudou este registro enquanto você corrigia: ' + choque.map(c => c[0]).join(', ') + '.\n\nOK = salvar o que você escreveu (o valor dele fica nas alterações)\nCancelar = voltar à correção')) return;
+          const [st, ct, pd, ac, ob] = campos.map(c => mudei(c) ? c[1] : c[2](atual));
+          const novo = hsRevisar(atual, { ...atual, status: st, cliente: { ...atual.cliente, contato: ct }, textos: { ...atual.textos, pedido: pd, acordo: ac }, obs: ob }, mot.value.trim().slice(0, 200));
+          if (!novo) return msg('Nada foi alterado.');
+          acBase.itens[acBase.itens.findIndex(x => x.id === r.id)] = novo;
+          hsCorrigindo = null;
+          if (acSalvar(novo)) msg('Correção salva (o valor anterior fica nas alterações).');
+        });
       };
       acoes.append(salvar, cancelar);
       f.appendChild(acoes);
       return f;
     }
-    function hsAnular(id) {
+    async function hsAnular(id) {
       acRecarregar();
-      const atual = acBase.itens.find(x => x.id === id);
+      let atual = acBase.itens.find(x => x.id === id);
       if (!atual) return;
       const motivo = prompt('Anular o registro da proposta ' + atual.cliente.proposta + '? Ele continua no histórico como "Anulado".\nMotivo:');
       if (motivo == null) return;
       if (!motivo.trim()) return msg('Informe o motivo para anular.');
+      await sleep(ESPERA_RELER); acRecarregar();   // ver comPerguntas
+      atual = acBase.itens.find(x => x.id === id);
+      if (!atual) return msg('O registro não existe mais (pode ter passado do prazo do histórico).');
       const novo = hsRevisar(atual, { ...atual, status: 'anulado' }, 'Anulado: ' + motivo.trim().slice(0, 200));
       acBase.itens[acBase.itens.findIndex(x => x.id === id)] = novo;
       if (acSalvar(novo)) msg('Registro anulado.');
     }
     function hsAbrirNoAtendimento(r) {
       if ((ngTemDados() || atPlano.length) && !confirm('Substituir os dados que estão no Atendimento pelos deste registro?')) return;
-      Object.keys(ngValores).forEach(k => delete ngValores[k]);
+      atZerarFicha();   // inclui a mensagem e a calculadora do cliente anterior
       Object.assign(ngValores, r.valores || {});
-      GM_setValue('negModalidade', r.modalidade); $('#mf-ng-modalidade').value = ngModalidade();   // modalidade removida: cai na padrão (Renegociação)
+      ngMudarModalidade(r.modalidade); $('#mf-ng-modalidade').value = ngModalidade();   // modalidade removida: cai na padrão (Renegociação)
       atPlano = (r.plano || []).map(l => ({ ...l }));
       $('#mf-ng-f-pedido').value = r.textos.pedido || ''; $('#mf-ng-f-acordo').value = r.textos.acordo || ''; $('#mf-ng-f-parcela').value = r.textos.parcela || '';
       $('#mf-ng-frase-tipo').value = { realizado: 'fechou', finalizado: 'finalizou', pendente: 'solicitou', nao_concluido: 'solicitou' }[r.status] || 'fechou';
       atTrocar(r.tipo === 'renegociacao' ? 'renegociacao' : 'negociacao');
+      if (atPlano.length) { atPlanoBase = atPlanoRetrato(); atPlanoAvisar(); }
+      // texto do registro diferente do que o painel geraria: foi escrito à mão e não é trocado sozinho
+      const g = ngFrases({ finalizou: 'fechou', nao: 'solicitou' }[$('#mf-ng-frase-tipo').value] || $('#mf-ng-frase-tipo').value);
+      atAcordoManual = !!r.textos.acordo && (!!g.erro || g.acordo !== r.textos.acordo);
+      atTextoAuto = { pedido: g.erro ? '' : g.pedido, parcela: ngParcelaTexto() };
       mostrarAba('neg');
       msg('Registro aberto no Atendimento. O CPF não fica no histórico: use "Aplicar cliente atual" se precisar dele na planilha.');
     }
@@ -9417,7 +10010,7 @@
     let hsFolegoMsg = null;   // { id, texto } da última mensagem gerada (só em memória)
     const hsFolegoAbertos = () => acBase.itens.filter(r => r.modalidade === 'folego' && r.status === 'realizado' && !eqExpirado('ac', r)).sort((a, b) => (a.criadoEm || 0) - (b.criadoEm || 0));
     const hsDiaMes = ts => { const d = new Date(ts); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
-    const hsFolegoTexto = (r, cpf) => [HS_FOLEGO_TITULO, '', 'Cliente cumpriu o acordo realizado no dia ' + hsDiaMes(r.criadoEm), 'Nome: ' + (r.cliente.nome || ''), 'CPF: ' + (cpf || '')].join('\n');
+    const hsFolegoTexto = (r, cpf) => [HS_FOLEGO_TITULO, '', 'Cliente cumpriu o acordo realizado no dia ' + hsDiaMes(hsFechadoEm(r)), 'Nome: ' + (r.cliente.nome || ''), 'CPF: ' + (cpf || '')].join('\n');
     async function hsFolegoCpf(proposta) {
       if (proposta) {
         try { const c = await dadosCliente(cacBase(), proposta); if (c.ok && c.cpf) return cacCpfFmt(c.cpf); } catch (_) { /* segue para digitar */ }
@@ -9434,20 +10027,20 @@
       GM_setClipboard(hsFolegoMsg.texto, 'text');
       msg('Mensagem "acordo cumprido" copiada' + (cpf ? '' : ' (sem CPF: complete antes de enviar)') + '. Revise e cole no grupo.');
     }
-    async function hsFolegoCumprir(id) {
+    const hsFolegoCumprir = id => comPerguntas(async pergunta => {
       acRecarregar();
       const atual = acBase.itens.find(x => x.id === id);
       if (!atual || atual.status !== 'realizado') { hsDesenhar(); return msg('Este acordo não está mais em aberto (pode ter sido concluído por outro funcionário).'); }
       lbRecarregar();
       const prop = atual.cliente.proposta, lbs = prop ? lbBase.itens.filter(x => x.status === 'pendente' && x.proposta === prop) : [];
-      if (!confirm('Confirmar que o cliente ' + (atual.cliente.nome || '') + ' (proposta ' + (prop || '—') + ') cumpriu o acordo da Campanha do Fôlego de ' + new Date(atual.criadoEm).toLocaleDateString('pt-BR') + '?\n\n'
+      if (!pergunta('Confirmar que o cliente ' + (atual.cliente.nome || '') + ' (proposta ' + (prop || '—') + ') cumpriu o acordo da Campanha do Fôlego de ' + new Date(hsFechadoEm(atual)).toLocaleDateString('pt-BR') + '?\n\n'
         + 'O registro passa para "Acordo finalizado"' + (lbs.length ? ' e o lembrete pendente desta proposta é concluído' : '') + '. Depois a mensagem para o grupo é gerada.')) return;
       const novo = hsRevisar(atual, { ...atual, status: 'finalizado' }, 'Cliente cumpriu o acordo (Campanha do Fôlego)');
       acBase.itens[acBase.itens.findIndex(x => x.id === id)] = novo;
       if (!acSalvar(novo)) return;
       if (lbs.length) { lbs.forEach(it => { it.status = 'concluido'; lbTocar(it); lbHist(it, 'concluído: cliente cumpriu o acordo (Campanha do Fôlego)'); }); lbSalvar(); }
       await hsFolegoGerar(novo);
-    }
+    });
     function hsFolegoDesenhar() {
       const cx = $('#mf-hs-folego');
       if (!cx) return;
@@ -9462,8 +10055,10 @@
         const l1 = document.createElement('div'); l1.className = 'mf-lb-l1'; l1.textContent = 'Proposta ' + (r.cliente.proposta || '—') + (r.cliente.nome ? ' · ' + r.cliente.nome : '');
         const v = r.valores || {}, tot = ngCentavos(v.valor_total_juros), pg = ngCentavos(v.valor_pago_parcial);
         const l2 = document.createElement('div');
-        l2.textContent = 'Acordo de ' + new Date(r.criadoEm).toLocaleDateString('pt-BR') + ' · ' + (r.criadoPorNome || '—')
-          + (tot != null && pg != null && tot >= pg ? ' · Restante ' + ngReais(tot - pg) : '') + (v.data_restante ? ' em ' + ngData(v.data_restante) : '');
+        const faltam = Math.max(1, Math.ceil(((r.atualizadoEm || r.criadoEm || 0) + hsPrazo(r) - Date.now()) / 864e5));
+        l2.textContent = 'Acordo de ' + new Date(hsFechadoEm(r)).toLocaleDateString('pt-BR') + ' · ' + (r.criadoPorNome || '—')
+          + (tot != null && pg != null && tot >= pg ? ' · Restante ' + ngReais(tot - pg) : '') + (v.data_restante ? ' em ' + ngData(v.data_restante) : '')
+          + (faltam <= 7 ? ' · ⚠ sai do histórico em ' + faltam + (faltam === 1 ? ' dia' : ' dias') + ', mesmo em aberto' : '');
         const ac = document.createElement('div'); ac.className = 'mf-lb-acoes';
         const b = document.createElement('button'); b.className = 'verde'; b.textContent = 'Cliente cumpriu';
         b.onclick = e => { e.stopPropagation(); hsFolegoCumprir(r.id); };
@@ -9483,8 +10078,8 @@
     // contador da aba: registros de outros funcionários desde a última vez que o histórico foi aberto
     function hsBadge() {
       const visto = GM_getValue('hsVistoEm', 0) || 0;
-      if (GM_getValue('abaPainel', 'neg') === 'his') GM_setValue('hsVistoEm', Date.now());
-      const n = GM_getValue('abaPainel', 'neg') === 'his' ? 0 : acBase.itens.filter(r => r.atualizadoPor !== eqId() && (r.atualizadoEm || 0) > visto && !eqExpirado('ac', r)).length;
+      if (painel.dataset.abaAtiva === 'his') GM_setValue('hsVistoEm', Date.now());
+      const n = painel.dataset.abaAtiva === 'his' ? 0 : acBase.itens.filter(r => r.atualizadoPor !== eqId() && (r.atualizadoEm || 0) > visto && !eqExpirado('ac', r)).length;
       const b = $('#mf-hs-badge'); b.textContent = n; b.style.display = n ? '' : 'none';
     }
     painel.querySelectorAll('[data-aba="his"]').forEach(b => b.addEventListener('click', () => setTimeout(hsDesenhar)));
@@ -9499,7 +10094,7 @@
        Aceita CPF (11 dígitos), nº da proposta (3 a 9 dígitos) ou nome (parte). Fontes, todas do próprio sistema:
          · Mesa de Crédito: GET /MesaCredito/MesaCreditoLista?strDados={...strNomePesquisa} (busca no servidor por nº, CPF ou nome)
          · Fila de Propostas: /FilaPropostas/FilaPropostasLista direto (erFilaReq: todas as situações, desde CCB_BUSCA_DESDE,
-           data de inclusão), sem depender dos filtros da tela. O modelo aprendido (GM 'filaReqModelo') ainda é gravado, mas não é mais usado.
+           data de inclusão), sem depender dos filtros da tela.
          · Proposta escolhida: aba Cliente (/MesaCredito/MesaAnaliseCliente) e detalhe (/MesaCredito/MesaAnaliseProposta)
          · Cobrança: Consulta CAC pelo CPF (conta master quando precisar; troca e volta como no módulo CAC)
        Identidade: nada é preenchido antes de existir UM cliente escolhido; os dados do CAC só entram se o CPF bate.
@@ -9509,7 +10104,10 @@
     const bsSet = v => { try { if (v) sessionStorage.setItem(BUSCA_SS, JSON.stringify(v)); else sessionStorage.removeItem(BUSCA_SS); } catch (_) {} };
     const bsTipo = t => { const d = t.replace(/\D/g, ''); if (/^[\d.\-\s]+$/.test(t) && d.length === 11) return 'cpf'; if (/^\d{3,9}$/.test(t.trim())) return 'proposta'; return t.trim().length >= 3 ? 'nome' : ''; };
     const bsHojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-    let bsOcupado = false;
+    let bsOcupado = false, bsProcurando = '';
+    // buscar outro cliente com uma busca em andamento: a velha para no próximo passo (bsVez mudou) e a nova começa em seguida
+    let bsVez = 0, bsProxima = '';
+    const bsSeguir = () => { if (bsProxima && !bsOcupado && !cacOcupado) { const t = bsProxima; bsProxima = ''; bsBuscar(t); } };
     const bsStatus = t => { $('#mf-bs-st').textContent = t; };
 
     // lista de propostas (Mesa ou Fila) a partir do HTML devolvido pelo servidor
@@ -9538,10 +10136,9 @@
       }).filter(Boolean);
     }
     async function bsMesa(termo) {
-      const pg = s => { const el = document.querySelector(s); return el ? el.value : null; };
-      // filtros como a tela manda; período amplo (desde 2020) para achar propostas antigas
+      // todas as situações e desde 2020, sem depender dos filtros que estão na tela
       const dados = {
-        strDataInicial: '01/01/2020', strDataFinal: bsHojeBR(), strProduto: '', strSituacao: pg('select#txtSituacao') || '00', strReanalise: 'T', strMesa: '',
+        strDataInicial: '01/01/2020', strDataFinal: bsHojeBR(), strProduto: '', strSituacao: '00', strReanalise: 'T', strMesa: '',
         strVisualizacao: 'N', strNomePesquisa: termo, strPromotora: '', strPromotoraFilial: '', strLojista: '', strLoja: '', strPontoAtendimento: '', strConveniada: '',
         strParceiro: '', lstPlanos: [], strCodigoEmprestimo: '', strTipoData: 'INCLUSAO', strDataVencimentoLiberacaoInicial: '', strDataVencimentoLiberacaoFinal: '',
       };
@@ -9551,10 +10148,8 @@
       if (!linhas && /n[ãa]o foi localizada nenhuma proposta/i.test(limpoTxt((cacDoc(r.texto).body || {}).textContent))) return { linhas: [] };   // sem resultado: o ER manda só o aviso, sem a tabela
       return linhas ? { linhas } : { erro: ehLogin(r.texto) ? 'sessão expirada' : 'resposta da Mesa sem a lista de propostas' };
     }
-    // Fila: só com o modelo aprendido da própria tela da Fila
-    // Fila consultada direto (erFilaReq): todas as situações, desde CCB_BUSCA_DESDE, pela data de inclusão. Até a v13.54.0
-    // usava o modelo aprendido da pesquisa feita na tela (GM 'filaReqModelo'), que congelava as datas e filtros daquele dia:
-    // com o ER abrindo a Fila só com hoje (12/2026), propostas antigas não apareciam.
+    // Fila consultada direto (erFilaReq): todas as situações, desde CCB_BUSCA_DESDE, pela data de inclusão. Não depende dos
+    // filtros da tela: o ER abre a Fila só com hoje (12/2026), e propostas antigas não apareceriam.
     async function bsFila(termo) {
       const q = await erFilaReq(termo, CONFIG.CCB_BUSCA_DESDE, erHojeBR(), 'INCLUSAO');
       if (q.erro) return { erro: 'Fila: ' + q.erro };
@@ -9562,29 +10157,6 @@
       if (linhas) return { linhas };
       return /n[ãa]o foi localizada/i.test(limpoTxt(q.doc.body && q.doc.body.textContent)) ? { linhas: [] } : { erro: 'Fila: a resposta não trouxe a lista' };
     }
-    // aprende o formato da pesquisa da Fila quando VOCÊ pesquisa nela (o termo vira {{termo}}; nada pessoal é guardado)
-    (() => {
-      try {
-        const jq = PAGINA.jQuery;
-        if (!jq) return;   // a Fila pode ser aberta depois (o sistema troca de tela sem recarregar a página)
-        jq(PAGINA.document).on('ajaxSend', (_e, _x, st) => {
-          const url = String((st && st.url) || '');
-          if (!/FilaPropostas\/FilaPropostasLista/i.test(url)) return;
-          const campo = document.querySelector('#txtPropostasPesquisa');
-          const termo = campo ? campo.value.trim() : '';
-          if (!termo) return;
-          const base = cacBase();
-          let caminho = url.startsWith(base) ? url.slice(base.length) : url.replace(/^https?:\/\/[^/]+/, '').replace(/^.*?(\/FilaPropostas\/)/i, '$1');
-          let dados = typeof st.data === 'string' ? st.data : '';
-          if (!dados && caminho.includes('?')) { dados = caminho.split('?')[1]; caminho = caminho.split('?')[0]; }
-          const variantes = [termo, encodeURIComponent(termo), encodeURIComponent(termo).replace(/%20/g, '+'), termo.toUpperCase(), encodeURIComponent(termo.toUpperCase())];
-          const v = variantes.find(x => dados.includes(x));
-          if (!v) return;
-          GM_setValue('filaReqModelo', { url: caminho.split('?')[0], metodo: String(st.type || 'GET').toUpperCase(), dados: dados.replace(v, '{{termo}}'), aprendidoEm: Date.now() });
-        });
-      } catch (_) {}
-    })();
-
     // dados da proposta escolhida (sem gravar nada no armazenamento do script)
     async function bsDetalheProposta(proposta) {
       const base = cacBase(), out = { campos: {}, origem: {} };
@@ -9642,47 +10214,63 @@
         if (!c.campos[k]) b.style.color = '#94a3b8'; else b.title = 'Origem: ' + (c.origem[k] || '') + ' · ' + c.consultadoEm;
         d.append(a, b); caixa.appendChild(d);
       });
+      (c.alertas || []).forEach(t => { const w = document.createElement('div'); w.className = 'mf-info mf-aviso-cac'; w.style.color = '#b45309'; w.textContent = '⚠ ' + t; caixa.appendChild(w); });
       const i = document.createElement('div'); i.className = 'mf-info'; i.style.marginTop = '4px';
       i.textContent = 'Consultado em ' + c.consultadoEm + '. ' + (c.avisos || []).join(' ');
       caixa.appendChild(i);
     }
 
     async function bsBuscar(termoBruto) {
-      if (bsOcupado || cacOcupado) return;
       if (executando || ccb.rodando) return msg('Há uma coleta ou download em andamento. Aguarde para buscar.');
-      if (GM_getValue('trocaConta', null)) return msg('Há uma troca de conta em andamento. Aguarde.');
+      if (trocaAndando()) return msg('Há uma troca de conta em andamento. Aguarde.');
       const termo = limpoTxt(termoBruto).toUpperCase(), tipo = bsTipo(termo);
       if (!tipo) return msg('Digite o CPF, o nº da proposta ou pelo menos 3 letras do nome.');
       const busca = tipo === 'cpf' ? termo.replace(/\D/g, '') : termo;
+      if (bsOcupado || cacOcupado) {
+        if (bsProcurando === busca) return;   // é a mesma busca, que já está rodando
+        if ((cacSS() || {}).voltar) return msg('A consulta anterior está terminando na conta master e volta sozinha. Aguarde para buscar outro cliente.');
+        bsVez++; cacVez++; bsProxima = termoBruto; bsProcurando = busca;
+        bsSet(null); cacSSSet(null); bsMostrar(); cacMostrar(null);
+        return bsStatus('Parando a consulta anterior para buscar "' + limpoTxt(termoBruto) + '"...');
+      }
+      const vez = ++bsVez, velha = () => vez !== bsVez;
+      bsProcurando = busca;
       bsSet({ termo: busca, tipo, quando: Date.now() });   // nova busca: descarta tudo da anterior
-      cacSSSet(null);
+      cacSSSet(null); $('#mf-cac-escolha').innerHTML = '';
       bsMostrar();
-      bsOcupado = true; $('#mf-bs-buscar').disabled = true;
+      bsOcupado = true;
       try {
         bsStatus('Procurando ' + { cpf: 'o CPF', proposta: 'a proposta', nome: 'o nome' }[tipo] + ' na Mesa de Crédito...');
         let res = await bsMesa(busca), fonte = 'Mesa';
+        if (velha()) return;
         // a consulta vai direto ao servidor e não depende da tela. Só se ele recusar é que a Mesa é aberta pelo menu, e a consulta,
         // repetida; se a tela não abrir, irParaTela já disse o motivo (sessão expirada, conta que não usa a Mesa...)
         if (res.erro && !TELAS.mesa.pronta()) {
-          if (!(await irParaTela('mesa'))) { bsSet(null); bsStatus(''); bsMostrar(); return; }
+          const abriu = await irParaTela('mesa');
+          if (velha()) return;
+          if (!abriu) { bsSet(null); bsStatus(''); bsMostrar(); return; }
           res = await bsMesa(busca);
+          if (velha()) return;
         }
+        const falhas = res.erro ? ['Mesa: ' + res.erro] : [];   // consulta que falhou não é "não encontrado"
         let cands = res.linhas || [];
         if (tipo === 'proposta') cands = cands.filter(c => c.proposta === busca);
         if (!cands.length && tipo !== 'proposta') {
           bsStatus('Procurando na Fila de Propostas...');
           const f = await bsFila(busca);
+          if (velha()) return;
           if (f.linhas && f.linhas.length) { cands = f.linhas; fonte = 'Fila'; }
+          if (f.erro) falhas.push(f.erro);
         }
         // sem proposta encontrada: pelo CPF/nome, só o CAC (cadastro e cobrança)
         if (!cands.length) {
-          if (tipo === 'proposta') { bsSet(null); bsStatus(''); return msg('Proposta ' + busca + ' não encontrada' + (res.erro ? ' (' + res.erro + ')' : '') + '.'); }
-          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg('Nenhum cliente encontrado na Mesa nem na Fila para "' + termoBruto + '"' + (res.erro ? ' (Mesa: ' + res.erro + ')' : '') + '.'); }
-          bsSet({ termo: busca, tipo, quando: Date.now(), etapa: 'cac', soCac: true, cacDesde: Date.now() });
-          bsStatus('Nada na Mesa: consultando o CAC...');
+          const naoDeu = 'Não consegui procurar "' + limpoTxt(termoBruto) + '" em todo lugar (' + falhas.join('; ') + '). Isso não quer dizer que o cliente não existe: tente de novo.';
+          if (tipo === 'proposta') { bsSet(null); bsStatus(''); return msg(falhas.length ? naoDeu : 'Proposta ' + busca + ' não encontrada.'); }
+          if (!$('#mf-bs-cac').checked) { bsSet(null); bsStatus(''); return msg(falhas.length ? naoDeu : 'Nenhum cliente encontrado na Mesa nem na Fila para "' + termoBruto + '".'); }
+          bsSet({ termo: busca, tipo, quando: Date.now(), etapa: 'cac', soCac: true, cacDesde: Date.now(), falhas: falhas.length ? naoDeu : '' });
+          bsStatus((falhas.length ? 'A Mesa ou a Fila não respondeu' : 'Nada na Mesa') + ': consultando o CAC...');
           $('#mf-cac-termo').value = busca;
           await cacConsultar(busca, { origemBusca: true });
-          if ($('#mf-cac-escolha').children.length) { mostrarAba('cac'); msg('O CAC achou mais de um cliente: escolha na aba CAC.'); }
           return;
         }
         const unicos = [...new Map(cands.map(c => [c.proposta, c])).values()];
@@ -9690,16 +10278,17 @@
         bsSet({ ...bsGet(), candidatos: unicos, fonte });
         bsStatus('');
         bsMostrar();
-      } finally { bsOcupado = false; $('#mf-bs-buscar').disabled = false; }
+      } finally { bsOcupado = false; if (!cacOcupado && !velha()) bsProcurando = ''; setTimeout(bsSeguir); }
     }
     async function bsEscolher(i, dentro) {
       const st = bsGet();
       if (!st || !st.candidatos || !st.candidatos[i]) return;
       if (!dentro) { if (bsOcupado) return; bsOcupado = true; }
-      const c = st.candidatos[i];
+      const c = st.candidatos[i], vez = dentro ? bsVez : ++bsVez;
       try {
         bsStatus('Lendo a proposta ' + c.proposta + '...');
         const det = await bsDetalheProposta(c.proposta);
+        if (vez !== bsVez) return;
         const cpfDig = (det.campos.cpf || '').replace(/\D/g, '');
         if (st.tipo === 'cpf' && cpfDig && cpfDig !== st.termo) { bsStatus(''); return msg('A proposta ' + c.proposta + ' é de outro CPF. Nada foi preenchido.'); }
         const campos = { ...det.campos, proposta: c.proposta, situacao: c.situacao, loja: c.loja || '', dataProposta: (c.data.match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0] };
@@ -9716,19 +10305,26 @@
           $('#mf-cac-termo').value = cpfDig;
           cacConsultar(cpfDig, { origemBusca: true });
         } else { bsStatus(''); msg('Cliente localizado: ' + (campos.nome || '') + '.'); }
-      } finally { if (!dentro) bsOcupado = false; }
+      } finally { if (!dentro) { bsOcupado = false; setTimeout(bsSeguir); } }
     }
     // quando o CAC termina (agora ou depois da troca de conta), junta a cobrança ao cliente atual — só se o CPF bate
     function bsJuntarCac() {
+      bsSeguir();
+      if (!cacOcupado && !bsOcupado) bsProcurando = '';
       const st = bsGet(), cs = cacSS();
       if (!st || st.etapa !== 'cac') return;
       if (cs && cs.etapa === 'aviso') { bsSet({ ...st, etapa: '' }); bsStatus(''); return; }
-      // o CAC terminou sem resultado (ex.: CPF não encontrado) e não há troca de conta pendente
-      if (!cs && !cacOcupado && !GM_getValue('trocaConta', null) && !campoSenha() && Date.now() - (st.cacDesde || 0) > 3000) {
-        bsSet({ ...st, etapa: '' }); bsStatus('');
-        return msg(st.cliente ? 'Cliente localizado na Mesa; o CAC não trouxe dados de cobrança para este CPF.' : 'Nenhum cliente encontrado.');
+      // mais de um cadastro no CAC: espera a escolha, que é feita na aba CAC
+      if (!cs && !cacOcupado && $('#mf-cac-escolha').children.length) {
+        if (!st.escolhendo) { bsSet({ ...st, escolhendo: true }); bsStatus('Escolha o cadastro na aba CAC.'); mostrarAba('cac'); msg('O CAC achou mais de um cadastro: escolha na aba CAC.'); }
+        return;
       }
-      if (!cs || cs.etapa !== 'resultado' || !cs.resultado) return;
+      // o CAC terminou sem resultado e não há troca de conta pendente: diz por quê (não achou, falhou, sem acesso)
+      if (!cs && !cacOcupado && !trocaAndando() && !campoSenha() && Date.now() - (st.cacDesde || 0) > 3000) {
+        bsSet({ ...st, etapa: '' }); bsStatus('');
+        return msg((st.cliente ? 'Cliente localizado na Mesa, sem os dados de cobrança. ' : st.falhas ? st.falhas + ' ' : '') + (cacAviso || 'O CAC não trouxe dados de cobrança para este CPF.'));
+      }
+      if (!cs || cs.etapa !== 'resultado' || !cs.resultado || cs.voltando) return;
       const res = cs.resultado, cpfCac = (res.cliente.cpf || '').replace(/\D/g, '');
       const cliente = st.cliente || { campos: {}, origem: {}, consultadoEm: res.consultadoEm, avisos: [] };
       const cpfCli = (cliente.campos.cpf || '').replace(/\D/g, '') || (st.tipo === 'cpf' ? st.termo : '');
@@ -9738,14 +10334,19 @@
       Object.entries(res.campos).forEach(([k, v]) => put(k, v, 'CAC · ' + (res.origem[k] || '')));
       if (Array.isArray(res.parcelas) && res.parcelas.length) cliente.parcelas = res.parcelas;   // Baixa manual: lista de parcelas
       cliente.avisos = [...(cliente.avisos || []), 'Cobrança: CAC (' + res.consultadoEm + (res.conta ? ', conta ' + res.conta : '') + ').'];
+      cliente.alertas = res.avisos || [];
+      cliente.duvida = res.duvida || '';   // o contrato do CAC pode não ser o desta proposta: "Usar em" pergunta antes
       bsSet({ ...st, etapa: '', cliente });
       bsStatus('');
       bsMostrar();
-      msg('Cliente localizado: ' + (cliente.campos.nome || '') + ' (Mesa' + (st.soCac ? '' : ' + CAC') + ').');
+      const alertas = cliente.alertas.map(t => '\n⚠ ' + t).join('');
+      msg('Cliente localizado: ' + (cliente.campos.nome || '') + ' (' + (st.soCac ? 'CAC' : 'Mesa + CAC') + ').' + alertas);
+      if (cliente.duvida) return;   // com dúvida, nada é preenchido sozinho
       // Atendimento vazio: preenche sozinho com os dados do CAC (cliente, cobrança e card Acordo); com dados digitados, nada muda (usar "Aplicar cliente atual")
-      const atVazio = !atPlano.length && !$('#mf-ng-texto').value.trim() && !Object.entries(ngValores).some(([k, v]) => k !== 'responsavel' && NG_CAMPOS[k] && !['check', 'select'].includes(NG_CAMPOS[k].tipo) && String(v || '').trim());   // responsável padrão não conta
+      const atVazio = !atPlano.length && !ngTemDados();
       if (atVazio && ['negociacao', 'renegociacao', 'mensagens'].includes(ngCtx)) atAplicarCliente(true);   // Desbloqueios tem o próprio "Aplicar"
       else if (atVazio && ngCtx === 'baixa') atBaixaAplicarCliente(true);
+      if (alertas && !$('#mf-msg').textContent.includes(alertas.trim())) msg($('#mf-msg').textContent + alertas);   // o aviso do preenchimento não apaga os do contrato
     }
     setInterval(bsJuntarCac, 1000);
 
@@ -9766,7 +10367,8 @@
     }
     const bsReais = v => { const n = ngCentavos(String(v || '').replace(/\s*\(.*$/, '')); return n == null ? '' : (n / 100).toFixed(2).replace('.', ','); };
     // Atendimento: parcela atual = referência; "a partir da parcela" só é sugerida se estiver vazia. Telefone da proposta NUNCA.
-    $('#mf-bs-usar-neg').onclick = () => atAplicarCliente();
+    // (cada tela do Atendimento tem o seu jeito de receber o cliente: a Baixa manual leva também as parcelas)
+    $('#mf-bs-usar-neg').onclick = () => (ngCtx === 'baixa' ? atBaixaAplicarCliente() : ngCtx === 'desbloqueios' ? atDesbAplicarCliente() : atAplicarCliente());
     // CAC: abre a Consulta CAC (Mais) com o CPF do cliente; mostra o resultado que a busca já trouxe ou consulta agora
     $('#mf-bs-usar-cac').onclick = () => {
       const c = (bsGet() || {}).cliente; if (!c) return bsPreencher([]);
@@ -9780,6 +10382,13 @@
     };
     $('#mf-bs-usar-lem').onclick = () => {
       const c = (bsGet() || {}).cliente; if (!c) return bsPreencher([]);
+      // formulário aberto com outro lembrete, ou já com dados de outra proposta: começa um novo, para não gravar um cliente no lembrete do outro
+      const deOutro = lbEditando ? lbEditando.antes.proposta !== (c.campos.proposta || '') : $('#mf-lb-proposta').value.trim() && $('#mf-lb-proposta').value.trim() !== (c.campos.proposta || '');
+      if (deOutro) {
+        const temAlgo = ['#mf-lb-pago', '#mf-lb-obs', '#mf-lb-total', '#mf-lb-telefone', '#mf-lb-cliente'].some(x => $(x).value.trim());
+        if (temAlgo && !confirm('O formulário está com ' + (lbEditando ? 'o lembrete da proposta ' + (lbEditando.antes.proposta || '—') + ' aberto' : 'os dados da proposta ' + $('#mf-lb-proposta').value.trim()) + '.\n\nComeçar um lembrete novo para ' + (c.campos.nome || 'o cliente atual') + '? O que não foi salvo se perde.')) return;
+        lbAbrirForm(null);
+      }
       $('#mf-lb-form-grupo').open = true;
       bsPreencher([[$('#mf-lb-cliente'), c.campos.nome], [$('#mf-lb-proposta'), c.campos.proposta]]);
     };
@@ -9823,8 +10432,10 @@
     // e o painel aplicava de novo), tirando a Fila da tela no download de CCBs e travando a busca do topo/CAC.
     // Proteções: uma tentativa por abertura da Mesa (a próxima só depois de sair da tela da Mesa e com MESA_HOJE_INTERVALO_MS), nada
     // enquanto outra função do painel usa o sistema, só com a Mesa na tela e campos do filtro dela, e data no formato do campo.
+    // mesaFeitos: campos em que as datas já foram postas (ou já estavam certas). Se o painel estava ocupado quando a Mesa abriu, tenta depois.
+    const mesaFeitos = new WeakSet();
     let mesaTentou = false, mesaUltima = 0;
-    const mesaOcupado = () => executando || ccb.rodando || cacOcupado || bsOcupado || navOcupado;
+    const mesaOcupado = abrindo => executando || ccb.rodando || cacOcupado || bsOcupado || (navOcupado && abrindo !== true);   // abrindo: chamado por irParaTela
     // campo de data nativo (<input type=date>) usa AAAA-MM-DD; o campo de texto do ER, DD/MM/AAAA
     const mesaValorCampo = (el, br) => {
       if (String(el.type).toLowerCase() !== 'date') return br;
@@ -9843,28 +10454,41 @@
       const ate = Date.now() + CONFIG.MESA_HOJE_ESPERA_MS;
       while (Date.now() < ate) { let n = 0; try { n = PAGINA.jQuery ? PAGINA.jQuery.active : 0; } catch (_) {} if (!n) return; await sleep(200); }
     };
-    async function mesaAplicarDatas() {
+    // campos de data do filtro da Mesa (janela de filtros dela ou a própria tela), não os de outra tela
+    function mesaCampos() {
+      const di = document.querySelector('#txtDataInicial'), df = document.querySelector('#txtDataFinal');
+      const filtro = document.querySelector('#dlgFiltrosMesaCredito'), tela = document.querySelector('#divMesaCredito');
+      return di && df && !painel.contains(di) && ((filtro && filtro.contains(di)) || (tela && tela.contains(di))) ? [di, df] : null;
+    }
+    // "de 10/12/2026 a 12/12/2026" quando a Mesa não está só no dia de hoje ('' = está, ou não dá para saber)
+    function mesaPeriodoTela() {
+      const [ini, fim] = (mesaCampos() || []).map(mesaLerCampo), h = mesaHojeBR();
+      return ini && fim && (ini !== h || fim !== h) ? 'de ' + ini + ' a ' + fim : '';
+    }
+    async function mesaAplicarDatas(abrindo) {
       // saiu da tela da Mesa: a próxima abertura pode aplicar de novo (não durante a refiltragem, quando a lista some e volta)
       if (!document.querySelector('#divMesaCredito')) { if (!mesaFiltrando) mesaTentou = false; return; }
       if (!document.querySelector('#tabMesaCreditoLista')) return;
-      const di = document.querySelector('#txtDataInicial'), df = document.querySelector('#txtDataFinal');
-      if (!di || !df || mesaVistos.has(di) || painel.contains(di)) return;
-      // os campos têm que ser do filtro da Mesa (janela de filtros dela ou a própria tela), não de outra tela
-      const filtro = document.querySelector('#dlgFiltrosMesaCredito'), tela = document.querySelector('#divMesaCredito');
-      if (!((filtro && filtro.contains(di)) || (tela && tela.contains(di)))) return;
-      mesaVistos.add(di);
-      // mudança feita pelo funcionário (não pelo painel) = escolha do dia
-      const guardar = () => { if (!mesaFiltrando) GM_setValue('mesaDatas', { dia: mesaHojeBR(), ini: mesaLerCampo(di), fim: mesaLerCampo(df) }); };
-      [di, df].forEach(x => { x.addEventListener('change', guardar); x.addEventListener('input', guardar); });
-      if (!cfg('mesaHoje') || mesaTentou || mesaOcupado() || Date.now() - mesaUltima < CONFIG.MESA_HOJE_INTERVALO_MS) return;
+      const campos = mesaCampos();
+      if (!campos) return;
+      const [di, df] = campos;
+      if (!mesaVistos.has(di)) {
+        mesaVistos.add(di);
+        // mudança feita pelo funcionário (não pelo painel) = escolha do dia
+        const guardar = () => { if (!mesaFiltrando) GM_setValue('mesaDatas', { dia: mesaHojeBR(), ini: mesaLerCampo(di), fim: mesaLerCampo(df) }); };
+        [di, df].forEach(x => { x.addEventListener('change', guardar); x.addEventListener('input', guardar); });
+      }
+      if (mesaFeitos.has(di) || !cfg('mesaHoje') || mesaTentou || mesaOcupado(abrindo) || (abrindo !== true && Date.now() - mesaUltima < CONFIG.MESA_HOJE_INTERVALO_MS)) return;
       const alvo = mesaDatasDoDia();
+      mesaFeitos.add(di);
       if (mesaLerCampo(di) === alvo.ini && mesaLerCampo(df) === alvo.fim) return;
       mesaTentou = true; mesaUltima = Date.now();   // uma tentativa por abertura: mesmo que o ER recrie os campos, não refiltra de novo
       mesaFiltrando = true;
       const limite = setTimeout(() => { mesaFiltrando = false; }, CONFIG.MESA_HOJE_ESPERA_MS * 2 + 1000);   // nunca prende a Mesa como "não pronta"
       try {
         await sleep(300); await mesaAjaxLivre();   // a lista padrão termina de carregar antes (sem duas respostas disputando a tela)
-        if (!di.isConnected || mesaOcupado()) return;
+        if (!di.isConnected) return;
+        if (mesaOcupado(abrindo)) { mesaTentou = false; mesaFeitos.delete(di); return; }   // outra função começou: tenta depois
         di.value = mesaValorCampo(di, alvo.ini); df.value = mesaValorCampo(df, alvo.fim);
         if (mesaLerCampo(di) !== alvo.ini || mesaLerCampo(df) !== alvo.fim) {
           return msg('Não consegui pôr as datas do dia no filtro da Mesa (o campo não aceitou a data). A Mesa ficou com as datas do sistema; filtre pelo botão do sistema se precisar.');
@@ -10252,7 +10876,12 @@
     const analises = () => { const a = GM_getValue('rdAnalises', null); return a ? (a.itens || []).map(x => ({ dia: a.dia, ...x })) : []; };
     // a análise que vale para a conversa. Encerrada em outro dia não conta: se o contato voltou à lista, é um atendimento novo
     const encerradaAntes = a => !!a.encerrado && a.dia !== rdHoje();
-    const analiseDe = nome => analises().find(a => a.chave === nome && !encerradaAntes(a)) || null;
+    // De quem é a análise: o nome do contato e o telefone. Dois contatos podem ter o mesmo nome; por isso o nome sozinho não basta.
+    // (contato = nome como está na lista do RD; a chave é o nome e, se ele já estiver em uso por outro telefone, o nome com o fim do número)
+    const fim8Tel = t => String(t || '').replace(/\D/g, '').slice(-8);
+    const contatoDa = a => a.contato || a.chave;
+    const analisesDe = (nome, tel) => analises().filter(a => contatoDa(a) === nome && (!tel || !a.telefone || fim8Tel(a.telefone) === fim8Tel(tel)));
+    const analiseDe = (nome, tel) => analisesDe(nome, tel).find(a => !encerradaAntes(a)) || null;
     // a 13.8 gravava a falha ao encerrar como erro da análise ("Não encerrado: ..."): volta a ser analisada e marcada
     try {
       const a = GM_getValue('rdAnalises', null);
@@ -10262,7 +10891,16 @@
       }
     } catch (_) {}
     const guardarAnalises = itens => GM_setValue('rdAnalises', { dia: rdHoje(), itens });
-    const juntarAnalise = reg => guardarAnalises([...analises().filter(a => a.chave !== reg.chave), reg]);   // uma por conversa: troca a anterior
+    // muda só uma análise, achada pela chave na hora de gravar: a lista pode ter mudado de ordem ou ganhado conversas enquanto isso
+    const mudarAnalise = (chave, mudar) => { const x = analises(), a = x.find(y => y.chave === chave); if (a) { mudar(a); guardarAnalises(x); } return a || null; };
+    // uma por conversa: troca a anterior. Mesmo nome com outro telefone é outra conversa e fica como está
+    const juntarAnalise = reg => {
+      const todas = analises(), doNome = todas.filter(a => contatoDa(a) === contatoDa(reg));
+      const anterior = a => doNome.includes(a) && (a.telefone && reg.telefone ? fim8Tel(a.telefone) === fim8Tel(reg.telefone) : reg.repetido ? !a.telefone && !reg.telefone : doNome.length === 1);
+      const outras = todas.filter(a => !anterior(a)), nome = contatoDa(reg);
+      for (let n = 1; outras.some(a => a.chave === reg.chave); n++) reg.chave = nome + ' · ' + (fim8Tel(reg.telefone) || 'sem telefone') + (n > 1 ? ' · ' + n : '');
+      guardarAnalises([...outras, reg]);
+    };
     // linhas da planilha dos encerrados: { cols: [A..N], copiada, dia }. "Copiar" leva só as ainda não copiadas
     // (antes copiava todas a cada clique e repetia na planilha). Linhas no formato antigo (só a lista de colunas) contam
     // como já copiadas. Linhas com 13 colunas são de antes da coluna Horário (M): entra N/A no lugar dela, para o Tipo cair na N.
@@ -10329,7 +10967,7 @@
       const rot = t => el('span', 'flex:none;width:84px;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.03em;color:' + c.txt3 + ';padding-top:1px', t);
       const linhaInfo = (titulo, valor) => { const d = el('div', 'display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:' + c.txt); d.append(rot(titulo), el('span', 'flex:1;min-width:0;word-break:break-word', valor)); return d; };
       const campoCss = 'box-sizing:border-box;padding:7px 9px;border:1px solid ' + c.borda2 + ';border-radius:8px;background:' + c.campo + ';color:' + c.txt + ';font:12.5px ' + FONTE;
-      itens.forEach((it, i) => {
+      itens.forEach(it => {
         // encerrada em outro dia: só uma linha (a da planilha continua guardada)
         if (encerradaAntes(it)) { tabela.append(el('div', 'font-size:12px;color:' + c.txt3 + ';padding:4px 12px', '✓ ' + it.nome + ' · encerrada em ' + it.dia + ' · ' + it.tabulacao)); return; }
         const avs = avisosDe(it.aviso);
@@ -10340,7 +10978,7 @@
         const cab = el('div', 'display:flex;align-items:flex-start;gap:9px');
         const marca = el('input', 'margin:3px 0 0;width:15px;height:15px;flex:none;accent-color:' + c.pri + ';cursor:pointer'); marca.type = 'checkbox'; marca.checked = !!it.marcado && !it.encerrado && !it.erro; marca.disabled = !!it.encerrado || !!it.erro;
         marca.title = marca.disabled ? (it.encerrado ? 'Já encerrada' : 'Com erro na análise: não entra no encerramento') : 'Marcada = entra no "2. Encerrar marcados"';
-        marca.onchange = () => { const x = analises(); x[i].marcado = marca.checked; guardarAnalises(x); desenhar(); };
+        marca.onchange = () => { mudarAnalise(it.chave, x => { x.marcado = marca.checked; }); desenhar(); };
         const quem = el('div', 'flex:1;min-width:0');
         quem.append(el('div', 'font-weight:650;font-size:13px;color:' + c.txt + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap', it.nome),
           el('div', 'font-size:11.5px;color:' + c.txt3 + ';font-variant-numeric:tabular-nums', (it.telefone || 'sem telefone') + (it.horario ? ' · chamou em ' + it.data + ' às ' + it.horario : '') + (it.dia !== rdHoje() ? ' · analisada em ' + it.dia : '')));
@@ -10354,12 +10992,12 @@
         const sel = el('select', 'width:100%;' + campoCss);
         RD_CATEGORIAS.forEach(cat => { const o = document.createElement('option'); o.value = cat; o.textContent = cat; sel.appendChild(o); });
         sel.value = it.tabulacao; sel.disabled = !!it.encerrado; sel.title = 'Tabulação (categoria de encerramento no RD)';
-        sel.onchange = () => { const x = analises(); x[i].tabulacao = sel.value; guardarAnalises(x); };
+        sel.onchange = () => mudarAnalise(it.chave, x => { x.tabulacao = sel.value; });
         // tipo do atendimento (coluna N): dá para corrigir antes de encerrar
         const selTipo = el('select', campoCss + ';padding:5px 8px');
         ['Cliente', 'Lojista'].forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = t; selTipo.appendChild(o); });
         selTipo.value = it.tipo || 'Cliente'; selTipo.disabled = !!it.encerrado; selTipo.title = 'Tipo do atendimento (coluna N da planilha)';
-        selTipo.onchange = () => { const x = analises(); x[i].tipo = selTipo.value; x[i].tipoPor = 'escolhido na revisão'; guardarAnalises(x); desenhar(); };
+        selTipo.onchange = () => { mudarAnalise(it.chave, x => { x.tipo = selTipo.value; x.tipoPor = 'escolhido na revisão'; }); desenhar(); };
         const linTipo = el('div', 'display:flex;align-items:center;gap:8px;font-size:11.5px;color:' + c.txt3);
         linTipo.append(selTipo, el('span', '', it.tipoPor ? 'tipo ' + it.tipoPor : ''));
         lin.append(sel, linTipo);
@@ -10499,7 +11137,6 @@
     const telefoneAberto = () => telefonesAbertos()[0] || '';
     // a conversa aberta tem o telefone analisado? (compara os 8 últimos dígitos: com ou sem 55/DDD/9)
     // Sem telefone no topo vale o nome, que a abertura da conversa já conferiu.
-    const fim8Tel = t => String(t || '').replace(/\D/g, '').slice(-8);
     const telefoneConfere = tel => { const abertos = telefonesAbertos(); return !tel || !abertos.length || abertos.some(x => fim8Tel(x) === fim8Tel(tel)); };
     // Telefone da conversa que acabou de abrir. Ao trocar de conversa o RD mostra o nome novo antes do telefone (o da
     // anterior fica alguns instantes no topo): espera sair o telefone que estava no topo antes da troca e o de outra
@@ -10507,7 +11144,21 @@
     let telsAntesDaAbertura = [];
     // o topo é acompanhado o tempo todo (no mesmo ritmo do botão "Analisar (IA)"): quando o nome no topo muda, os
     // telefones vistos com o nome anterior são da conversa anterior. Cobre a conversa aberta pelo próprio funcionário.
-    let topoAtual = { nome: '', tels: [] }, topoAnterior = { nome: '', tels: [] };
+    let topoAtual = { nome: '', tels: [], msgs: null }, topoAnterior = { nome: '', tels: [], msgs: null };
+    // marca das mensagens que estão na tela (a primeira e a última), para saber se elas já são as da conversa nova: ao trocar
+    // de conversa, o RD mostra o nome novo antes de trocar as mensagens
+    const cartoesMsg = () => [...document.querySelectorAll('#chat-show-messages .card')];
+    const textoCartao = c => (c.closest('.flex-column') || c).textContent;
+    const marcaMsgs = () => { const c = cartoesMsg(); return c.length ? { textos: [textoCartao(c[0]), textoCartao(c[c.length - 1])], card: c[0] } : null; };
+    // ainda são as da marca? Mensagem que chega na mesma conversa não muda a resposta
+    const aindaSaoAs = marca => { if (!marca) return false; const t = new Set(cartoesMsg().map(textoCartao)); return marca.textos.every(x => t.has(x)); };
+    // espera as mensagens deixarem de ser as da conversa anterior e pararem de mudar. Se não trocarem, devolve false: quem chamou para.
+    async function mensagensProntas(anterior) {
+      let ult = null;
+      const ok = await esperar(() => { const c = cartoesMsg(); if (!c.length) return false; const t = c.map(textoCartao).join('\n'), pronto = t === ult && !aindaSaoAs(anterior); ult = t; return pronto; });
+      // texto igual em cartões novos: são duas conversas só com a mesma mensagem automática, não a anterior
+      return !!ok || (cartoesMsg().length > 0 && !(aindaSaoAs(anterior) && anterior.card.isConnected));
+    }
     const nomeNoTopo = () => {
       const h = cabecalho(), l = lista();
       if (!h || !l) return '';
@@ -10518,18 +11169,21 @@
       try {
         const nome = nomeNoTopo();
         if (!nome) return;
-        if (nome !== topoAtual.nome) { if (topoAtual.nome) topoAnterior = topoAtual; topoAtual = { nome, tels: [] }; }
+        const tels = telefonesAbertos();
+        // mesmo nome com outro telefone também é outra conversa
+        const outroTelefone = topoAtual.tels.length > 0 && tels.length > 0 && !tels.some(t => topoAtual.tels.includes(t));
+        if (nome !== topoAtual.nome || outroTelefone) { if (topoAtual.nome) topoAnterior = { ...topoAtual, msgs: topoAtual.msgs || topoAnterior.msgs }; topoAtual = { nome, tels: [], msgs: null }; }
         // os que ainda são da conversa anterior não contam como desta
-        const novos = telefonesAbertos().filter(t => !topoAnterior.tels.includes(t));
+        const novos = tels.filter(t => !topoAnterior.tels.includes(t));
         if (novos.length) topoAtual.tels = novos;
+        if (topoAtual.msgs || !aindaSaoAs(topoAnterior.msgs)) topoAtual.msgs = marcaMsgs() || topoAtual.msgs;
       } catch (_) {}
     };
     setInterval(vigiarTopo, CONFIG.RD_BOTAO_MS);
     async function telefoneDaConversa(nome) {
       vigiarTopo();
-      const daAnterior = () => (topoAnterior.nome && topoAnterior.nome !== nome ? topoAnterior.tels : []);
-      const outra = x => [...telsAntesDaAbertura, ...daAnterior()].some(t => fim8Tel(t) === fim8Tel(x)) ? 'a conversa aberta antes'
-        : ((analises().find(a => a.dia === rdHoje() && a.chave !== nome && a.telefone && fim8Tel(a.telefone) === fim8Tel(x)) || {}).nome || '');
+      const outra = x => [...telsAntesDaAbertura, ...topoAnterior.tels].some(t => fim8Tel(t) === fim8Tel(x)) ? 'a conversa aberta antes'
+        : ((analises().find(a => a.dia === rdHoje() && contatoDa(a) !== nome && a.telefone && fim8Tel(a.telefone) === fim8Tel(x)) || {}).nome || '');
       // (para na hora se o funcionário abrir outra conversa: quem chamou confere e avisa)
       const bom = await esperar(() => { vigiarTopo(); if (!abertaE(nome)) return '-'; return telefonesAbertos().find(x => !outra(x)); }, CONFIG.RD_ESPERA_TELEFONE);
       if (bom === '-') return { telefone: '' };
@@ -10540,25 +11194,50 @@
     // a conversa aberta é a do contato quando uma das linhas do cabeçalho é exatamente o nome dele
     const abertaE = nome => { const h = cabecalho(); return !!h && h.innerText.split('\n').some(x => rdNorm(x) === nome); };
     // o item é procurado de novo a cada passo: a lista é redesenhada quando uma conversa abre ou é encerrada
-    const itemPorNome = nome => { const l = lista(); return l ? [...l.children].find(y => nomeDoItem(y) === nome) || null : null; };
-    async function abrirConversa(it) {
-      const nome = nomeDoItem(it);
+    const itensDoNome = nome => { const l = lista(); return l ? [...l.children].filter(y => nomeDoItem(y) === nome) : []; };
+    const NAO_TROCOU = 'o RD não trocou as mensagens da conversa anterior; abra esta conversa, espere as mensagens aparecerem e tente de novo';
+    // tel: o telefone esperado, se já for conhecido. escolhida: a conversa que o funcionário deixou aberta (não clica em nada)
+    async function abrirConversa(it, tel, escolhida) {
+      const nome = nomeDoItem(it), repetido = itensDoNome(nome).length > 1;
       telsAntesDaAbertura = [];
-      // já está aberta (ex.: conversa escolhida pelo funcionário): não clica de novo no item, que pode fechar a conversa
-      if (abertaE(nome) && document.querySelector('#chat-show-messages .card')) return true;
+      vigiarTopo();
+      // já está aberta: não clica de novo no item, que pode fechar a conversa. Quem diz se é ela é o telefone, quando dá para
+      // comparar: outra do mesmo nome pode estar aberta (ou ter acabado de ser encerrada e continuar no topo)
+      const noTopo = telefonesAbertos(), eEla = escolhida || (tel && noTopo.length ? noTopo.some(x => fim8Tel(x) === fim8Tel(tel)) : !repetido);
+      if (abertaE(nome) && (escolhida || cartoesMsg().length) && eEla) { if (!(await mensagensProntas(topoAnterior.msgs))) throw new Error(NAO_TROCOU); return true; }
+      if (escolhida) return false;
       telsAntesDaAbertura = telefonesAbertos();   // os da conversa que estava aberta (não são desta)
-      const antes = (document.querySelector('#chat-show-messages') || {}).innerText || '';
+      const antes = marcaMsgs();
       (it.querySelector('div') || it).click();
-      const ok = await esperar(() => abertaE(nome) && document.querySelector('#chat-show-messages .card'));
-      if (!ok) return false;
-      // espera as mensagens desta conversa (o texto muda e para de mudar)
-      let ult = null;
-      await esperar(() => { const t = document.querySelector('#chat-show-messages').innerText; const pronto = t !== antes && t === ult; ult = t; return pronto; }, 6);
+      if (!(await esperar(() => abertaE(nome) && cartoesMsg().length))) return false;
+      if (!(await mensagensProntas(antes))) throw new Error(NAO_TROCOU);
       return true;
+    }
+    // Abre a conversa de uma análise pronta e confere que é ela mesma, pelo telefone
+    async function abrirAnalisada(a) {
+      const contato = contatoDa(a), quantos = itensDoNome(contato).length;
+      const chegouTelefone = () => (a.telefone ? esperar(() => { vigiarTopo(); return telefonesAbertos().length; }, CONFIG.RD_ESPERA_TELEFONE) : null);
+      if (quantos === 1) {
+        if (!(await abrirConversa(itensDoNome(contato)[0], a.telefone))) throw new Error('a conversa não abriu');
+        // o RD troca o nome no topo antes do telefone (o da conversa anterior fica alguns instantes): espera o telefone certo
+        await chegouTelefone();
+        if (!(await esperar(() => { vigiarTopo(); return telefoneConfere(a.telefone); }))) throw new Error('a conversa aberta não é a analisada (telefone no topo …' + telefonesAbertos().map(t => t.slice(-4)).join(', …') + '; analisada …' + String(a.telefone).slice(-4) + ')');
+        return;
+      }
+      // nome repetido na lista: abre uma por uma (primeiro as que têm o mesmo motivo da análise) até achar o telefone analisado
+      if (!a.telefone) throw new Error('há ' + quantos + ' contatos com este nome na lista e a análise não tem telefone para saber qual é; encerre esta pelo RD');
+      const ordem = itensDoNome(contato).map((it, i) => ({ i, igual: motivoDoItem(it) === a.motivo })).sort((x, y) => y.igual - x.igual);
+      for (const { i } of ordem) {
+        const it = itensDoNome(contato)[i];
+        try { if (!it || !(await abrirConversa(it, a.telefone))) continue; } catch (_) { continue; }
+        if (await esperar(() => { vigiarTopo(); return telefonesAbertos().some(x => fim8Tel(x) === fim8Tel(a.telefone)); }, CONFIG.RD_ESPERA_TELEFONE)) return;
+      }
+      throw new Error('há ' + quantos + ' contatos com este nome na lista e nenhum abriu com o telefone analisado (…' + String(a.telefone).slice(-4) + ')');
     }
     // todas = sem o corte das últimas RD_MAX_MENSAGENS (o corte é só para o texto que vai à IA; o CPF e a proposta são
     // procurados na conversa inteira, porque o cliente costuma mandar o CPF no começo, antes dos menus do robô)
-    function lerMensagens(todas) {
+    // comMidia = também as sem texto (foto, áudio, arquivo): contam para saber quando o cliente escreveu
+    function lerMensagens(todas, comMidia) {
       const caixa = document.querySelector('#chat-show-messages');
       if (!caixa) return [];
       return [...caixa.querySelectorAll('.card')].map(card => {
@@ -10567,15 +11246,14 @@
         const texto = card.innerText.replace(/\s+\n/g, '\n').trim();
         const meta = bloco.innerText.replace(card.innerText, '').replace(/\s+/g, ' ').trim();   // "Atendente - 7 novembro, 2026 10:33"
         return { quem, texto, meta };
-      }).filter(m => m.texto).slice(todas ? 0 : -CONFIG.RD_MAX_MENSAGENS);
+      }).filter(m => m.texto || comMidia).slice(todas ? 0 : -CONFIG.RD_MAX_MENSAGENS);
     }
     // dados pessoais saem do texto antes de ir para o Gemini (o script os lê localmente para a planilha)
-    const mascarar = t => String(t)
-      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[EMAIL]')
-      .replace(/(?<!\d)\d{3}[\s.\-_/]{0,3}\d{3}[\s.\-_/]{0,3}\d{3}[\s.\-_/]{0,3}\d{2}(?!\d)/g, '[CPF]')   // os mesmos formatos que cpfDe aceita
-      .replace(/(?:\+?55\s?)?\(?\b\d{2}\)?\s?9?\d{4}[-\s]?\d{4}\b/g, '[TELEFONE]');
+    // (a mesma regra do "Preencher pela conversa": uma máscara só para tudo o que vai para o Gemini)
+    const mascarar = rnIa.esconder();
     // Perfil do contato (painel à direita da conversa: Nome, Email, CPF...). Abre o painel se estiver fechado.
-    async function lerPerfil() {
+    let perfilLido = '';   // o último lido: se o painel ainda mostra o mesmo, pode ser o do contato anterior
+    async function lerPerfil(nome) {
       const painelPerfil = () => document.querySelector('#chat-full-container-right-show');
       if (!painelPerfil()) {
         const aba = [...document.querySelectorAll('#chat-full-container-center-buttons span')].find(s => s.textContent.trim() === 'Perfil');
@@ -10584,7 +11262,10 @@
       const p = painelPerfil(); if (!p) return {};
       await esperar(() => p.querySelector('[data-cy=cy-simple-form-name]'), 4);
       const campo = cy => { const i = p.querySelector('[data-cy=cy-simple-form-' + cy + ']'); return i ? String(i.value || '').trim() : ''; };
-      return { nome: campo('name'), cpf: campo('cpf'), email: campo('email') };
+      const ler = () => ({ nome: campo('name'), cpf: campo('cpf'), email: campo('email') });
+      await esperar(() => rdNorm(ler().nome) === nome || JSON.stringify(ler()) !== perfilLido, 4);
+      perfilLido = JSON.stringify(ler());
+      return ler();
     }
     /* rn:puro:inicio (testadas em tests/painel-rd-cpf.test.mjs e tests/painel-rd-conversa.test.mjs) */
     const fmtCpf = t => { const d = String(t || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : ''; };
@@ -10599,13 +11280,12 @@
     // (separadores ponto, traço, barra, espaço ou sublinhado entre os grupos). Só vale se os dígitos verificadores
     // baterem; o primeiro CPF válido das mensagens passadas (na ordem da conversa).
     const RX_CPF = /(?<!\d)(\d{3})[\s.\-_/]{0,3}(\d{3})[\s.\-_/]{0,3}(\d{3})[\s.\-_/]{0,3}(\d{2})(?!\d)/g;
-    const cpfDe = msgs => {
-      for (const m of msgs) for (const x of String(m.texto || '').matchAll(RX_CPF)) {
-        const d = x[1] + x[2] + x[3] + x[4];
-        if (cpfValido(d)) return x[1] + '.' + x[2] + '.' + x[3] + '-' + x[4];
-      }
-      return '';
+    const cpfsDe = msgs => {   // todos os válidos, sem repetir
+      const r = new Set();
+      for (const m of msgs) for (const x of String(m.texto || '').matchAll(RX_CPF)) if (cpfValido(x[1] + x[2] + x[3] + x[4])) r.add(x[1] + '.' + x[2] + '.' + x[3] + '-' + x[4]);
+      return [...r];
     };
+    const cpfDe = msgs => cpfsDe(msgs)[0] || '';
     // números de 11 dígitos com cara de CPF mas com o dígito verificador errado (cliente digitou errado, ex.: 12345678900):
     // também vão para o ER, depois dos CPFs válidos. Ficam de fora os que parecem celular (DDD + 9...), a não ser que a
     // mensagem fale em "cpf"; e os pedaços de números maiores (linha digitável de boleto, código de barras, protocolo:
@@ -10623,7 +11303,15 @@
       }
       return r;
     };
-    const propostaDe = msgs => { for (const m of msgs) { const x = m.texto.match(/proposta\D{0,20}(\d{4,6})\b/i); if (x) return x[1]; } return ''; };
+    // número da proposta citada. "Proposta de 1500 de entrada" ou "proposta de R$ 1500" é a oferta do cliente, não o número
+    const propostaDe = msgs => {
+      for (const m of msgs) for (const x of m.texto.matchAll(/proposta(\D{0,20})(\d{4,6})\b(.{0,14})/gi)) {
+        const numero = /n[uú]mero|n[º°.]|\bn\b|#/i.test(x[1]);
+        if (/R\$|\bvalor\b/i.test(x[1]) || (!numero && /\b(de|por|com|em)\s*$/i.test(x[1])) || /^(,\d{2}(?!\d)|\.\d{3}(?!\d)|\s*(reais|real|conto|de entrada|por m[eê]s|parcelas?|x\s?de)\b)/i.test(x[3])) continue;
+        return x[2];
+      }
+      return '';
+    };
     // "Atendente - 7 novembro, 2026 10:33" → data e hora da mensagem (null se o RD não mostrou)
     const momentoDe = meta => {
       const x = String(meta || '').toLowerCase().match(/(\d{1,2})\s+([a-zç]+),?\s+(\d{4})\s+(\d{1,2}):(\d{2})/), mes = x ? RD_MESES.indexOf(x[2]) : -1;
@@ -10643,6 +11331,26 @@
     };
     // hora (ms) da última mensagem do cliente; 0 sem nenhuma
     const ultimaDoCliente = msgs => msgs.reduce((u, m) => Math.max(u, m.quem === 'Cliente' ? +(momentoDe(m.meta) || 0) : 0), 0);
+    // quantas ele mandou naquele último minuto (o RD não mostra os segundos)
+    const qtdDoCliente = (msgs, em) => msgs.filter(m => m.quem === 'Cliente' && +(momentoDe(m.meta) || 0) === em).length;
+    // o cliente escreveu (ou mandou foto ou áudio) depois da análise? Sem como saber (análise de versão antiga), responde que sim
+    const escreveuDepois = (a, msgs) => {
+      if (a.ultimaCliente == null) return true;
+      const ult = ultimaDoCliente(msgs);
+      return ult > a.ultimaCliente || (ult === a.ultimaCliente && a.ultimaClienteQtd != null && qtdDoCliente(msgs, ult) > a.ultimaClienteQtd);
+    };
+    // só as mensagens deste contato (desde a que o abriu): a conversa do RD traz também os antigos
+    const desteContato = (msgs, desde) => { let em = null; return desde ? msgs.filter(m => { em = momentoDe(m.meta) || em; return !!em && em >= desde; }) : msgs; };
+    // CPF e proposta citados na conversa, começando por ESTE contato. O lojista fala de um cliente por contato: o que ele citou nos
+    // antigos costuma ser de outra pessoa, então só entra se não houver nenhum neste, e marcado como antigo (não confirma o cliente).
+    const citadosEm = (msgs, desde, lojista) => {
+      const de = (l, quem) => l.filter(m => m.quem === quem), agora = desteContato(msgs, desde);
+      const grupos = lojista ? [[...de(agora, 'Cliente'), ...de(agora, 'Atendente')]] : [de(agora, 'Cliente'), de(msgs, 'Cliente'), de(agora, 'Atendente'), de(msgs, 'Atendente')];
+      const cpfs = grupos.map(cpfsDe).find(l => l.length) || [], antigos = lojista && !cpfs.length ? cpfsDe(de(msgs, 'Cliente')) : [];
+      const proposta = propostaDe(agora), antiga = proposta ? '' : propostaDe(lojista ? msgs.slice().reverse() : msgs);
+      return { cpf: cpfs[0] || antigos[antigos.length - 1] || '', cpfs, cpfAntigo: antigos.length > 0, proposta: proposta || antiga, propostaAntiga: !!antiga,
+        cpfsSemDv: [...new Set([...grupos.flatMap(cpfsSemDvDe)])].slice(0, 3) };
+    };
     const horaDe = d => (d ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '');
     /* rn:puro:fim */
     const dataDe = msgs => {
@@ -10668,10 +11376,12 @@
     }
     // escolha automática: lista dos "flash" da chave, em ordem de preferência (refeita a cada vez que a página abre, não fica
     // salva). Modelo que não responde (sem resposta / sobrecarregado) sai da vez nesta página e o próximo da lista é usado.
+    // Ele volta a valer depois de um descanso (CONFIG.RD_DESCANSO_*): se todos falharem, basta esperar, sem recarregar a página.
     let modelosLista = null;
-    const modelosRuins = new Set();
-    async function modeloGemini() {
-      if (modeloAuto && !modelosRuins.has(modeloAuto)) return modeloAuto;
+    const modelosRuins = new Map();   // modelo → até quando fica de fora
+    const modeloRuim = n => (modelosRuins.get(n) || 0) > Date.now();
+    async function modeloGemini(tentados) {
+      if (modeloAuto && !modeloRuim(modeloAuto) && !tentados.has(modeloAuto)) return modeloAuto;
       if (!modelosLista) {
         const r = await gemini('GET', 'models?pageSize=200');
         if (r.status !== 200 || !r.json) throw new Error(r.status === 400 || r.status === 403 ? 'chave do Gemini recusada (confira em Configuração do Gemini)' : 'não consegui listar os modelos do Gemini (HTTP ' + r.status + ')');
@@ -10683,8 +11393,8 @@
           .sort((a, b) => nota(b.n) - nota(a.n)).map(m => m.n);
         if (!modelosLista.length) { modelosLista = null; throw new Error('nenhum modelo "flash" do Gemini disponível para esta chave'); }
       }
-      modeloAuto = modelosLista.find(n => !modelosRuins.has(n)) || '';
-      if (!modeloAuto) throw new Error('nenhum modelo do Gemini respondeu (' + [...modelosRuins].join(', ') + '); tente de novo em alguns minutos');
+      modeloAuto = modelosLista.find(n => !modeloRuim(n) && !tentados.has(n)) || '';
+      if (!modeloAuto) throw new Error('nenhum modelo do Gemini respondeu (' + [...modelosRuins.keys()].join(', ') + '); tente de novo em alguns minutos');
       return modeloAuto;
     }
     const INSTRUCOES = [
@@ -10700,7 +11410,7 @@
       'Mesmo que a última mensagem seja do cliente e o atendente não tenha respondido, descreva o contexto da conversa: o pedido ou o assunto do cliente (ex.: "Cliente solicitou segunda via do boleto", "Cliente informou o pagamento da parcela"). A tabulação segue o assunto da conversa.',
       'tipo_atendimento: "Lojista" se quem conversa com a PaymobiFin é uma loja, vendedor, gerente ou parceiro (fala em nome da loja, de "meu cliente"/"o cliente", de uma venda, cadastro, IMEI, ativação ou aparelho de um cliente, ou o setor do atendimento é de lojista); "Cliente" se é a própria pessoa que comprou/financiou falando do contrato, boleto, parcela ou aparelho dela.',
       'nome_cliente: o nome completo do cliente se aparecer escrito na conversa; senão "".',
-      'Dados pessoais aparecem trocados por [CPF], [TELEFONE] e [EMAIL]: não tente adivinhá-los.',
+      'Dados pessoais aparecem trocados por marcas entre colchetes, como [CPF], [TELEFONE], [EMAIL], [NUMERO] e [DATA]: não tente adivinhá-los.',
     ].join('\n');
     // trava: texto que culpa o atendimento pela falta de resposta não vai para a planilha (o prompt já proíbe; isto é a reserva)
     // só pega quando a "falha" é do lado da equipe: "sem respostas do cliente", "falha no app" e "sem resposta no RD" passam
@@ -10725,15 +11435,17 @@
        avisar(texto): mostra o andamento em quem pediu. conferir(resposta): devolve o problema dela, ou '' se está certa. */
     async function perguntarIA(corpoReq, avisar, conferir) {
       // modelo sem resposta: no automático, passa para o próximo da lista e repete a mesma conversa
+      const tentados = new Set();   // cada modelo é tentado uma vez por pedido
       for (;;) {
-        const mod = await modeloGemini();
+        const mod = await modeloGemini(tentados);
         try { return await pedirAoModelo(mod, JSON.parse(JSON.stringify(corpoReq)), avisar, conferir); }
         catch (e) {
           if (!e.semResposta) throw e;
-          modelosRuins.add(mod);
-          const prox = (modelosLista || []).find(n => !modelosRuins.has(n));
+          tentados.add(mod);
+          modelosRuins.set(mod, Date.now() + (/limite diário|indisponível/.test(e.message) ? CONFIG.RD_DESCANSO_DIARIO : CONFIG.RD_DESCANSO_MODELO) * 60000);
+          const prox = (modelosLista || []).find(n => !modeloRuim(n) && !tentados.has(n));
           if (!prox) {
-            if (/limite diário/.test(e.message)) throw new Error('limite diário do Gemini esgotado em todos os modelos (' + [...modelosRuins].join(', ') + '); volta à meia-noite do horário do Pacífico, por volta das 4 h–5 h de Brasília');
+            if (/limite diário/.test(e.message)) throw new Error('limite diário do Gemini esgotado em todos os modelos (' + [...modelosRuins.keys()].join(', ') + '); volta à meia-noite do horário do Pacífico, por volta das 4 h–5 h de Brasília');
             throw e;
           }
           avisar((/limite/.test(e.message) ? 'Acabou o limite do modelo ' + mod : 'O Gemini (' + mod + ') não está respondendo') + '; trocando para ' + prox + '...');
@@ -10805,8 +11517,9 @@
         if (erProprio(e).replace(/:$/, '').trim().toLowerCase() !== rotulo) continue;
         let n = e.nextSibling;
         while (n && ((n.nodeType === 3 && !n.textContent.trim()) || n.nodeName === 'BR')) n = n.nextSibling;
-        let t = n ? erTxt(n.textContent) : '';
-        if (!t && e.parentElement && e.parentElement.nextElementSibling) t = erTxt(e.parentElement.nextElementSibling.textContent);
+        if (n && n.nodeName === 'DT') continue;
+        // lugar do valor presente e vazio (proposta sem digitador) = sem dado: nunca lê o campo seguinte
+        const t = erTxt((n || (e.parentElement && e.parentElement.nextElementSibling) || {}).textContent);
         if (t) return t;
       }
       return '';
@@ -11034,15 +11747,17 @@
         const esc = escolherProposta(cands, d.propostaConversa);
         const cad = await erCadastro(esc.p.proposta);
         const porTelefone = !!(cad && telRD && cad.telefones.some(x => fim8(x) === telRD));
-        const porNome = !!((cad && cad.nome && nomesConhecidos.includes(semAcento(cad.nome))) || nomesConhecidos.includes(semAcento(esc.p.nome)));
+        // achado pelo próprio nome: o nome bater não confirma nada (outra pessoa pode ter o mesmo). Aí só o telefone confirma
+        const porNome = t.tipo !== 'nome' && !!((cad && cad.nome && nomesConhecidos.includes(semAcento(cad.nome))) || nomesConhecidos.includes(semAcento(esc.p.nome)));
         // lojista: o telefone e o nome do contato são da loja; o CPF ou a proposta que o lojista escreveu identificam o cliente
         // (o CPF com dígito errado não conta: precisa do telefone ou do nome para confirmar)
-        const peloLojista = !!d.lojista && ((t.tipo === 'cpf' && !t.semDv) || t.tipo === 'proposta');
+        // (nem o citado só num contato antigo: ali ele costuma falar de outro cliente)
+        const peloLojista = !!d.lojista && ((t.tipo === 'cpf' && !t.semDv && !d.cpfAntigo) || (t.tipo === 'proposta' && !d.propostaAntiga));
         const pelaNegociacao = t === tNeg;
         const achado = { t, esc, cad, confirmado: porTelefone || porNome || peloLojista || pelaNegociacao, como: porTelefone ? 'telefone' : porNome ? 'nome' : peloLojista ? 'dado citado pelo lojista' : pelaNegociacao ? 'número na aba Negociação' : '' };
         if (achado.confirmado) { reserva = achado; break; }
         if (!reserva) reserva = achado;
-        naoAchou.push(t.rotulo + ' (achou ' + (esc.p.nome || 'outra pessoa') + ', que não bate com o telefone nem com o nome do RD)');
+        naoAchou.push(t.rotulo + ' (achou ' + (esc.p.nome || 'outra pessoa') + (t.tipo === 'nome' ? ', com outro telefone no cadastro)' : ', que não bate com o telefone nem com o nome do RD)'));
       }
       if (!reserva) return { avisos: ['ER: nenhuma proposta encontrada (' + naoAchou.join('; ') + ')'] };
       const { t, esc, cad } = reserva;
@@ -11051,7 +11766,7 @@
       if (t === tNeg && neg.outros.length) avisos.push('Negociação: o número do RD aparece na aba para ' + (neg.outros.length + 1) + ' clientes; usei ' + (neg.cliente.nome || neg.cliente.proposta) +
         (neg.porConversa ? ' (citado na conversa)' : ' (contato mais recente' + (neg.cliente.data ? ', ' + neg.cliente.data : '') + ')') + '. Os outros: ' + neg.outros.map(o => (o.nome || 'proposta ' + o.proposta) + (o.data ? ' (' + o.data + ')' : '')).join(', ') + '; confira se é o cliente certo');
       if (naoAchou.length) avisos.unshift('ER: não deu pelo ' + naoAchou.join('; ') + '. Achei pelo ' + t.rotulo);
-      if (!reserva.confirmado) avisos.unshift('⚠ ER: não consegui confirmar que é o mesmo cliente (telefone e nome do RD não batem com o cadastro da proposta ' + esc.p.proposta + '); confira antes de encerrar');
+      if (!reserva.confirmado) avisos.unshift('⚠ ER: não consegui confirmar que é o mesmo cliente (' + (t.tipo === 'nome' ? 'só o nome bate, e outra pessoa pode ter o mesmo; o telefone do RD não está no cadastro da proposta ' : 'telefone e nome do RD não batem com o cadastro da proposta ') + esc.p.proposta + '); confira antes de encerrar');
       const cpfER = cad && cad.cpf && cad.cpf.length === 11 ? fmtCpf(cad.cpf) : '';
       if (cpfER && d.cpfPerfil && fmtCpf(d.cpfPerfil) !== cpfER) avisos.push('o CPF do Perfil do RD (' + fmtCpf(d.cpfPerfil) + ') está diferente do cadastro no ER (' + cpfER + ')');
       if (t.semDv) avisos.push('o CPF escrito na conversa (' + fmtCpf(t.valor) + ') tem o dígito verificador errado' + (cpfER ? '; na planilha vai o do cadastro no ER (' + cpfER + ')' : ''));
@@ -11064,22 +11779,31 @@
     /* ---- analisar UMA conversa (usado pela lista de vencidas e pelo botão "Analisar a conversa aberta") ---- */
     // abre a conversa, lê mensagens e Perfil, pede ao Gemini, cruza com o ER; devolve o registro da revisão (com erro, se falhar)
     // aoLer: avisado quando a leitura da conversa terminou (dali em diante o funcionário já pode abrir outra conversa)
-    async function analisarItem(it, nome, rotulo, motivo, aoLer) {
-      const reg = { chave: nome, dia: rdHoje(), nome: (it.querySelector('p') || {}).textContent.trim(), etiquetas: etiquetasDoItem(it), marcado: true, motivo: motivo || motivoDoItem(it) };
+    // escolhida: é a conversa que o funcionário deixou aberta (não abre outra)
+    async function analisarItem(it, nome, rotulo, motivo, aoLer, escolhida) {
+      // nome repetido na lista: qual item é o da conversa aberta por ele não dá para saber. Etiqueta e setor só valem se forem iguais
+      const irmaos = itensDoNome(nome), repetido = irmaos.length > 1;
+      const incerto = !!escolhida && repetido && new Set(irmaos.map(x => JSON.stringify([etiquetasDoItem(x), setorDoItem(x)]))).size > 1;
+      const reg = { chave: nome, contato: nome, dia: rdHoje(), nome: (it.querySelector('p') || {}).textContent.trim(), etiquetas: incerto ? [] : etiquetasDoItem(it), marcado: true, motivo: motivo || motivoDoItem(it) };
+      if (repetido) reg.repetido = true;
       try {
-        if (!(await abrirConversa(it))) throw new Error('a conversa não abriu');
+        if (!(await abrirConversa(it, '', escolhida))) throw new Error('a conversa não abriu');
         // leitura (tudo que depende da conversa aberta): mensagens, telefone e Perfil. Se a conversa for trocada no meio,
         // para em vez de misturar dados de dois contatos
         const trocou = () => !abertaE(nome);
         const msgs = lerMensagens();
         const todasMsgs = lerMensagens(true);   // a conversa inteira, só para achar o CPF e a proposta citados
+        const comMidia = lerMensagens(true, true);   // e com as fotos e áudios, para saber quando o cliente escreveu
         if (!msgs.length) throw new Error('não encontrei mensagens na conversa');
         const tel = await telefoneDaConversa(nome);
         if (trocou()) throw new Error('a conversa foi trocada antes de terminar a leitura; abra de novo e clique em Analisar (IA)');
         reg.telefone = tel.telefone;
-        const perfil = await lerPerfil();
+        if (repetido && (!tel.telefone || tel.aviso)) throw new Error('há ' + irmaos.length + ' contatos com este nome na lista e não consegui ler o telefone deste; analise e encerre esta conversa pelo RD');
+        // a lista não diz qual dos repetidos já foi analisado: só dá para saber pelo telefone, com a conversa aberta
+        if (repetido && !escolhida && analisesDe(nome, tel.telefone).some(a => a.telefone && !a.erro && valeHoje(a))) return { ...reg, jaAnalisada: true };
+        const perfil = await lerPerfil(nome);
         if (trocou()) throw new Error('a conversa foi trocada antes de terminar a leitura; abra de novo e clique em Analisar (IA)');
-        reg.setor = setorDoItem(it);
+        reg.setor = incerto ? '' : setorDoItem(it);
         if (aoLer) aoLer();
         const j = await analisarTexto(reg.nome, msgs, reg.setor);
         // Lojista: o setor do RD ou o nome do contato decidem antes da IA; sem esses sinais, vale a leitura da IA
@@ -11089,19 +11813,22 @@
         reg.tipoPor = peloRD ? 'pelo ' + peloRD.por : 'pela conversa (IA)';
         // cruzamento: CPF e nome do Perfil do RD têm prioridade; o que o cliente escreveu na conversa confere.
         // Lojista: o Perfil e o telefone são da LOJA; o cliente sai do CPF/proposta que o lojista citou na conversa.
-        // CPF da conversa inteira: primeiro o que o cliente escreveu; sem nenhum, o que o atendente escreveu (ex.: confirmando)
-        const cpfConversa = cpfDe(todasMsgs.filter(m => m.quem === 'Cliente')) || cpfDe(todasMsgs.filter(m => m.quem === 'Atendente'));
-        // números com cara de CPF mas com o dígito verificador errado: consultados no ER depois dos CPFs válidos
-        const cpfsSemDv = [...new Set([...cpfsSemDvDe(todasMsgs.filter(m => m.quem === 'Cliente')), ...cpfsSemDvDe(todasMsgs.filter(m => m.quem === 'Atendente'))])].slice(0, 3);
+        // CPF e proposta: primeiro os citados neste contato (ver citadosEm); os números com cara de CPF mas com o dígito
+        // verificador errado são consultados no ER depois dos CPFs válidos
+        // Data Contato e Horário saem da mesma mensagem: a que abriu este contato. Sem mensagem do cliente, a data é a da última mensagem
+        const chamou = contatoDe(comMidia, CONFIG.RD_HORAS_JANELA);
+        const citados = citadosEm(todasMsgs, chamou, lojista), cpfConversa = citados.cpf, cpfsSemDv = citados.cpfsSemDv;
         const cpfPerfil = lojista ? '' : fmtCpf(perfil.cpf);
         const nomePerfil = !lojista && /\S+\s+\S+/.test(perfil.nome || '') ? perfil.nome.trim() : '';
         // Nome do cliente na planilha: o do ER quando o cruzamento acha o cliente (logo abaixo); senão é SEMPRE o nome do
         // contato no RD (o do Perfil; sem Perfil, o da lista), mesmo que o cliente não tenha dito o nome na conversa
         const nomeContato = String(perfil.nome || '').trim() || reg.nome || '';
-        // Data Contato e Horário saem da mesma mensagem: a que abriu este contato. Sem mensagem do cliente, a data é a da última mensagem
-        const chamou = contatoDe(todasMsgs, CONFIG.RD_HORAS_JANELA);
-        reg.ultimaCliente = ultimaDoCliente(todasMsgs);
+        reg.ultimaCliente = ultimaDoCliente(comMidia);
+        reg.ultimaClienteQtd = qtdDoCliente(comMidia, reg.ultimaCliente);
         const avisos = tel.aviso ? [tel.aviso] : [];
+        if (repetido) avisos.push('há outro contato com este nome na lista do RD; confira o telefone' + (incerto ? ', a loja e o tipo' : ''));
+        if (citados.cpfs.length > 1 && !cpfPerfil) avisos.push('a conversa cita ' + citados.cpfs.length + ' CPFs (' + citados.cpfs.join(', ') + '); usei o primeiro, confira se é o do cliente deste atendimento');
+        if (citados.cpfAntigo || (lojista && !cpfConversa && citados.propostaAntiga)) avisos.push('o lojista não citou CPF nem proposta neste contato; usei o de um contato antigo, que pode ser de outro cliente');
         if (cpfPerfil && cpfConversa && cpfPerfil !== cpfConversa) avisos.push('CPF da conversa (' + cpfConversa + ') é diferente do CPF do Perfil (' + cpfPerfil + ')');
         // Solicitação/Observações que culpam o atendimento: a observação vira a própria solicitação (o pedido do cliente)
         const sol = rdTextoNeutro((j.solicitacao || 'N/A').trim(), 'N/A');
@@ -11109,11 +11836,11 @@
         if (sol.trocado || obs.trocado) avisos.push('a IA escreveu que o atendimento não respondeu; troquei pelo assunto da conversa (confira a solicitação e a observação)');
         j.solicitacao = sol.texto; j.observacoes = obs.texto;
         Object.assign(reg, { tabulacao: j.tabulacao, solicitacao: (j.solicitacao || 'N/A').trim(), observacoes: (j.observacoes || 'N/A').trim(), tipo: j.tipo_atendimento || 'Cliente',
-          nomeCliente: nomeContato, cpf: cpfPerfil || cpfConversa || fmtCpf(cpfsSemDv[0]), proposta: propostaDe(todasMsgs), data: chamou ? chamou.toLocaleDateString('pt-BR') : dataDe(msgs), horario: horaDe(chamou) });
+          nomeCliente: nomeContato, cpf: cpfPerfil || cpfConversa || fmtCpf(cpfsSemDv[0]), proposta: citados.proposta, data: chamou ? chamou.toLocaleDateString('pt-BR') : dataDe(msgs), horario: horaDe(chamou) });
         // cruzamento com o ER (Mesa de Crédito): proposta, nome, filial e vendedor
         status(rotulo + ' (consultando o ER)...');
         const nomeIA = (j.nome_cliente || '').trim();
-        const er = await cruzarER({ cpfPerfil, cpfConversa, cpfsSemDv, propostaConversa: reg.proposta, telefone: lojista ? '' : reg.telefone, telefoneRD: reg.telefone, lojista,
+        const er = await cruzarER({ cpfPerfil, cpfConversa, cpfsSemDv, cpfAntigo: citados.cpfAntigo, propostaConversa: reg.proposta, propostaAntiga: citados.propostaAntiga, telefone: lojista ? '' : reg.telefone, telefoneRD: reg.telefone, lojista,
           nomes: [...new Set([nomePerfil, nomeIA, !lojista && /\S+\s+\S+/.test(reg.nome) ? reg.nome : ''].filter(Boolean))] });
         if (er.proposta) {
           const nomeER = er.nome || '';
@@ -11133,6 +11860,8 @@
     }
 
     /* ---- etapa 1: analisar ---- */
+    // análise que ainda vale: a de hoje, e a de outro dia que não foi encerrada nem saiu da lista
+    const valeHoje = a => a.dia === rdHoje() || !(a.encerrado || saiuDoRD(a));
     btAnalisar.onclick = async () => {
       if (rdRodando) return;
       if (rdAbertas) return status('Aguarde: ' + rdAbertas + ' análise(s) do botão "Analisar (IA)" ainda em andamento.');
@@ -11145,25 +11874,30 @@
       // também voltam as que ficaram sem os dados do ER porque o ER não estava disponível (endereço, sessão ou rede)
       // de outro dia, só se ela está vencida agora: o cliente pode ter voltado a conversar
       const vencidas = new Set(itensExpirados().map(nomeDoItem));
-      const refazer = a => !a.encerrado && (a.dia === rdHoje() || vencidas.has(a.chave)) && (a.erro || /ER: (abra o ER|sessão do ER expirada|o ER não respondeu|resposta do ER sem a lista|a conta \S+, que está logada no ER)/.test(a.aviso || ''));
+      const refazer = a => !a.encerrado && (a.dia === rdHoje() || vencidas.has(contatoDa(a))) && (a.erro || /ER: (abra o ER|sessão do ER expirada|o ER não respondeu|resposta do ER sem a lista|a conta \S+, que está logada no ER)/.test(a.aviso || ''));
       // as escolhidas antes das 24 h não estão entre as vencidas: voltam para a fila pelo nome, com o mesmo motivo
       const refeitas = analises().filter(refazer);
       if (refeitas.length) guardarAnalises(analises().filter(a => !refazer(a)));
-      const motivoAntes = new Map(refeitas.map(a => [a.chave, a.motivo]));
+      const motivoAntes = new Map(refeitas.map(a => [contatoDa(a), a.motivo]));
       // encerrada ou saída da lista em outro dia, e agora na lista de novo: é analisada de novo
-      const jaFeitos = new Set(analises().filter(a => a.dia === rdHoje() || !(a.encerrado || saiuDoRD(a))).map(a => a.chave));
-      const fila = [...new Set([...itensExpirados().map(nomeDoItem), ...refeitas.map(a => a.chave)])].filter(n => n && !jaFeitos.has(n));
+      const jaFeitos = new Set(analises().filter(valeHoje).map(contatoDa));
+      // cada conversa vencida é uma da fila. Com o nome repetido na lista, "ordem" diz qual das vencidas é (as que não venceram
+      // ficam de fora) e o telefone, lido com a conversa aberta, diz se ela já foi analisada
+      const fila = [...new Set([...itensExpirados().map(nomeDoItem), ...refeitas.map(contatoDa)])].filter(Boolean).flatMap(nome =>
+        itensDoNome(nome).length > 1 ? itensDoNome(nome).filter(it => motivoDoItem(it)).map((_, ordem) => ({ nome, ordem })) : jaFeitos.has(nome) ? [] : [{ nome }]);
       if (!fila.length) return status('Nenhum atendimento vencido novo para analisar (os já analisados estão abaixo).');
       rdRodando = true; rdParar = false;
       let feitos = 0, semResposta = 0;
       try {
-        for (const nome of fila) {
+        for (const { nome, ordem } of fila) {
           if (rdParar) break;
-          const it = itemPorNome(nome);
+          const repetidos = itensDoNome(nome);
+          const it = repetidos.length > 1 ? repetidos.filter(x => motivoDoItem(x))[ordem || 0] : repetidos[0];
           if (!it) continue;
           const mod = modeloAuto;
           status('Analisando ' + (feitos + 1) + ' de ' + fila.length + ': ' + nome + '...' + (mod ? '\nModelo: ' + mod : ''));
           const reg = await analisarItem(it, nome, 'Analisando ' + (feitos + 1) + ' de ' + fila.length + ': ' + nome, motivoAntes.get(nome));
+          if (reg.jaAnalisada) { feitos++; continue; }
           juntarAnalise(reg);
           desenhar();
           feitos++;
@@ -11183,7 +11917,7 @@
       } finally {
         rdRodando = false; rdMarcarSegundoPlano();
         // as que iam ser refeitas e não foram (parou antes ou saíram da lista) voltam como estavam
-        const agora = new Set(analises().map(a => a.chave)), faltam = refeitas.filter(a => !agora.has(a.chave));
+        const agora = analises(), faltam = refeitas.filter(a => !agora.some(b => b.chave === a.chave || (contatoDa(b) === contatoDa(a) && (!a.telefone || !b.telefone || fim8Tel(a.telefone) === fim8Tel(b.telefone)))));
         if (faltam.length) { guardarAnalises([...analises(), ...faltam]); desenhar(); }
       }
       const x = analises();
@@ -11201,21 +11935,31 @@
       if (rdLendo) return status('Análise: ainda estou lendo a conversa anterior; aguarde um instante e clique de novo.');
       if (!GM_getValue('geminiChave', '')) { cfgBox.open = true; return status('Análise: informe a chave do Gemini em "Configuração do Gemini".'); }
       // sem o ER respondendo não analisa (a linha sairia sem proposta, vendedor e filial); a conferência vale alguns segundos
+      // a conversa é a que estava aberta NO CLIQUE: a conferência do ER demora, e nesse meio tempo ele pode abrir outra
+      const aberta = () => { const l = lista(); return l && [...l.children].find(y => { const n = nomeDoItem(y); return n && abertaE(n); }); };
+      const clicada = aberta(), nome = clicada ? nomeDoItem(clicada) : '';
       rdLendo = true; let erFora = ''; try { erFora = await erConferir(); } finally { rdLendo = false; }
       if (erFora) return status('Análise: não analisei, ' + erFora);
-      const l = lista();
-      const it = l && [...l.children].find(y => { const n = nomeDoItem(y); return n && abertaE(n); });
-      if (!it) return status('Análise: abra no RD a conversa que quer encerrar (ela precisa estar na lista "Meus atendimentos") e clique de novo.');
-      const nome = nomeDoItem(it);
+      if (!nome) return status('Análise: abra no RD a conversa que quer encerrar (ela precisa estar na lista "Meus atendimentos") e clique de novo.');
+      const it = aberta();
+      if (!it || nomeDoItem(it) !== nome) return status('Análise: não analisei, porque a conversa foi trocada logo depois do clique. Abra a que quer analisar e clique de novo.');
       if (emAnalise.has(nome)) return status('Análise da conversa aberta: ' + nome + ' já está sendo analisada.');
-      const ja = analiseDe(nome);
-      if (ja && !ja.erro && ja.dia === rdHoje()) return status('Análise da conversa aberta: ' + (ja.encerrado ? 'esta conversa já foi encerrada hoje pelo painel.' : 'esta conversa já está na lista, pronta para revisar e encerrar.'));
+      // já tem análise com este nome: confere pelo telefone se é a mesma conversa e, se for, se o cliente voltou a escrever
+      if (analisesDe(nome).length) {
+        rdLendo = true;
+        try {
+          const ja = analiseDe(nome, (await telefoneDaConversa(nome)).telefone);
+          if (ja && !ja.erro && ja.dia === rdHoje() && !((await mensagensProntas(topoAnterior.msgs)) && escreveuDepois(ja, lerMensagens(true, true))))
+            return status('Análise da conversa aberta: ' + (ja.encerrado ? 'esta conversa já foi encerrada hoje pelo painel, e o cliente não escreveu depois.' : 'esta conversa já está na lista, pronta para revisar e encerrar.'));
+        } finally { rdLendo = false; }
+        if (!abertaE(nome)) return status('Análise: não analisei, porque a conversa foi trocada logo depois do clique. Abra a que quer analisar e clique de novo.');
+      }
       // tinha dado erro, ou é de outro dia: analisa de novo (juntarAnalise troca a anterior)
       rdAbertas++; rdLendo = true; emAnalise.add(nome);
       const fimLeitura = () => { if (!rdLendo) return; rdLendo = false; if (opc.aoLer) opc.aoLer(); };
       status('Analisando a conversa aberta: ' + nome + '...');
       try {
-        const reg = await analisarItem(it, nome, 'Analisando a conversa aberta: ' + nome, motivoDoItem(it) || 'escolhida antes das 24 h', fimLeitura);
+        const reg = await analisarItem(it, nome, 'Analisando a conversa aberta: ' + nome, (itensDoNome(nome).length === 1 && motivoDoItem(it)) || 'escolhida antes das 24 h', fimLeitura, true);
         fimLeitura();
         juntarAnalise(reg);
         desenhar();
@@ -11234,10 +11978,10 @@
     document.body.appendChild(btIA);
     // situação da conversa aberta: lendo (espere) · em análise · já na lista / encerrada · com erro · livre
     const pintarBotaoIA = () => {
-      const nome = nomeNoTopo(), a = nome ? analiseDe(nome) : null;
+      const nome = nomeNoTopo(), a = nome ? analiseDe(nome, topoAtual.nome === nome ? topoAtual.tels[0] : '') : null;
       const [txt, ocupado, dica] = rdLendo ? ['⏳ Lendo a conversa…', true, 'Lendo as mensagens e o Perfil: espere terminar antes de trocar de conversa.']
         : nome && emAnalise.has(nome) ? ['⏳ Analisando…', true, 'A IA está analisando esta conversa. Pode abrir outra conversa enquanto isso.']
-        : a && a.encerrado ? ['✓ Encerrada hoje', false, 'Esta conversa já foi encerrada hoje pelo painel.']
+        : a && a.encerrado ? ['✓ Encerrada hoje', false, 'Esta conversa já foi encerrada hoje pelo painel. Se o cliente voltou a escrever, clique para analisar de novo.']
         : a && !a.erro && a.dia !== rdHoje() ? ['✓ Na lista (' + a.dia.slice(0, 5) + ')', false, 'Analisada em ' + a.dia + ' e ainda não encerrada. Clique para analisar de novo.']
         : a && !a.erro ? ['✓ Na lista', false, 'Esta conversa já está na lista do painel, pronta para revisar e encerrar (botão do canto).']
         : a && a.erro ? ['⚠ Analisar de novo', false, 'A última análise deu erro: ' + a.erro + '. Clique para analisar de novo.']
@@ -11299,9 +12043,9 @@
       return 'janela "' + tit + '" · botões: ' + (bts.join(', ') || 'nenhum') + (campos.length ? ' · campos: ' + campos.join(', ') : '') + (obrig ? ' · ' + obrig + ' campo(s) obrigatório(s) vazio(s)' : '');
     };
     // qualquer falha no meio do caminho fecha a janela (nada fica aberto por cima da próxima conversa) e diz o que ela tinha
-    // nome: a conversa que está sendo encerrada (a lista do RD tirar o item dela também confirma o encerramento)
-    async function encerrarAberto(categoria, nome) {
-      try { await encerrarPassos(categoria, nome); }
+    // saiu: diz se a conversa já saiu da lista do RD (também confirma o encerramento); eEla: se a aberta ainda é a certa
+    async function encerrarAberto(categoria, saiu, eEla) {
+      try { await encerrarPassos(categoria, saiu, eEla); }
       catch (e) {
         const d = janela();
         if (!/\(janela "/.test(e.message)) e.message += ' (' + resumoJanela(d) + ')';
@@ -11309,7 +12053,9 @@
         throw e;
       }
     }
-    async function encerrarPassos(categoria, nome) {
+    async function encerrarPassos(categoria, saiu, eEla) {
+      const conferirAberta = () => { if (!eEla()) throw new Error('a conversa aberta mudou antes de encerrar'); };
+      conferirAberta();
       const bt = document.querySelector('button[aria-label=Encerrar]') || [...((cabecalho() || document).querySelectorAll('button'))].find(b => /^encerrar$/i.test(b.textContent.trim()));
       if (!bt) throw new Error('botão Encerrar não encontrado');
       const antes = new Set(dialogos());
@@ -11334,20 +12080,20 @@
       const conf = await esperar(() => { const b = botaoConfirmar(d); return habilitado(b) ? b : null; });
       if (!conf) throw new Error('o botão de confirmar da janela não liberou');
       const abertasAntes = new Set(dialogos());
+      conferirAberta();
       conf.click();
       // segunda confirmação ("Tem certeza?"), se o RD pedir: confirma uma vez
       let confirmouDeNovo = false;
       // encerrou = a janela fechou OU a conversa saiu da lista "Meus atendimentos" (o RD encerrou; a janela é que demora a
       // sumir, ex.: animação ou aba em segundo plano). Antes só a janela contava, e uma conversa já encerrada no RD ficava
       // como "não encerrado" e sem a linha da planilha.
-      const saiuDaLista = () => !!nome && !!lista() && !itemPorNome(nome);
       const fechou = await esperar(() => {
         if (!confirmouDeNovo) {
           const nova = dialogos().find(x => !abertasAntes.has(x) && x !== d);
           const b2 = nova && botaoConfirmar(nova);
           if (habilitado(b2)) { b2.click(); confirmouDeNovo = true; }
         }
-        return !visivelRD(d) || !d.isConnected || saiuDaLista();
+        return !visivelRD(d) || !d.isConnected || saiu();
       });
       if (!fechou) { const e = new Error('a janela de encerrar não fechou'); e.depoisDeConfirmar = true; throw e; }
       if (visivelRD(d) && d.isConnected) await fecharJanela(d);   // encerrou com a janela ainda na tela: fecha a que sobrou
@@ -11365,45 +12111,55 @@
       const resumo = {}; alvo.forEach(a => { resumo[a.tabulacao] = (resumo[a.tabulacao] || 0) + 1; });
       if (!confirm('Encerrar ' + alvo.length + ' atendimento(s)?\n\n' + Object.entries(resumo).map(([c, n]) => n + ' × ' + c).join('\n') + '\n\nNão dá para retomar um atendimento encerrado.')) return;
       rdRodando = true; rdParar = false;
-      let ok = 0, falhas = 0;
+      let ok = 0, falhas = 0, pulados = 0;
       try {
-        for (const a of alvo) {
+        for (const { chave } of alvo) {
           if (rdParar) break;
-          status('Encerrando ' + (ok + falhas + 1) + ' de ' + alvo.length + ': ' + a.nome + '...');
-          const x = analises(), i = x.findIndex(y => y.chave === a.chave);
+          // vale o que está no cartão agora, não no começo: dá para desmarcar ou trocar a categoria das que ainda faltam
+          const agora = () => analises().find(y => y.chave === chave && y.marcado && !y.erro && !y.encerrado);
+          let a = agora();
+          if (!a) { pulados++; continue; }
+          status('Encerrando ' + (ok + falhas + pulados + 1) + ' de ' + alvo.length + ': ' + a.nome + '...');
+          const contato = contatoDa(a), quantos = itensDoNome(contato).length;
+          const saiu = () => !!lista() && itensDoNome(contato).length < quantos;
+          // encerrada: a linha e o cartão ficam com a categoria que foi usada no RD
+          const encerrou = () => { guardarLinha(linhaPlanilha(a)); pintarCopiar(); ok++; mudarAnalise(chave, y => { y.tabulacao = a.tabulacao; y.encerrado = true; y.dia = rdHoje(); delete y.erroEncerrar; delete y.sumiu; }); };
           try {
-            const it = itemPorNome(a.chave);
             // já não está na lista (encerrada por fora ou numa tentativa anterior, transferida, ou escondida por busca/filtro
             // do RD): não adianta tentar de novo sozinho. Desmarca e o cartão oferece "incluir na planilha" ou "tentar de novo".
-            if (!it) { const e = new Error('não está mais na lista de atendimentos'); e.sumiu = true; throw e; }
-            if (!(await abrirConversa(it))) throw new Error('a conversa não abriu');
-            // o RD troca o nome no topo antes do telefone (o da conversa anterior fica alguns instantes): espera o telefone certo
-            if (!(await esperar(() => { vigiarTopo(); return telefoneConfere(a.telefone); }))) throw new Error('a conversa aberta não é a analisada (telefone no topo …' + telefonesAbertos().map(t => t.slice(-4)).join(', …') + '; analisada …' + String(a.telefone).slice(-4) + ')');
-            // analisada em outro dia: se o cliente escreveu depois, a tabulação pode não valer mais. Não encerra; pede outra análise
-            if (a.dia !== rdHoje() && !(a.ultimaCliente >= ultimaDoCliente(lerMensagens(true)))) { const e = new Error((a.ultimaCliente == null ? 'a análise de ' + a.dia + ' é de uma versão anterior e não dá para conferir se o cliente escreveu depois' : 'o cliente escreveu depois da análise de ' + a.dia) + '. Nada foi encerrado: analise esta conversa de novo'); e.mudou = true; throw e; }
-            await encerrarAberto(a.tabulacao, a.chave);
-            guardarLinha(linhaPlanilha(a)); pintarCopiar();
-            x[i].encerrado = true; x[i].dia = rdHoje(); delete x[i].erroEncerrar; delete x[i].sumiu; ok++;
+            if (!quantos) { const e = new Error('não está mais na lista de atendimentos'); e.sumiu = true; throw e; }
+            await abrirAnalisada(a);
+            // se o cliente escreveu depois da análise, a tabulação pode não valer mais. Não encerra; pede outra análise
+            if (escreveuDepois(a, lerMensagens(true, true))) { const e = new Error((a.ultimaCliente == null ? 'a análise de ' + a.dia + ' é de uma versão anterior e não dá para conferir se o cliente escreveu depois' : 'o cliente escreveu depois da análise de ' + a.dia) + '. Nada foi encerrado: analise esta conversa de novo'); e.mudou = true; throw e; }
+            // abrir a conversa leva alguns segundos: confere de novo se continua marcada, e com qual categoria
+            const ultima = agora();
+            if (!ultima) { pulados++; desenhar(); continue; }
+            a = ultima;
+            await encerrarAberto(a.tabulacao, saiu, () => abertaE(contato) && telefoneConfere(a.telefone));
+            encerrou();
           } catch (e) {
-            if (e.depoisDeConfirmar && !itemPorNome(a.chave)) {
-              // confirmou e a conversa saiu da lista: o RD encerrou (só a janela demorou a fechar) — conta e vai para a planilha
-              guardarLinha(linhaPlanilha(a)); pintarCopiar();
-              x[i].encerrado = true; x[i].dia = rdHoje(); delete x[i].erroEncerrar; delete x[i].sumiu; ok++;
-            } else if (e.mudou) { x[i].erro = e.message; x[i].marcado = false; delete x[i].erroEncerrar; falhas++; }
-            else if (e.sumiu) { x[i].sumiu = true; x[i].marcado = false; x[i].erroEncerrar = e.message; falhas++; }
-            else { x[i].erroEncerrar = e.message; falhas++; }   // continua analisada e marcada: dá para tentar encerrar de novo
+            // confirmou e a conversa saiu da lista: o RD encerrou (só a janela demorou a fechar) — conta e vai para a planilha
+            if (e.depoisDeConfirmar && saiu()) encerrou();
+            else {
+              falhas++;
+              mudarAnalise(chave, y => {
+                if (e.mudou) { y.erro = e.message; y.marcado = false; delete y.erroEncerrar; }
+                else if (e.sumiu) { y.sumiu = true; y.marcado = false; y.erroEncerrar = e.message; }
+                else y.erroEncerrar = e.message;   // continua analisada e marcada: dá para tentar encerrar de novo
+              });
+            }
           }
-          guardarAnalises(x); desenhar();
+          desenhar();
           await sleep(CONFIG.PAUSA * 10);
         }
       } finally { rdRodando = false; rdMarcarSegundoPlano(); }
-      status('Encerrados: ' + ok + (falhas ? ' · com erro: ' + falhas : '') + '. Clique em "Copiar linhas da planilha" e cole com Ctrl+Shift+V na planilha de encerramento.');
+      status('Encerrados: ' + ok + (falhas ? ' · com erro: ' + falhas : '') + (pulados ? ' · desmarcados no meio: ' + pulados : '') + '. Clique em "Copiar linhas da planilha" e cole com Ctrl+Shift+V na planilha de encerramento.');
     };
     btParar.onclick = () => { rdParar = true; status('Parando depois da conversa atual...'); };
     // célula segura para colar na planilha: sem tab/quebra de linha e sem aspas duplas. Uma célula que começa com " (ex.:
     // nome do contato `" Abençoada`) abre um campo entre aspas no Google Sheets/Excel, que engole os tabs e as quebras de
     // linha seguintes e joga o resto das linhas numa única coluna.
-    const celulaTsv = v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').replace(/["“”]/g, '').replace(/\s{2,}/g, ' ').trim() || 'N/A';
+    const celulaTsv = v => semFormula(String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').replace(/["“”]/g, '').replace(/\s{2,}/g, ' ').trim()) || 'N/A';
     const tsv = linhas => linhas.map(x => x.cols.map(celulaTsv).join('\t')).join('\n');
     btCopiar.onclick = () => {
       const todas = linhasGuardadas();
@@ -11494,6 +12250,8 @@
     if (!l.nome) return ev;
     const fones = l.tels.map(rnConversaFim8);
     let c = s.atual;
+    // lido enquanto a conversa estava sem nome (fora da lista por um instante): pode ser desta. Espera a tela trocar antes de aceitar
+    const semNome = d => !!d && d.nome === '?' && c.nome !== '?' && l.agora - c.desde >= l.espera;
     const homonimo = !!c && c.nome === l.nome && !!c.fone && fones.length > 0 && !fones.includes(c.fone);
     if (!c || c.nome !== l.nome || homonimo) {
       if (c) rnConversaMarcar(s, c.lidas ? [] : s.vistos.cards, c.fone ? [] : s.vistos.tels, c);   // o que ela mostrava e não deu tempo de ler
@@ -11501,14 +12259,14 @@
       ev.mudou = true;
     }
     if (!c.fone) {
-      const i = fones.findIndex(f => !s.donoTel.has(f) || rnConversaMesma(s.donoTel.get(f), c));
+      const i = fones.findIndex(f => !s.donoTel.has(f) || rnConversaMesma(s.donoTel.get(f), c) || semNome(s.donoTel.get(f)));
       if (i >= 0) { c.fone = fones[i]; c.tel = l.tels[i]; c.duvida = false; s.donoTel.set(c.fone, c); ev.telefone = true; }
       else if (!c.duvida && l.agora - c.desde >= l.espera) { c.duvida = true; ev.telefone = true; }
     }
     if (ev.mudou || !rnConversaIguais(l.cards, s.vistos.cards)) s.estavelDesde = l.agora;
     s.vistos = { cards: l.cards, tels: l.tels };
     const dono = k => { const d = s.donoCard.get(k.ref); return d && d.texto === k.texto ? d.de : null; };
-    const deOutra = l.cards.filter(k => dono(k) && !rnConversaMesma(dono(k), c)).length, desta = l.cards.some(k => rnConversaMesma(dono(k), c));
+    const deOutra = l.cards.filter(k => dono(k) && !rnConversaMesma(dono(k), c) && !semNome(dono(k))).length, desta = l.cards.some(k => rnConversaMesma(dono(k), c));
     // todas trocadas de uma vez, com o nome ainda igual: pode ser a próxima conversa chegando. Espera mais para aceitar.
     const espera = c.lidas && !desta ? l.espera : l.estavel;
     if (l.cards.length && deOutra * 2 < l.cards.length && l.agora - s.estavelDesde >= espera && !(c.lidas && rnConversaIguais(l.cards, c.lidas))) {
@@ -11714,7 +12472,7 @@
       const doc = cacDoc(d.texto), dl = cacDl(doc), cpfDet = (dl.cpf || '').replace(/\D/g, '');
       if (cpfDet && cpfDet !== cpf) { outroCpf++; continue; }   // o contrato tem que ser do mesmo CPF
       const ps = (cacParcelas(doc) || []).sort((x, y) => x.num - y.num);
-      contratos.push({ id, data: (String(dl['data contrato']).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0], parcelas: ps.length ? ps : null, resumo: cacCalcular({ nome: '', cpf }, null, dl, ps).campos });
+      contratos.push({ id, data: (String(dl['data contrato']).match(/\d{2}\/\d{2}\/\d{4}/) || [''])[0], proposta: (dl['nro da proposta'] || '').replace(/\D/g, ''), atraso: cacAtraso(ps), parcelas: ps.length ? ps : null, resumo: cacCalcular({ nome: '', cpf }, null, dl, ps).campos });
     }
     if (!contratos.length) return { erro: outroCpf ? 'outroCpf' : 'resposta' };
     if (semLer) avisos.push('O ER não respondeu a ' + (semLer === 1 ? 'um contrato' : semLer + ' contratos') + ': confira no CAC.');
@@ -11744,6 +12502,7 @@
     const emReais = c => 'R$ ' + semCifrao(c);
     const dataBr = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
     const ehData = x => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ''));
+    const hojeIso = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const dois = n => String(n).padStart(2, '0');
     function somarMeses(iso, n) { // dia que não existe no mês: último dia do mês
       const [a, m, d] = iso.split('-').map(Number), alvo = new Date(a, m - 1 + n, 1), fim = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
@@ -11942,12 +12701,15 @@
       if (!/^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(d)) return '';
       return '(' + d.slice(0, 2) + ') ' + d.slice(2);
     }
-    function parcelasTxt(v) { // "3" -> "3° parcela"; "8, 9 e 10" -> "8°, 9° e 10° parcelas"
-      const t = String(v == null ? '' : v).trim(), ns = t.match(/\d+/g);
-      if (!ns || t.replace(/\d+|[°ºª,;/]|\be\b|\s|parcelas?/gi, '')) return t.replace(/\s+/g, ' ');
-      const o = ns.map(n => n + '°');
-      return o.length > 1 ? o.slice(0, -1).join(', ') + ' e ' + o[o.length - 1] + ' parcelas' : o[0] + ' parcela';
+    const FAIXA = /(\d+)\s*[°ºª]?\s*(?:a|à|até|ate)\s*(\d+)/gi; // "3 a 5"
+    function parcelasTxt(v) { // "3" -> "3° parcela"; "8, 9 e 10" -> "8°, 9° e 10° parcelas"; "3 a 5" -> "3° a 5° parcelas"
+      const t = String(v == null ? '' : v).trim(), u = t.replace(FAIXA, (m, x, y) => +x < +y ? x + '~' + y : m), ns = u.match(/\d+(~\d+)?/g);
+      if (!ns || t.includes('~') || u.replace(/\d+(~\d+)?|[°ºª,;/]|\be\b|\s|parcelas?/gi, '')) return t.replace(/\s+/g, ' ');
+      const o = ns.map(n => n.split('~').map(x => x + '°').join(' a '));
+      return o.length === 1 && ns[0].includes('~') ? o[0] + ' parcelas' : o.length > 1 ? o.slice(0, -1).join(', ') + ' e ' + o[o.length - 1] + ' parcelas' : o[0] + ' parcela';
     }
+    // os números das parcelas escritas: "3 a 5" -> [3, 4, 5]
+    const parcelasNums = t => (String(t || '').replace(FAIXA, (m, x, y) => +x < +y && +y <= MAX_PARCELAS ? Array.from({ length: +y - +x + 1 }, (_, i) => +x + i).join(' ') : m).match(/\d+/g) || []).map(Number);
     function faixas(nums) { // [2,3,4,7] -> "2 a 4 e 7"
       const fx = [];
       [...new Set(nums)].sort((x, y) => x - y).forEach(n => { const u = fx[fx.length - 1]; if (u && n === u[1] + 1) u[1] = n; else fx.push([n, n]); });
@@ -12062,6 +12824,12 @@
     const liberadoOk = a => a.mod !== 'entrada' || !faltaLiberado(a).length;
     const faltaLiberar = a => liberadoOk(a) ? [] : ['Completar o Liberado'];
     const avisosLiberado = a => !liberadoOk(a) || a.mod !== 'entrada' ? [] : problemasDatas(datasLiberado(a), a.v.data_acordo);
+    // Fôlego: a data do restante. Concluído, o restante já foi pago: a data pode ser passada
+    function avisosFolego(a, hoje = hojeIso()) {
+      const d = bruto(a, 'data_restante'), pago = bruto(a, 'data_pagamento');
+      if (a.mod !== 'folego' || !ehData(d)) return [];
+      return a.res !== 'finalizou' && d < hoje ? ['Data do restante (' + dataBr(d) + '): já passou'] : ehData(pago) && d <= pago ? ['Data do restante (' + dataBr(d) + '): não vem depois do pagamento parcial'] : [];
+    }
     const entradaPaga = a => ehData(a.v.paga_data) && centavos(a.v.paga_valor) > 0;
     const pagoEntrada = a => { const c = centavos(a.v.paga_valor); return c > 0 ? emReais(c) : ''; };
     const faltaPaga = a => a.mod !== 'entrada' || entradaPaga(a) ? [] : ['Entrada paga, com data e valor (etapa Parcelas)'];
@@ -12070,8 +12838,8 @@
       const fechado = a.res !== 'solicitou', chave = etapa === 'grupo' ? 'grupo:' + a.mod + (a.mod === 'entrada' && fechado ? '_realizado' : '') : etapa + ':' + a.mod;
       const rot = k => PAGAMENTO[k] || (etapa === 'pagamento' && ROT_PAGAMENTO[a.mod][k]) || CAMPOS[k][0];
       const faltam = etapa === 'grupo' ? [...faltando(a), ...(fechado ? [...faltaLiberar(a), ...faltaPaga(a)] : [])]
-        : [...OBRIG_CLIENTE[chave].filter(k => !valor(a, k)).map(rot), ...faltaLiberar(a)];
-      const avisos = [...new Set([...(etapa === 'grupo' && !fechado ? avisosPedido(a) : []), ...avisosLiberado(a)])];
+        : [...(a.mod === 'folego' && saldoFolego(a).erro ? [saldoFolego(a).erro] : []), ...OBRIG_CLIENTE[chave].filter(k => !valor(a, k)).map(rot), ...faltaLiberar(a)];
+      const avisos = [...new Set([...(etapa === 'grupo' && !fechado ? avisosPedido(a) : []), ...avisosLiberado(a), ...avisosFolego(a)])];
       // Liberado incompleto: o pedido sai sem as condições aceitas.
       const modelo = etapa === 'grupo' && !liberadoOk(a) ? MODELOS[chave].split('\n\n').filter(p => !p.startsWith('Condições aceitas')).join('\n\n') : MODELOS[chave];
       return { faltam, avisos, texto: faltam.length ? '' : montarTexto(a, modelo) };
@@ -12098,8 +12866,9 @@
     function montarParcelas(a) {
       const linhas = [], faltam = [];
       if (a.mod === 'folego') {
+        const erro = saldoFolego(a).erro;
         [['valor_pago_parcial', 'data_pagamento'], ['valor_restante', 'data_restante']].forEach(([x, d]) => { const c = centavos(a.v[x]); if (c != null) linhas.push({ valor: c, venc: a.v[d] || '' }); });
-        if (!linhas.length) faltam.push('os valores do acordo');
+        if (erro) faltam.push(erro); else if (!linhas.length) faltam.push('os valores do acordo');
       } else {
         faltam.push(...faltaLiberado(a));
         if (!faltam.length) {
@@ -12108,6 +12877,7 @@
         }
       }
       if (faltam.length) return { faltam, linhas: [] };
+      // regra da equipe (31/12/2026): a 1ª linha é sempre a entrada, também no Fôlego que o cliente só pediu, como no painel do ER
       return { faltam, linhas: linhas.map((l, i) => ({ acao: 'Pagamento Parcela ' + dois(i + 1) + '/' + dois(linhas.length), valor: l.valor, pago: i ? 'N/A' : a.mod === 'entrada' ? pagoEntrada(a) : emReais(l.valor), venc: l.venc, situacao: i ? 'Em Aberto' : 'Efetivado (Entrada)', baixa: '', quebra: '' })) };
     }
     // os textos como vão para a planilha: o que a pessoa escreveu ou, sem mexer, o automático
@@ -12121,8 +12891,8 @@
       const cel = (k, l) => k.startsWith('t:') ? textos[k.slice(2)] : k === 'p:valor' ? emReais(l.valor) : k === 'p:venc' ? dataBr(l.venc) : k.startsWith('p:') ? l[k.slice(2)] || '' : valor(a, k);
       return (aba === 'neg' ? [{}] : plano).map(l => COLUNAS[aba].map(([, k]) => cel(k, l)));
     }
-    const paraColar = linhas => linhas.map(l => l.map(s => /[\n\t"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s).join('\t')).join('\n');
-    return { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, emDias, emMeses, diaDe, mesNoDia, datasAcordo, diaVencimento, vencimentos, nomeData, datasVazias, problemasDatas, calcularPrestacao, sugerirQuantidade, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, SN, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, MODELOS, OBRIG_CLIENTE, ROT_PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, parcelasTxt, faixas, valor, montarTexto, rotulo, saldoFolego, faltando, avisosPedido, datasLiberado, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, textosPlanilha, linhasPlanilha, paraColar, MAX_PARCELAS, SNN };
+    const paraColar = linhas => linhas.map(l => l.map(x => { const s = semFormula(x); return /[\n\t"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join('\t')).join('\n');
+    return { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, emDias, emMeses, diaDe, mesNoDia, datasAcordo, diaVencimento, vencimentos, nomeData, datasVazias, problemasDatas, calcularPrestacao, sugerirQuantidade, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, SN, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, MODELOS, OBRIG_CLIENTE, ROT_PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, parcelasTxt, faixas, valor, montarTexto, rotulo, saldoFolego, faltando, avisosPedido, datasLiberado, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, avisosFolego, parcelasNums, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, textosPlanilha, linhasPlanilha, paraColar, MAX_PARCELAS, SNN };
   })();
 
   /* ---- Histórico: o Fôlego fechado no RD ----
@@ -12131,7 +12901,7 @@
      Aqui só a conta: quem lê e grava é a tela. */
   const rnHistorico = (() => {
     const { CAMPOS, BLOCOS, MODALIDADES, bruto, telefone, valor, textosPlanilha } = rnAcordo;
-    const VERSAO = 1, VALIDADE = 30 * 24 * 3600 * 1000;   // 30 dias, como no painel do ER
+    const VERSAO = 1;
     const SITUACOES = { realizado: 'Acordo realizado', finalizado: 'Acordo finalizado', pendente: 'Solicitação pendente', nao_concluido: 'Não concluída', anulado: 'Anulado' };
     // só estes campos são gravados: cliente, cobrança, planilha e Fôlego. Todos existem no painel do ER. O CPF fica de fora
     const GRAVA = new Set([...Object.values(BLOCOS).flat(), ...MODALIDADES.folego.campos, 'tratamento', 'prazo_dias_uteis', 'incluir_ted'].filter(k => k !== 'cpf'));
@@ -12164,7 +12934,7 @@
       if (base != null && (base.versao | 0) > VERSAO) return { situacao: 'versao' };
       if (base != null && !Array.isArray(base.itens)) return { situacao: 'erro' };   // não entende o que está salvo: não escreve por cima
       const itens = base ? base.itens : [], rev = x => x.rev || 1, gravar = (lista, r, situacao) => ({ situacao, base: { ...base, versao: VERSAO, itens: lista }, id: r.id, rev: rev(r) });
-      const mesmos = itens.filter(x => x && typeof x.id === 'string' && x.cliente && x.cliente.proposta === novo.cliente.proposta && x.status !== 'anulado' && agora - (x.atualizadoEm || x.criadoEm || 0) <= VALIDADE)
+      const mesmos = itens.filter(x => x && typeof x.id === 'string' && x.cliente && x.cliente.proposta === novo.cliente.proposta && x.status !== 'anulado' && agora - (x.atualizadoEm || x.criadoEm || 0) <= hsPrazo(x))
         .sort((x, y) => (y.atualizadoEm || 0) - (x.atualizadoEm || 0));
       const igual = mesmos.find(x => !mudancas(x, aplicar(x, novo)).length);
       if (igual) return { situacao: 'igual', id: igual.id, rev: rev(igual) };
@@ -12206,23 +12976,43 @@
       if (!fortes.length && todas.length < 2) return null;   // só palavras curtas ou do assunto: some se vierem duas seguidas
       return new RegExp('(?<![\\p{L}\\d])' + um(fortes.length ? fortes : todas) + '(?:\\s+(?:(?:' + [...LIGA].join('|') + ')\\s+)?' + um(todas) + ')' + (fortes.length ? '*' : '+') + '(?![\\p{L}\\d])', 'giu');
     }
+    // "Maria Silva", quando o cliente é João Silva: é outra pessoa. Só vale se antes do sobrenome vier outro nome próprio, que não seja o dele
+    const NOMES_COMUNS = new Set(('maria ana joao jose antonio antonia francisco francisca carlos paulo paula pedro lucas luiz luis marcos marcia gabriel rafael daniel daniela marcelo bruno bruna eduardo felipe rodrigo adriana juliana '
+      + 'fernando fernanda patricia aline sandra camila amanda jessica leticia julia luciana vanessa mariana vera rosa gustavo thiago tiago diego leonardo andre anderson fabio ricardo roberto sergio jorge miguel davi beatriz larissa renata simone claudia').split(' '));
+    const NAO_NOME = new Set(('sr sra srta senhor senhora dona seu oi ola bom boa tarde noite prezado prezada caro cara nome titular obrigado obrigada certo ok sou aqui para pra com por meu minha o a os as em no na quero pago').split(' '));
+    function rxOutraPessoa(nomes) {
+      const rx = rxNomes(nomes); if (!rx) return null;
+      const dele = new Set(nomes.flatMap(n => simples(n).split(/[^a-z]+/)).filter(Boolean)), primeiros = new Set(nomes.map(n => simples(n).trim().split(/[^a-z]+/)[0]).filter(Boolean));
+      const junto = new RegExp('(?<![\\p{L}\\d])(\\p{L}{2,})(\\s+(?:(?:' + [...LIGA].join('|') + ')\\s+)?)(' + rx.source.replace('(?<![\\p{L}\\d])', '') + ')', 'giu');
+      return [junto, (tudo, antes, _, resto) => {
+        const w = simples(antes), outro = !dele.has(w) && !LIGA.has(w) && !NAO_NOME.has(w) && !DO_ASSUNTO.has(w) && (NOMES_COMUNS.has(w) || /^\p{Lu}/u.test(antes));
+        return outro && !primeiros.has(simples(resto).split(/[^a-z]+/)[0]) ? '[NOME]' : tudo;
+      }];
+    }
     // dele: { nomes, cpf, proposta }, do cliente do acordo. outros: { nomes, numeros }, do contato, da equipe e do contrato. Devolve a função que limpa um texto.
     function esconder(dele = {}, outros = {}) {
-      const so = n => String(n || '').replace(/\D/g, ''), cpf = so(dele.cpf), temData = s => /(?<!\d)\d{1,2}([.-])\d{1,2}\1\d{2,4}(?!\d)/.test(s);
-      const exatos = [[dele.proposta, '[PROPOSTA DO CLIENTE]'], ...(outros.numeros || []).map(n => [n, '[NUMERO]'])].filter(([n]) => so(n).length > 4).map(([n, marca]) => [new RegExp('(?<!\\d)' + so(n) + '(?!\\d)', 'g'), marca]);
-      const nomes = [[rxNomes((dele.nomes || []).filter(Boolean)), '[CLIENTE]'], [rxNomes((outros.nomes || []).filter(Boolean)), '[NOME]']].filter(([rx]) => rx);
+      const so = n => String(n || '').replace(/\D/g, ''), cpf = so(dele.cpf), diaMes = (d, m) => +d >= 1 && +d <= 31 && +m >= 1 && +m <= 12;
+      // uma data de verdade escrita com ponto ou traço ("28-12-2026"). "11.9.1234.5678" não é: é telefone
+      const temData = s => [...s.matchAll(/(?<!\d)(\d{1,2})([.-])(\d{1,2})\2(\d{4}|\d{2})(?![.-]?\d)/g)].some(([, d, , m, a]) => diaMes(d, m) && (a.length === 2 || /^(?:19|20)/.test(a)));
+      // número de 4 algarismos também pode ser um valor ou um ano: só some fora desses casos
+      const exato = n => new RegExp(n.length > 4 ? '(?<!\\d)' + n + '(?!\\d)' : '(?<!\\d|R\\$\\s?|[/.,-])' + n + '(?!\\d|[/.,-]\\d|\\s*reais)', 'g');
+      const exatos = [[dele.proposta, '[PROPOSTA DO CLIENTE]'], ...(outros.numeros || []).map(n => [n, '[NUMERO]'])].map(([n, marca]) => [so(n), marca]).filter(([n]) => n.length > 4 || (n.length === 4 && !/^(?:19|20)/.test(n))).map(([n, marca]) => [exato(n), marca]);
+      // "Marco" é nome e também o mês sem o ç: some, menos depois de número, "de", "em", "até" ou antes do ano
+      const marco = l => (l || []).some(n => simples(n).split(/[^a-z]+/).includes('marco')) ? /(?<![\p{L}\d])(?<!(?:\d|\b(?:de|em|até|ate|desde|mes|mês))\s+)marco(?!\p{L}|\s+(?:de\s+)?\d)/giu : null;
+      const nomes = [rxOutraPessoa((dele.nomes || []).filter(Boolean)) || [null], [marco(dele.nomes), '[CLIENTE]'], [marco(outros.nomes), '[NOME]'], [rxNomes((dele.nomes || []).filter(Boolean)), '[CLIENTE]'], [rxNomes((outros.nomes || []).filter(Boolean)), '[NOME]']].filter(([rx]) => rx);
       const regras = [
         [/\b(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[a-z]{2,})+\/\S+/gi, '[LINK]'],
         [/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[EMAIL]'],
         [/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[CHAVE]'],
         [/(?<!\d)\d{5}[. ]?\d{5}[. ]?\d{5}[. ]?\d{6}[. ]?\d{5}[. ]?\d{6}[. ]?\d[. ]?\d{14}(?!\d)/g, '[NUMERO]'],   // linha do boleto
-        [/(?<!\d)\d{3}[\s.\-_/]{0,3}\d{3}[\s.\-_/]{0,3}\d{3}[\s.\-_/]{0,3}\d{2}(?!\d)/g, x => so(x) === cpf ? '[CPF DO CLIENTE]' : /^[1-9]{2}9\d{8}$/.test(x) ? '[NUMERO]' : '[CPF]'],   // sem pontuação, pode ser um celular
+        [/(?<!\d)\d{3}(?:,|[\s.\-_/]{0,3})\d{3}(?:,|[\s.\-_/]{0,3})\d{3}(?:,|[\s.\-_/]{0,3})\d{2}(?!\d)/g, x => so(x) === cpf ? '[CPF DO CLIENTE]' : /^[1-9]{2}9\d{8}$/.test(x) ? '[NUMERO]' : '[CPF]'],   // sem pontuação, pode ser um celular
         [/(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/\d{4}-?\d{2}(?!\d)/g, '[CNPJ]'],
         [/(?:\+?55[\s-]?)?\(?(?<!\d)\d{2}\)?[\s.-]{0,3}9?[\s.-]?\d{4}[\s.-]{0,3}\d{4}(?!\d)|(?<!\d)9[\s.-]?\d{4}[\s.-]?\d{4}(?!\d)|(?<!\d)\d{4}-\d{4}(?!\d)/g, x => temData(x) ? x : '[TELEFONE]'],
         [/(?<!\d)\d{1,2}[/.-]\d{1,2}[/.-](?:19\d{2}|20(?:0\d|1[0-4]))(?!\d)/g, '[DATA]'],   // nascimento
+        [/(?<![\d/.,-])(\d{1,2})[/.-](\d{1,2})[/.-](?:[3-9]\d|0\d|1[0-4])(?![\d]|[/.,-]\d)/g, (x, d, m) => diaMes(d, m) ? '[DATA]' : x],   // nascimento com o ano em 2 algarismos
         [/(?<![\d.,])\d{1,3}(?:\.\d{3}){2}(?:-[\dx])?(?!\d|,\d)|(?<!\d)\d{5}-\d{3}(?!\d)/gi, '[NUMERO]'],   // RG e CEP
         [/(?:\d[ .-]?){11,}\d/g, x => temData(x) ? x : '[NUMERO]'],
-        [/\d{7,}/g, '[NUMERO]'], ...exatos, ...nomes];
+        [/\d{7,}/g, '[NUMERO]'], ...exatos, ...nomes, [/(\[(?:CLIENTE|NOME)\])(?:\s+\1)+/g, (_, marca) => marca]];
       return texto => regras.reduce((t, [rx, por]) => t.replace(rx, por), String(texto || '').normalize('NFC'));
     }
 
@@ -12322,7 +13112,7 @@
     };
     // em centavos. Ficam de fora quantidade ("12x"), data, hora, dias, porcentagem e número de parcela ("4ª")
     const dinheiros = t => [...t.matchAll(/(?<!\d[/:.,]?)\d+(?:[.,]\d+)*(?!\d|[/:]\d)/g)]
-      .filter(m => !/^\s*(?:x(?![a-z])|vez|parcel|prestac|dias?\b|meses\b|%|[ªº°]|h\b|hs\b|horas?\b)/.test(t.slice(m.index + m[0].length))).map(m => centavos(m[0])).filter(c => c > 0);
+      .filter(m => !/^\s*(?:x(?![a-z])|vez|parcel|prestac|dias\b|dia\b(?!\s+\d)|meses\b|%|[ªº°]|h\b|hs\b|horas?\b)/.test(t.slice(m.index + m[0].length))).map(m => centavos(m[0])).filter(c => c > 0);   // em "pago 100 dia 5", 100 é dinheiro
     const quantidades = t => [/(?<![\d.,/])(\d{1,3})\s*(?:x(?![a-z])|vezes|vez\b|parcelas?\b|prestac(?:ao|oes)\b|mensalidades?\b|pagamentos\b|meses\b)/g, /\b(?:parcelas|vezes|prestacoes)\s*(?:\b(?:e|eh|sao|seriam?|serao|em)\b|[:=-])\s*(\d{1,3})(?!\d|[.,/]\d)/g,
       /\bem\s+(\d{1,3})(?!\d|[.,/]\d)/g, /(?<![\d.,/])(\d{1,3})\s+de\s+(?:r\$\s*)?\d/g].flatMap(rx => [...t.matchAll(rx)].map(m => +m[1]));
     // números de parcela: soltos, em lista ("8,9 e 10") e por extenso ("quarta parcela")
@@ -12368,7 +13158,8 @@
     const CONFERE = {
       moeda: (v, t) => { const c = centavos(v); return c > 0 && dinheiros(t).includes(c) ? semCifrao(c) : ''; },
       entrada: (v, t, m) => RX_ENTRADA.test(m.simples + ' ' + m.antes) ? CONFERE.moeda(v, t) : '',
-      quantidade: (v, t, m) => { const q = inteiro(v), total = alemDaEntrada(t, q) ? q + 1 : q; return naFaixa(total) && (quantidades(t).includes(q) || (curta(m) === q && /vezes|parcelas|prestac|\bx\b/.test(m.antes))) ? String(total) : ''; },
+      quantidade: (v, t, m) => { const q = inteiro(v), total = alemDaEntrada(t, q) || alemDaEntrada(m.simples, q) ? q + 1 : q;   // a IA pode copiar só "11x": a entrada está no resto da mensagem
+        return naFaixa(total) && (quantidades(t).includes(q) || (curta(m) === q && /vezes|parcelas|prestac|\bx\b/.test(m.antes))) ? String(total) : ''; },
       alem: (v, t, m) => { const q = inteiro(v); return q && quantidades(t).includes(q) && naFaixa(q + 1) && RX_ENTRADA.test(m.simples) && !RX_DENTRO.test(t) ? String(q + 1) : ''; },
       data: (v, t, m) => {
         const i = String(v).match(/^\d{4}-(\d{2}-\d{2})$/), b = String(v).match(/^(\d{2})\/(\d{2})/), md = i ? i[1] : b ? b[2] + '-' + b[1] : '', lidas = datas(t, m.data);
@@ -12416,7 +13207,10 @@
       const novo = Math.max(...lista.map(([, f]) => ehData(f.data) ? emDias(f.data) : -Infinity)), campos = Object.fromEntries(lista.filter(([, f]) => !ehData(f.data) || novo - emDias(f.data) <= dias));
       // o número da parcela já diz o que foi renegociado
       for (const [k, abr] of [['parcela_inicial', 'apartir'], ['parcelas_especificas', 'especificas']]) if (campos[k] && !campos.abrangencia_tipo) campos.abrangencia_tipo = { ...campos[k], valor: abr };
-      const pediuDepois = Object.entries(ACEITAS).some(([l, p]) => campos[l] && campos[p] && campos[p].n > campos[l].n && campos[p].valor !== campos[l].valor);
+      // a data pedida pode ser a da entrada ou a da 2ª parcela: só é outra se não for nenhuma das duas
+      const pedida = campos.data_escolhida, datasEquipe = [campos.aceita_data_entrada, campos.aceita_proximo_vencimento].filter(Boolean);
+      const pediuDepois = Object.entries(ACEITAS).some(([l, p]) => campos[l] && campos[p] && campos[p].n > campos[l].n && campos[p].valor !== campos[l].valor)
+        || (!!pedida && datasEquipe.length > 0 && datasEquipe.every(f => pedida.n > f.n && pedida.valor !== f.valor));
       if (pediuDepois) Object.keys(ACEITAS).forEach(k => delete campos[k]);
       // o cliente aceitou: só se foi depois da última condição da equipe
       const a = achados.aceite, daEquipe = Object.values(campos).filter(f => f.quem === 'Equipe').map(f => f.n), fim = ms.map(m => m.data).filter(ehData).pop();
@@ -12843,9 +13637,13 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       }
       const k = r.contratos[e.contrato], n = r.contratos.length, s = k.resumo, atraso = +s.parcelasAtraso > 0;
       const v = (rotulo, valor) => `<div><dt>${rotulo}</dt><dd>${valor || '—'}</dd>${valor ? copiar(rotulo.toLowerCase(), valor) : ''}</div>`;
+      // o contrato na tela é o da proposta desta ficha?
+      const todos = cacContratoDaProposta(r.contratos, e.cliente, CONFIG.CAC_DIAS_CONTRATO).motivo, este = cacContratoDaProposta([k], e.cliente, CONFIG.CAC_DIAS_CONTRATO).motivo;
+      const duvida = este ? cacAvisoContrato(este, k, e.cliente) : todos === 'empate' ? 'Há mais de um contrato com a data desta proposta. Confira o número no CAC.' : '';
       return `<div class="rn-bloco"><div class="rn-linha"><h4 tabindex="-1" id="rn-parcelas">Parcelas</h4>${!k.parcelas ? '' : atraso ? `<span class="pj-selo pj-selo--perigo">${ic('alerta')}Em atraso</span>` : `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Em dia</span>`}</div>
         ${n > 1 ? `<div class="pj-campo"><label for="rn-contrato">Contrato na tela</label><select class="pj-entrada" id="rn-contrato">${r.contratos.map((x, i) => `<option value="${i}"${i === e.contrato ? ' selected' : ''}>${esc(x.id)}${x.data ? ', de ' + x.data : ''}${x.parcelas ? ', ' + x.parcelas.length + ' parcelas' : ''}</option>`).join('')}</select><span class="pj-ajuda">O cliente tem ${n} contratos. Confira qual está em negociação.</span></div>`
           : `<span class="pj-ajuda">Contrato ${esc(k.id)}${k.data ? ', de ' + k.data : ''}</span>`}
+        ${duvida ? aviso(este === 'data' ? 'perigo' : 'alerta', este === 'data' ? 'Este contrato pode não ser o da proposta' : 'Confira o contrato', esc(duvida)) : ''}
         ${r.avisos.map(t => `<span class="pj-ajuda">${t}</span>`).join('')}
         ${k.parcelas ? `<dl class="rn-valores">${v('Valor da parcela', s.valorParcela)}${v('Parcelas em atraso', s.parcelasAtraso)}${v('Dias de atraso', s.diasAtraso)}${v('Vencimento mais antigo', s.vencMaisAntigo)}</dl>${htmlTabela(k.parcelas)}`
           : aviso('alerta', 'O ER não trouxe a lista de parcelas', 'Valor e atraso ficam em branco. Confira este contrato no CAC.')}
@@ -12881,7 +13679,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     const htmlContato = () => `<div class="pj-campo"><label for="rn-contato">Número Contato</label><input class="pj-entrada pj-num" id="rn-contato" autocomplete="off" inputmode="tel" value="${esc(e.contato)}" aria-describedby="rn-ajuda-contato"><span class="pj-ajuda" id="rn-ajuda-contato">${ajudaContato()}</span></div>`;
 
     /* ---- acordo: só em memória. Telas do protótipo aprovado; as regras vêm de rnAcordo ---- */
-    const { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, datasAcordo, diaVencimento, vencimentos, datasVazias, problemasDatas, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, faixas, valor, rotulo, saldoFolego, faltando, avisosPedido, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, linhasPlanilha, paraColar, MAX_PARCELAS } = rnAcordo;
+    const { TAXA, centavos, semCifrao, emReais, dataBr, ehData, dois, somarMeses, LIMITE_PADRAO, datasAcordo, diaVencimento, vencimentos, datasVazias, problemasDatas, simularContrato, calcularFpd, conferirExcel, validoAte, validadeDe, venceu, CAMPOS, BLOCOS, ACEITAS, RESULTADOS, MODALIDADES, PAGAMENTO, COLUNAS, SITUACOES, bruto, telefone, faixas, valor, rotulo, saldoFolego, faltando, avisosPedido, faltaLiberado, liberadoOk, faltaLiberar, avisosLiberado, avisosFolego, parcelasNums, entradaPaga, pagoEntrada, faltaPaga, mensagem, frases, montarParcelas, linhasPlanilha, paraColar, MAX_PARCELAS } = rnAcordo;
     const isoBr = cacIsoDe;
     const ETAPAS = [['pedido', 'Pedido'], ['simulador', 'Simulador'], ['liberado', 'Liberado'], ['mensagens', 'Mensagens'], ['parcelas', 'Parcelas'], ['planilha', 'Planilha']];
     const etapasDe = () => ETAPAS.filter(([k]) => a.mod === 'entrada' || (k !== 'simulador' && k !== 'liberado'));
@@ -12907,10 +13705,13 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
         vencimento_contrato: s.periodoVenc || '', parcela_atual: num(s.parcelaAtual), parcela_inicial: inicial, abrangencia_tipo: inicial ? 'apartir' : '', parcela_negociada: num(s.parcelaAtual), vencimento: isoBr(s.vencParcelaAtual),
         data_acordo: hoje, data_escolhida: hoje, data_pagamento: hoje, // a pessoa confere
         responsavel: String(GM_getValue('equipeNome', '') || '').trim(), formalizou: 'SIM', tratamento: '', prazo_dias_uteis: '5', incluir_ted: !!(pg.banco || pg.conta), pix_enviado: '' };
-      a = { mod: 'entrada', res: 'solicitou', v, total: +total || 0,
+      // total: o do ER ou, se a pessoa corrigiu no Simulador, o corrigido
+      a = { mod: 'entrada', res: 'solicitou', v, get total() { return +('total' in this.sim ? this.sim.total : total) || 0; },
         limite: config.limite, get pagamento() { return dadosPagamento(); },
         doEr: new Set(['data_proposta', 'filial', 'atendente', 'fpd'].filter(x => v[x])), corrigir: false, tx: {}, plano: [], base: '',
-        cliente: c, contratoId: k.id, conversa, ficha: e, etapa: 'pedido', aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, linhas: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
+        cliente: c, contratoId: k.id, conversa: e.conversa, ficha: e, etapa: 'pedido',   // a conversa da ficha, que pode não ser a aberta agora
+        parcelasEr: ps.map(({ num, venc, valor }) => ({ num, venc, valor })), autoParcela: { vencimento: v.vencimento, valor_parcela: v.valor_parcela }, autoRestante: '', txBase: {}, usadoLiberado: '',
+        aba: 'neg', msg: 'grupo', editadas: {}, abertos: {}, linhas: {}, espelho: {}, sim: {}, escolhas: {}, excel: '', excelDe: '', usada: '', valorMao: false, qtdMao: '', pagoAuto: '', pagaAntiga: false, copiado: '', aviso: '',
         digitado: new Set(), leitura: null, ia: null,   // digitado: campos que a pessoa preencheu ou escolheu. leitura e ia: ver "Preencher pela conversa"
         semLista: !ps.length, renegAuto: '', historico: {}, listaDiferente: ps.length > 0 && +total !== ps.length ? ps.length : 0,
         dadosContrato: { total, pagas: ps.length ? String(ps.filter(p => !aberta(p)).length) : '', venc: ps.length ? ps[0].venc : '', parciais: ps.filter(p => aberta(p) && pago(p) > 0).map(p => ({ num: p.num, pago: pago(p), valor: p.valor })), compra: '',
@@ -12924,6 +13725,17 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       a.v.data_entrada = d.entrada || ''; a.v.proximo_vencimento = d.segunda || '';
       delete a.sim.entradaData; delete a.sim.segunda;
       espelhar('aceita_data_entrada'); espelhar('aceita_proximo_vencimento');
+    }
+    // Fôlego: o vencimento e o valor original são os da parcela negociada, até serem alterados à mão. Parcelas de valores diferentes, ou que o ER não
+    // trouxe: em branco, para a pessoa preencher. Na Renegociação, volta a prestação do contrato.
+    function acompanharParcela() {
+      const novo = { valor_parcela: a.dadosContrato.valorParcela };
+      if (a.mod === 'folego') {
+        const ns = parcelasNums(bruto(a, 'parcela_negociada')), ps = ns.map(n => a.parcelasEr.find(p => p.num === n)), vs = new Set(ps.map(p => p && p.valor));
+        if (a.semLista && String(ns[0] || '') === bruto(a, 'parcela_atual')) return;   // sem a lista, só a parcela atual é conhecida
+        novo.vencimento = (ps[0] && ps[0].venc) || ''; novo.valor_parcela = vs.size === 1 && [...vs][0] > 0 ? semCifrao([...vs][0]) : '';
+      }
+      for (const k in novo) if (bruto(a, k) === a.autoParcela[k]) { a.v[k] = a.autoParcela[k] = novo[k]; const el = $('#ac-' + k); if (el && el !== raiz.activeElement) el.value = novo[k]; }
     }
     // As datas do Liberado seguem a regra até serem alteradas. Valor e quantidade nunca vêm do pedido.
     function espelhar(k) { const s = a.v[ACEITAS[k]] || ''; if (!bruto(a, k) || bruto(a, k) === a.espelho[k]) a.v[k] = a.espelho[k] = s; }
@@ -12977,10 +13789,13 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     function usarNoLiberado() {
       const r = simCalcular(); if (!r.plano) return;
       Object.assign(a.v, { aceita_valor_entrada: simValor('entrada') ? semCifrao(r.entrada) : '', aceita_data_entrada: r.plano[0].venc, aceita_quantidade_parcelas: String(r.quantidade), aceita_valor_parcela: semCifrao(r.prestacao), aceita_proximo_vencimento: r.plano[1].venc });
-      a.espelho = {}; a.usada = chaveSim(r); a.valorMao = false;
+      a.espelho = {}; a.usada = chaveSim(r); a.valorMao = false; a.usadoLiberado = retratoLiberado();
       Object.keys(ACEITAS).forEach(daPessoa);
       irEtapa('liberado');
     }
+    const retratoLiberado = () => JSON.stringify(Object.keys(ACEITAS).map(k => bruto(a, k)));
+    // o pedido, as datas ou a simulação mudaram depois de “Usar no Liberado”, e o Liberado ainda é o de antes
+    const liberadoAntigo = () => a.mod === 'entrada' && !!a.usada && a.usadoLiberado === retratoLiberado() && a.usada !== chaveSim(simCalcular());
     // Prestação calculada para a quantidade do Liberado (null = sem cálculo)
     const calculada = () => { const q = bruto(a, 'aceita_quantidade_parcelas'); return q && !motivo() ? simCalcular(q).prestacao || null : null; };
     function recalcularLiberado() {
@@ -13005,7 +13820,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       ['quantidade', 'entrada'].forEach(k => delete a.sim[k]);
       esquecerResposta();
       a.v.data_acordo = lbHoje();
-      Object.assign(a, { espelho: {}, usada: '', valorMao: false, excel: '', excelDe: '', plano: [], base: '', tx: {}, editadas: {}, pagaAntiga: !!pagoEntrada(a) });
+      Object.assign(a, { espelho: {}, usada: '', valorMao: false, excel: '', excelDe: '', plano: [], base: '', tx: {}, txBase: {}, editadas: {}, pagaAntiga: !!pagoEntrada(a) });
       aplicarDatas(); irEtapa('simulador');
     }
 
@@ -13034,7 +13849,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     const dobraEntrada = (campoHtml, v) => dobra('entrada', 'Entrada diferente da parcela' + (v ? ': ' + esc(v) : OPCIONAL), campoHtml, !!v);
     // Uma parcela só: não é renegociação
     const umaParcela = q => +q === 1 ? aviso('alerta', 'Uma parcela só não é renegociação', 'Use a Campanha do Fôlego.', 'Mudar para o Fôlego', 'folego') : '';
-    function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.editadas = {}; aplicarReneg(); } // como no painel atual: limpa as parcelas e os textos
+    function mudarModalidade(m) { a.mod = m; a.plano = []; a.base = ''; a.tx = {}; a.txBase = {}; a.editadas = {}; aplicarReneg(); acompanharParcela(); } // como no painel atual: limpa as parcelas e os textos
     const parteViva = k => k.startsWith('fonte:') ? fonteDe(k.slice(6)) : VIVO[k]();
     const vivo = (k, resto = '') => `<div data-vivo="${k}"${resto}>${parteViva(k)}</div>`;
     const faltaCliente = (x = a) => [...['proposta', 'nome', 'cpf'].filter(k => !valor(x, k)).map(k => CAMPOS[k][0]), ...(bruto(x, 'contato') && !telefone(x.v.contato) ? ['Número de contato válido (DDD + número) ou deixe em branco'] : [])];
@@ -13163,6 +13978,8 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
         return `<h5>Por parcela</h5><ol class="rn-conferir">${ls.map(l => `<li><strong>${esc(l[ix('acao')])}</strong><dl>${['valor', 'pago', 'venc', 'situacao'].map(k => d(l, k)).join('')}</dl></li>`).join('')}</ol>
           <span class="pj-ajuda">Baixa Parcela ER (${ix('baixa') + 1}) e Quebra de Acordo (${ix('quebra') + 1}) vão em branco.</span><h5>Iguais em todas as linhas</h5>${fixas}`;
       },
+      liberadoAntigo: () => liberadoAntigo() ? aviso('alerta', 'Os dados mudaram depois do Liberado', 'Mensagens, parcelas e planilha saem com os valores e as datas de antes.', 'Conferir o Liberado', 'et:liberado') : '',
+      textosAntigos: () => { const l = textosAntigos(); return l.length ? aviso('alerta', 'Os dados mudaram depois da sua edição', `Continua com o que você escreveu: ${l.join(', ')}.`, 'Gerar de novo', 'textos') : ''; },
       textosApagados() {
         const f = frases(a), l = [['pedido', a.aba === 'neg' ? 'Pedido do cliente' : 'Acordo Solicitado'], ['acordo', 'Acordo Realizado'], ...(a.aba === 'neg' ? [['parcela', 'A partir de qual parcela']] : [])].filter(([k]) => a.tx[k] != null && !a.tx[k].trim() && f[k]);
         return l.length ? `<span class="pj-ajuda">Você apagou, e vai em branco: ${l.map(x => x[1]).join(', ')}. “Gerar textos” traz de volta.</span>` : '';
@@ -13171,6 +13988,9 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       // acima dos botões do rodapé: o que a cópia faz ou fez
       retorno: () => (a.etapa !== 'planilha' ? '' : (a.aviso === 'branco' ? aviso('alerta', 'Os textos estão em branco', frases(a).faltam.length ? 'Faltam dados do acordo.' : 'Você apagou os dois. “Gerar textos” traz de volta.', 'Copiar assim mesmo', 'copiar-branco') : '') + (a.copiado ? seloCopia(a) + (pendente() ? '' : botaoNovo('pj-botao--p rn-borda')) : '')) + htmlRegistro()
     };
+    // textos da planilha escritos à mão que não acompanharam a mudança dos dados. O apagado de propósito não conta
+    const textosAntigos = () => { const f = frases(a); return [['pedido', a.aba === 'neg' ? 'Pedido do cliente' : 'Acordo Solicitado'], ['acordo', 'Acordo Realizado'], ...(a.aba === 'neg' ? [['parcela', 'A partir de qual parcela']] : [])]
+      .filter(([k]) => a.tx[k] && a.tx[k].trim() && f[k] !== a.txBase[k] && a.tx[k].trim() !== f[k]).map(x => x[1]); };
     // O "Valor Pago" fica fora da comparação: ele muda sem montar de novo
     const chavePlano = ls => JSON.stringify(ls.map(l => [l.acao, l.valor, l.venc, l.situacao]));
     const mudou = (x = a) => x.plano.length > 0 && x.base !== chavePlano(montarParcelas(x).linhas);
@@ -13193,8 +14013,9 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     }
     // Só avisam: a pessoa pode copiar assim mesmo
     function avisosCopia() {
-      if (a.aba === 'ren') return [...(mudou() ? ['O acordo mudou depois de montar: serão copiadas as linhas antigas'] : []), ...datasLinhas()];
-      return [...new Set([...(a.res === 'solicitou' ? avisosPedido(a) : []), ...avisosLiberado(a), ...(a.res !== 'solicitou' && !liberadoOk(a) ? ['Liberado incompleto: “Acordo Realizado” vai em branco'] : [])])];
+      const velhos = [...textosAntigos().map(t => `${t}: o texto é de antes da mudança dos dados`), ...(liberadoAntigo() ? ['O Liberado é de antes da mudança dos dados'] : [])];
+      if (a.aba === 'ren') return [...(mudou() ? ['O acordo mudou depois de montar: serão copiadas as linhas antigas'] : []), ...velhos, ...datasLinhas(), ...avisosFolego(a)];
+      return [...new Set([...velhos, ...(a.res === 'solicitou' ? avisosPedido(a) : []), ...avisosLiberado(a), ...avisosFolego(a), ...(a.res !== 'solicitou' && !liberadoOk(a) ? ['Liberado incompleto: “Acordo Realizado” vai em branco'] : [])])];
     }
     function atualizar() {
       corpo.querySelectorAll('[data-vivo]').forEach(el => { const h = parteViva(el.dataset.vivo); if (el.dataset.ultimo !== h) { el.innerHTML = h; el.dataset.ultimo = h; } });
@@ -13212,7 +14033,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     const semSobra = c => { const [i, d] = (c / 100).toFixed(8).split('.'); return semCifrao(+i * 100).slice(0, -2) + d.replace(/0{1,6}$/, ''); };
     function simFormatado(k) {
       const r = k === 'pagas' || k === 'prestacao' ? simCalcular() : {};
-      if (k === 'pagas' && parciais().length) return String(r.pagas || '');
+      if (k === 'pagas' && parciais().length) return Number.isFinite(r.pagas) ? String(r.pagas) : '';   // nenhuma paga é "0", não vazio
       if (k === 'prestacao' && r.saldo) return semSobra(r.saldo / r.naoPagas);
       const v = simValor(k), tipo = SIM[k][1], c = tipo === 'moeda' ? centavos(v) : null;
       return tipo === 'data' ? dataBr(v) : c != null ? semCifrao(c) : v;
@@ -13261,7 +14082,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
         const neg = a.aba === 'neg', f = frases(a), tx = (k, r) => `<div class="pj-campo"><label for="tx-${k}">${r}</label><textarea class="pj-entrada" id="tx-${k}" data-tx="${k}" rows="${k === 'parcela' ? 1 : 3}">${esc(a.tx[k] != null ? a.tx[k] : f[k])}</textarea></div>`;
         return `${segmento('aba', [['neg', 'Negociação'], ['ren', 'Renegociação']], a.aba, 'Aba da planilha')}<span class="pj-ajuda">${neg ? '1 linha, 30 colunas.' : '1 linha por parcela, 27 colunas. Use depois do pagamento da entrada.'}</span>${vivo('faltaPlanilha')}
           ${neg ? '' : `<div class="rn-bloco"><h5>Formalização</h5>${grade(BLOCOS.reneg, ['responsavel'])}</div>`}
-          <div class="rn-bloco"><div class="rn-linha"><h5>Textos da planilha</h5><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}${vivo('textosApagados')}</div>
+          <div class="rn-bloco"><div class="rn-linha"><h5>Textos da planilha</h5><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="textos">Gerar textos</button></div>${tx('pedido', neg ? 'Pedido do cliente' : 'Acordo Solicitado')}${tx('acordo', 'Acordo Realizado')}${neg ? tx('parcela', 'A partir de qual parcela') : ''}${vivo('textosAntigos')}${vivo('textosApagados')}</div>
           ${neg ? dobra('acomp', 'Acompanhamento' + OPCIONAL, '<button type="button" class="pj-botao pj-botao--secundario pj-botao--p" data-acao="trazer">Trazer do acordo</button>' + grade(BLOCOS.acomp), false) : ''}
           ${dobra('colunas', neg ? 'Conferir as 30 colunas' : 'Conferir as 27 colunas', vivo('colunas'), true)}
           ${vivo('novo')}`;
@@ -13322,7 +14143,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       return `<div class="rn-cabeca"><div class="rn-linha"><div><strong>${esc(a.cliente.nome) || 'Nome não informado'}</strong><span class="pj-ajuda">Proposta ${esc(a.cliente.proposta)}, contrato ${esc(a.contratoId)}</span></div><button type="button" class="pj-botao pj-botao--texto pj-botao--p rn-borda" data-acao="ver-ficha">Ver ficha</button></div>
         <nav class="rn-etapas" aria-label="Etapas do acordo">${ETAPAS.map(([k, t], n) => { const na = !lista.some(x => x[0] === k), nome = t + (na ? ': não se aplica ao Fôlego' : ''); return `<button type="button" data-acao="et:${k}"${k === a.etapa ? ' aria-current="step"' : ''}${na ? ' aria-disabled="true"' : ''} title="${nome}" aria-label="${n + 1}. ${nome}"><b>${n + 1}</b><span>${t}</span></button>`; }).join('')}</nav></div>
         ${avisoOutraConversa(a.conversa, 'Este acordo')}${a.mod === 'folego' ? '<span class="pj-ajuda">No Fôlego, Simulador e Liberado não se aplicam.</span>' : ''}
-        <div class="rn-linha rn-topico"><h4 class="rn-titulo" tabindex="-1">${nomeEtapa(a.etapa)}</h4>${a.etapa === 'pedido' ? '' : vivo('naoConferido')}</div>${['mensagens', 'parcelas', 'planilha'].includes(a.etapa) ? vivo('vencido') : ''}${['simulador', 'parcelas'].includes(a.etapa) ? vivo('pagaAntiga') : ''}${TELAS[a.etapa]()}
+        <div class="rn-linha rn-topico"><h4 class="rn-titulo" tabindex="-1">${nomeEtapa(a.etapa)}</h4>${a.etapa === 'pedido' ? '' : vivo('naoConferido')}</div>${['mensagens', 'parcelas', 'planilha'].includes(a.etapa) ? vivo('vencido') + vivo('liberadoAntigo') : ''}${['simulador', 'parcelas'].includes(a.etapa) ? vivo('pagaAntiga') : ''}${TELAS[a.etapa]()}
         ${rodape((ant ? `<button type="button" class="pj-botao pj-botao--secundario rn-lado" data-acao="et:${ant[0]}" title="Voltar para ${ant[1]}">${ic('volta')}<span>Voltar</span></button>` : '') + htmlPrincipal(), ['mensagens', 'planilha'].includes(a.etapa) ? vivo('retorno') : '')}`;
     }
     function htmlConfig() {
@@ -13353,6 +14174,8 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     /* Acordos guardados: sair da conversa ou da ficha guarda o acordo; só "Descartar" e "Novo atendimento" encerram */
     function guardar() { if (a) { guardados.unshift(a); a = null; } }
     const guardadoDaqui = () => guardados.find(x => mesmaConversa(x.conversa)) || null;
+    // o acordo da mesma conversa desta ficha, que pode não ser a aberta agora
+    const guardadoDaFicha = () => guardados.find(x => x.conversa === e.conversa || (!!x.conversa && !!e.conversa && !!x.conversa.fone && x.conversa.nome === e.conversa.nome && x.conversa.fone === e.conversa.fone)) || null;
     function retomar(x) { guardados = guardados.filter(y => y !== x); a = x; ACOES.continuar(); }
     const botaoNovo = classe => `<button type="button" class="pj-botao pj-botao--texto ${classe}" data-acao="novo">Novo atendimento</button>`;
     const seloCopia = x => !pendente(x) ? `<span class="pj-selo pj-selo--sucesso">${ic('ok')}Acordo copiado</span>` : `<span class="pj-selo">${ic('alerta')}${x.copiado ? 'Mudou depois de copiar' : 'Não copiado'}</span>`;
@@ -13475,9 +14298,10 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       if (!ia.liberado) ia.liberado = { valorMao: a.valorMao, qtdMao: a.qtdMao, usada: a.usada, espelho: { ...a.espelho } };
       const daIA = k => !!C[k] && por(k, C[k].valor);
       if (a.mod === 'folego') {
-        if (daIA('parcela_negociada')) {   // o vencimento acompanha a parcela
-          const n = +bruto(a, 'parcela_negociada').match(/\d+/)[0], k = ((a.cliente.parcelas || {}).contratos || []).find(x => x.id === a.contratoId), p = ((k && k.parcelas) || []).find(x => x.num === n);
-          if (p && p.venc) por('vencimento', p.venc, `Da ${n}ª parcela, na lista do ER.`);
+        if (daIA('parcela_negociada')) {   // o vencimento e o valor original acompanham a parcela
+          const n = +bruto(a, 'parcela_negociada').match(/\d+/)[0], p = a.parcelasEr.find(x => x.num === n);
+          acompanharParcela();
+          if (p && p.venc && a.v.vencimento === p.venc) ia.notas.vencimento = { valor: p.venc, texto: `Da ${n}ª parcela, na lista do ER.` };
         }
         ['valor_pago_parcial', 'data_pagamento', 'valor_total_juros', 'valor_restante', 'data_restante'].forEach(daIA);
         const agora = centavos(a.v.valor_pago_parcial), resto = C.valor_restante && centavos(C.valor_restante.valor);
@@ -13518,7 +14342,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
         if (ia.postos.has('aceita_valor_parcela')) Object.assign(a, { valorMao: l.valorMao, qtdMao: l.qtdMao, usada: l.usada });
         datas.forEach(k => { if (ia.postos.has(k) || a.espelho[k] === null) a.espelho[k] = l.espelho[k]; });
       }
-      ia.postos.forEach(k => { a.v[k] = ia.antes[k]; });
+      ia.postos.forEach(k => { a.v[k] = ia.antes[k]; if (k in a.autoParcela) a.autoParcela[k] = ia.antes[k]; });
       a.ia = null;
       if (ia.trocou && a.mod === ia.tipo && !trabalhou()) mudarModalidade(ia.trocou);
       const d = regraDatas(); if (a.v.data_entrada !== (d.entrada || '') || a.v.proximo_vencimento !== (d.segunda || '')) aplicarDatas(); else datas.forEach(espelhar);
@@ -13568,7 +14392,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     }
     const ACOES = {
       iniciar() {
-        const outro = a || guardadoDaqui();   // copiado ou não: a linha da Negociação sai bem antes de o acordo terminar
+        const outro = a || guardadoDaFicha();   // copiado ou não: a linha da Negociação sai bem antes de o acordo terminar
         if (outro) return perguntar(outro, 'outro', () => { e = { ...e, fase: 'ficha' }; ACOES.iniciar(); });
         criarAcordo(); e.fase = 'acordo'; irEtapa('pedido');
       },
@@ -13596,7 +14420,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       'ver-negociacao'() { a.aba = 'neg'; irEtapa('planilha'); },
       corrigir() { a.corrigir = !a.corrigir; desenhar('[data-acao=corrigir]'); },
       gerar() { delete a.editadas[a.msg]; desenhar('#rn-msg'); },
-      textos() { a.tx = {}; desenhar('[data-acao=textos]'); },
+      textos() { a.tx = {}; a.txBase = {}; desenhar('[data-acao=textos]'); },
       montar() { const m = montarParcelas(a); if (m.faltam.length) return; a.plano = m.linhas; a.linhas = {}; a.base = chavePlano(m.linhas); a.pagoAuto = m.linhas[0].pago; desenhar('[data-acao=montar]'); $('.rn-plano').parentNode.scrollIntoView({ block: 'start' }); falar(m.linhas.length + ' linhas montadas'); },
       trazer() {
         const por = (k, v) => { if (v && !bruto(a, k)) a.v[k] = v; };
@@ -13649,6 +14473,8 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
         if (d.v === 'paga_data' || d.v === 'paga_valor') { a.pagaAntiga = false; atualizarPago(); aplicarReneg(); }
         if (d.v === 'data_acordo' || d.v === 'data_escolhida') aplicarDatas();
         if (a.mod === 'folego' && (d.v === 'valor_total_juros' || d.v === 'valor_pago_parcial')) calcularRestante();
+        if (a.mod === 'folego' && d.v === 'parcela_negociada') acompanharParcela();
+        if (d.v === 'contato') { a.ficha.contato = t.value; a.ficha.contatoMao = true; }   // o mesmo número na ficha
       } else if (d.sim) {
         a.sim[d.sim] = t.value;
         if (d.sim === 'prestacao' && !t.value.trim() && !prestacaoAberta()) delete a.sim.prestacao;   // apagou a correção: volta a somar cada parcela
@@ -13658,7 +14484,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
         if (k !== 'valor') l[k] = t.value;
         else { const c = centavos(t.value); l.ruim = c == null ? t.value || ' ' : undefined; if (c != null) l.valor = c; t.setAttribute('aria-invalid', c == null); }
         $(`[data-linha="${i}"]`).innerHTML = resumoLinha(l, +i);
-      } else if (d.tx) a.tx[d.tx] = t.value;   // apagou: vai em branco, como está na tela
+      } else if (d.tx) { if (a.tx[d.tx] == null) a.txBase[d.tx] = frases(a)[d.tx]; a.tx[d.tx] = t.value; }   // apagou: vai em branco, como está na tela
       else if (t.id === 'rn-msg') a.editadas[a.msg] = { texto: t.value, base: a.editadas[a.msg] ? a.editadas[a.msg].base : mensagem(a, a.msg).texto };
       else if (t.id === 'rn-excel') { a.excel = t.value; a.excelDe = simRetrato(); }
       else return false;
@@ -13666,8 +14492,9 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     }
     function calcularRestante() {
       const s = saldoFolego(a), el = $('#ac-valor_restante');
-      if (s.restante != null) a.v.valor_restante = semCifrao(s.restante);
-      if (el) { if (s.restante != null) el.value = a.v.valor_restante; el.readOnly = s.restante != null; }
+      if (s.restante != null) a.v.valor_restante = a.autoRestante = semCifrao(s.restante);
+      else if (a.autoRestante && bruto(a, 'valor_restante') === a.autoRestante) a.v.valor_restante = a.autoRestante = '';   // a conta não vale mais: não fica o resultado antigo
+      if (el) { if (el !== raiz.activeElement) el.value = a.v.valor_restante || ''; el.readOnly = s.restante != null; }
     }
     function mudarAcordo(t) { // listas e caixas de marcar redesenham a etapa
       const d = t.dataset;
@@ -13675,7 +14502,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       else if ('mod' in d) escolherModalidade(t.value);
       else if (d.v && t.type === 'checkbox') a.v[d.v] = t.checked;
       else if (d.v && t.tagName === 'SELECT') { a.v[d.v] = t.value; daPessoa(d.v); }
-      else if (d.v === 'contato') { const f = telefone(t.value); if (f) { a.v.contato = t.value = f; atualizar(); } return true; }
+      else if (d.v === 'contato') { const f = telefone(t.value); if (f) { a.v.contato = a.ficha.contato = t.value = f; atualizar(); } return true; }
       else return !!(d.v || d.sim || d.pl || d.tx);
       desenhar('#' + t.id); return true;
     }
@@ -13710,6 +14537,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       if (ev.telefone && !e.contatoMao) {
         e.contato = c.tel ? rnConversaTelefone(c.tel).texto : '';
         const campo = $('#rn-contato'); if (campo) { campo.value = e.contato; $('#rn-ajuda-contato').textContent = ajudaContato(); }
+        if (a && a.ficha === e && !bruto(a, 'contato') && e.contato) { a.v.contato = e.contato; if (e.fase === 'acordo' && !emConfig) redesenhar(); }   // o acordo começou antes de o telefone aparecer
       }
       if (ev.mensagens && e.fase === 'busca' && !e.mexeu) { const { tipo, valor, sugerido: s } = limpo(); Object.assign(e, { tipo, valor, sugerido: s }); redesenhar(); }
       else if (daqui && ['busca', 'buscando', 'abrindo', 'lista'].includes(e.fase)) redesenhar();   // mostra "Esta conversa tem um acordo"
@@ -13762,7 +14590,8 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       falar('');
       if (!r) e.parc = 'contas';
       else if (r.erro) Object.assign(e, { parc: '', erroParc: r.erro, textoParc: r.texto || '' });
-      else { e.parc = 'ok'; e.horaParc = agora(); e.cliente.parcelas = r; }
+      // entre vários contratos, abre o da proposta desta ficha; sem um que bata, o mais atrasado, com aviso
+      else { e.parc = 'ok'; e.horaParc = agora(); e.cliente.parcelas = r; e.contrato = cacContratoDaProposta(r.contratos, e.cliente, CONFIG.CAC_DIAS_CONTRATO).i; }
       desenhar('#rn-parcelas');
       const v = $('.rn-valores'); if (v) v.scrollIntoView({ block: 'nearest' });
     }
@@ -13781,7 +14610,10 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     raiz.addEventListener('input', ev => {
       const t = ev.target;
       if (!emConfig && e.fase === 'acordo' && digitarAcordo(t)) return;
-      if (t.id === 'rn-contato') { e.contato = t.value; if (!e.contatoMao) { e.contatoMao = true; $('#rn-ajuda-contato').textContent = ajudaContato(); } }
+      if (t.id === 'rn-contato') {
+        e.contato = t.value; if (!e.contatoMao) { e.contatoMao = true; $('#rn-ajuda-contato').textContent = ajudaContato(); }
+        if (a && a.ficha === e) { a.v.contato = telefone(t.value) || t.value; daPessoa('contato'); }   // corrigido na ficha: vale no acordo já iniciado
+      }
       if (t.id === 'rn-valor') {
         if (e.tipo === 'CPF' && t.selectionStart === t.value.length) t.value = t.value.replace(/\D/g, '').slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, '$1-$2');
         e.valor = t.value; e.mexeu = true; seq++;   // mudou o dado: a resposta da busca anterior não vale mais
@@ -13811,6 +14643,7 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     const ACOES_TELA = {
       config() { emConfig = !emConfig; if (emConfig) desenhar('#cfg-limite'); else { desenhar(); $('[data-acao=config]').focus(); } },
       'cfg-padrao'() { mudarLimite(LIMITE_PADRAO); desenhar('#cfg-limite'); },
+      'ia-chave'() { rd.abrirChaveIA(); },
       minimizar: () => minimizar(true, true), reabrir: () => minimizar(false, true), buscar, nova() { guardar(); novaBusca(); }, parcelas: () => verParcelas(),
       contas() { e.parc = 'contas'; e.cliente.parcelas = null; desenhar('#rn-parcelas'); } };
     // o que se digita ou cola no painel não chega aos atalhos do RD
@@ -13938,6 +14771,8 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
     sc.textContent = codigo;
     (document.head || document.documentElement).appendChild(sc);
 
+    // repete pelo temporizador do worker (sleep): com a aba escondida por mais de 5 minutos, o navegador deixa o setInterval rodar só 1 vez por minuto
+    const repetir = async (f, ms) => { for (;;) { try { f(); } catch (_) { /* tenta na próxima */ } await sleep(ms); } };
     let ocupado = '', ultimo = '', ocupadoDesde = 0;
     document.addEventListener('mfBpResposta', ev => {
       let r = {}; try { r = JSON.parse(ev.detail); } catch (_) { return; }
@@ -13945,10 +14780,8 @@ textarea.pj-entrada{display:block;resize:vertical;field-sizing:content}
       GM_setValue('bpResposta', { id: r.id, ts: Date.now(), itens: r.itens || {}, erro: r.erro || '' });
       if (ocupado === r.id) ocupado = '';
     });
-    const bater = () => GM_setValue('bpVivo', Date.now());
-    bater();
-    setInterval(bater, CONFIG.BP_BATIDA * 1000);
-    setInterval(() => {
+    repetir(() => GM_setValue('bpVivo', Date.now()), CONFIG.BP_BATIDA * 1000);
+    repetir(() => {
       if (ocupado && Date.now() - ocupadoDesde < CONFIG.BP_ESPERA * 1000) return;   // sem resposta da página: libera
       ocupado = '';
       const p = GM_getValue('bpPedido', null);

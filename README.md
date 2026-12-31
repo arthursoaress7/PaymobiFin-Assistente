@@ -26,9 +26,9 @@ Userscript Tampermonkey que adiciona um painel flutuante ao sistema ER da Paymob
 | Item | Detalhe |
 |---|---|
 | Tipo | Tampermonkey Userscript (JavaScript, sem build) |
-| Sites alvo | `paymobi-app.ercard.com.br` (ER; o antigo `paymobi.ercard.com.br` também é aceito) · `enviamotor.mobfacil.com.br` |
-| Arquivo principal | `paymobifin-assistente.user.js` (~8.800 linhas, monólito) |
-| Dependências externas | Pusher Channels 8.4.0 (via `@require`) |
+| Sites alvo | `paymobi-app.ercard.com.br` (ER; o antigo `paymobi.ercard.com.br` também é aceito) · `enviamotor.mobfacil.com.br` (motor de crédito) · `app.tallos.com.br` (RD Conversas) · `paymobi.com.br` (Boleto+) |
+| Arquivo principal | `paymobifin-assistente.user.js` (~14.800 linhas, monólito) |
+| Dependências externas | Pusher Channels 8.4.0 (via `@require`) · API do Gemini (Google), com a chave de cada pessoa |
 | APIs do browser | Web Crypto (AES-GCM 256), Web Workers, Web Locks |
 | APIs Tampermonkey | `GM_setValue/getValue/deleteValue`, `GM_setClipboard`, `GM_xmlhttpRequest`, `unsafeWindow` |
 
@@ -47,7 +47,7 @@ Userscript Tampermonkey que adiciona um painel flutuante ao sistema ER da Paymob
 
 **Atualização automática:** o Tampermonkey verifica atualizações periodicamente via `@updateURL`, que aponta para a branch `main`. Toda alteração integrada na `main` será distribuída automaticamente aos usuários.
 
-**Versão de teste (`development`):** quem testa instala por esta URL, e o script passa a se atualizar pela própria `development`, sem voltar para a versão da `main` a cada release:
+**Versão de teste (`development`):** quem testa instala por esta URL. O número da versão só muda na release, então o Tampermonkey **não** baixa sozinho cada mudança da `development`: para pegar a mais nova, abra a URL de novo e confirme a reinstalação. Os dados salvos continuam:
 ```
 https://github.com/arthursoaress7/PaymobiFin-Assistente/raw/refs/heads/development/paymobifin-assistente.user.js
 ```
@@ -97,7 +97,7 @@ PaymobiFin-Assistente/
         └── 16-painel-parcela-ja.md
 ```
 
-Documentação técnica de cada módulo em [`docs/script/`](./docs/script/).
+Documentação técnica de cada módulo em [`docs/script/`](./docs/script/). O que mudou nas atualizações grandes está em [`docs/atualizacoes/`](./docs/atualizacoes/).
 
 ---
 
@@ -139,13 +139,7 @@ git push -u origin tipo/descricao-curta
 
 ### Subindo para produção
 
-Quando o trabalho em `development` estiver testado e estável:
-
-```bash
-# Abrir PR: development → main
-# Título: tipo: descrição (Conventional Commits)
-# O merge é manual — requer validação final
-```
+A cada merge na `development`, o GitHub prepara sozinho o PR de release (`release/proxima` → `main`), com a versão, as URLs, a documentação e o `CHANGELOG.md` atualizados. Quando o trabalho estiver testado, o responsável junta esse PR com **merge commit** (nunca squash). Não abra PR direto de `development` para `main`.
 
 ---
 
@@ -197,8 +191,8 @@ Mudança incompatível: `feat!:` ou `BREAKING CHANGE:` no rodapé.
 ## Pull Requests
 
 - PR de branch temporária → `development` (rotina: merge automático depois da validação)
-- PR de `development` → `main` (produção, requer validação manual)
-- Usar **Squash Merge** para manter histórico limpo
+- PR de release `release/proxima` → `main` (produção; criado sozinho, juntado pelo responsável depois do teste, com **merge commit**)
+- **Squash Merge** só nos PRs de tarefa, para manter o histórico limpo
 
 ---
 

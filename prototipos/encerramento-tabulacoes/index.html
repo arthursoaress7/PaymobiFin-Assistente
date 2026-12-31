@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Bloqueia qualquer acesso à rede: o protótipo só usa o que está neste arquivo. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Protótipo: encerramento com 7 tabulações (dados fictícios)</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;display:grid;grid-template:auto 1fr/660px minmax(0,1fr);font:14px/1.5 system-ui,"Segoe UI",Roboto,Arial,sans-serif;color:#1f2933;background:#eceef1}
+button,select,input{font:inherit}
+:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+
+/* Cenário: barra do teste, RD genérico e planilha. Nada daqui faz parte do painel. */
+.controle{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:8px 16px;background:#fff;border-bottom:1px solid #c9cdd3}
+.controle select,.controle button{padding:6px 10px;border:1px solid #9aa3af;border-radius:6px;background:#fff;color:inherit}
+.controle button{cursor:pointer}
+.direita h2{margin:0 0 8px;font-size:15px}
+.lista ul{list-style:none;margin:0;padding:2px;height:300px;overflow:auto;display:grid;gap:4px;align-content:start}
+.lista li button{width:100%;padding:5px 10px;text-align:left;background:#fff;border:1px solid #d3d8de;border-radius:6px;cursor:pointer}
+.lista li button[aria-pressed=true]{border-color:#1f2933;font-weight:600}
+.lista small{display:block;font-size:12px;color:#5b6572;font-weight:400}
+.direita{grid-column:2;min-height:0;min-width:0;overflow:auto;padding:16px;display:grid;gap:16px;align-content:start}
+.bloco{background:#fff;border:1px solid #d3d8de;border-radius:10px;padding:14px 16px;min-width:0}
+.bloco summary{cursor:pointer;font-weight:600}
+.bloco ol{margin:10px 0 0;padding-left:20px;display:grid;gap:6px}
+.bloco pre{margin:10px 0 0;white-space:pre-wrap;font-family:inherit;font-size:13px}
+.rd{position:relative;display:grid;grid-template-columns:170px minmax(0,1fr);gap:16px}
+.mensagens{display:grid;gap:8px;justify-items:start}
+.mensagens p{margin:0;padding:8px 12px;max-width:440px;background:#eef1f4;border-radius:8px}
+.mensagens p.nos{background:#dbe7f5;justify-self:end}
+.mensagens p.sis{background:none;color:#5b6572;font-size:13px;justify-self:center;text-align:center}
+.nota{margin:14px 0 0;padding-top:10px;border-top:1px dashed #b5bbc4;font-size:13px;color:#4a5561}
+.rd-fundo{position:absolute;inset:0;display:grid;place-items:center;padding:12px;background:rgba(31,41,51,.45);border-radius:10px}
+.rd-janela{width:min(440px,100%);padding:16px;background:#fff;border-radius:8px}
+.rd-janela h3{margin:0 0 10px;font-size:15px}
+.rd-opcoes{height:170px;overflow:auto;border:1px solid #c3c9d1;border-radius:6px}
+.rd-opcoes div{padding:6px 10px}
+.rd-opcoes [aria-selected=true]{background:#1f2933;color:#fff}
+.rd-pe{margin-top:12px;min-height:21px;font-size:13px}
+.rolar{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;white-space:nowrap}
+th,td{padding:5px 9px;border:1px solid #d3d8de;text-align:left}
+th{background:#f3f5f7;font-weight:600}
+.col-l{background:#fff6d6}
+.vazio{margin:0;color:#5b6572}
+
+/* Painel: as mesmas cores e medidas do painel de encerramento do script. */
+#painel{--fundo:#f4f6fa;--sup:#fff;--sup2:#f8fafc;--borda:#e4e9f0;--borda2:#d3dbe6;--txt:#0f172a;--txt2:#334155;--txt3:#64748b;--campo:#fff;--pri:#2563eb;--pri-h:#1d4ed8;--pri-s:#eff6ff;--pri-b:#bfdbfe;--pri-t:#1d4ed8;--ok:#15803d;--ok-s:#f0fdf4;--ok-b:#bbf7d0;--al:#92400e;--al-s:#fffbeb;--al-b:#fde68a;--pe:#dc2626;--pe-h:#b91c1c;--pe-t:#b91c1c;--pe-s:#fef2f2;--pe-b:#fecaca;--topo:linear-gradient(180deg,#1e293b,#0f172a);--sombra:0 24px 48px -16px rgba(15,23,42,.35),0 4px 12px rgba(15,23,42,.08);
+position:fixed;left:84px;bottom:16px;z-index:5;font-size:13px;line-height:1.45;color:var(--txt)}
+#painel.escuro{--fundo:#0b1220;--sup:#111c33;--sup2:#16223b;--borda:#263349;--borda2:#334155;--txt:#e2e8f0;--txt2:#cbd5e1;--txt3:#94a3b8;--campo:#0f1a2e;--pri:#3b82f6;--pri-h:#2563eb;--pri-s:#172554;--pri-b:#1e3a8a;--pri-t:#93c5fd;--ok:#4ade80;--ok-s:#052e16;--ok-b:#166534;--al:#fbbf24;--al-s:#2a1f0a;--al-b:#78350f;--pe:#ef4444;--pe-h:#dc2626;--pe-t:#fca5a5;--pe-s:#2a1215;--pe-b:#7f1d1d;--topo:linear-gradient(180deg,#111c33,#0b1220);--sombra:0 24px 48px -16px rgba(0,0,0,.75);color-scheme:dark}
+.cartao{width:560px;max-width:100%;max-height:calc(100vh - 90px);overflow:auto;background:var(--fundo);border:1px solid var(--borda);border-radius:14px;box-shadow:var(--sombra)}
+.topo{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:6px;padding:9px 10px 9px 14px;background:var(--topo);color:#f8fafc;border-radius:13px 13px 0 0}
+.topo div{flex:1;line-height:1.2}
+.topo b{display:block;font-size:13.5px}
+.topo span{font-size:11px;color:#94a3b8}
+.topo button{min-width:28px;height:28px;border:0;border-radius:8px;background:none;color:#cbd5e1;cursor:pointer}
+.topo button:hover{background:rgba(255,255,255,.1);color:#fff}
+.corpo{padding:12px;display:grid;gap:10px}
+.sup{background:var(--sup);border:1px solid var(--borda);border-radius:12px;padding:10px 12px}
+.sup>summary{cursor:pointer;font-weight:650}
+.criterio{margin:8px 0 0;display:grid;gap:8px}
+.criterio dt{font-weight:650}
+.criterio dd{margin:1px 0 0;font-size:12px;color:var(--txt2)}
+.status{padding:9px 12px;background:var(--pri-s);border:1px solid var(--pri-b);border-radius:10px;font-size:12.5px;white-space:pre-wrap}
+.acoes{display:grid;grid-template-columns:1fr 1fr;gap:9px 6px}
+.bt{padding:8px 10px;border:1px solid var(--borda2);border-radius:8px;background:var(--sup);color:var(--txt);font-size:12.5px;font-weight:600;line-height:1.2;cursor:pointer}
+.bt:hover{background:var(--sup2);border-color:var(--txt3)}
+.bt:disabled{opacity:.55;cursor:default}
+.bt-pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.bt-pri:hover{background:var(--pri-h);border-color:var(--pri-h)}
+.bt-perigo{grid-column:1/-1;padding:9px 12px;font-size:13px;background:var(--pe);border-color:var(--pe);color:#fff}
+.bt-perigo:hover{background:var(--pe-h);border-color:var(--pe-h)}
+.acoes label{grid-column:1/-1;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--txt2);cursor:pointer}
+.aux{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding-top:9px;border-top:1px solid var(--borda)}
+.aux .bt{padding:6px 10px;font-size:12px;color:var(--txt2)}
+.aux .bt:last-child{margin-left:auto;color:var(--pe-t)}
+.cab-lista{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cab-lista b{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--txt3);margin-right:4px}
+.chip{display:inline-flex;padding:2px 8px;border:1px solid var(--borda2);border-radius:99px;font-size:11px;font-weight:650;white-space:nowrap;background:var(--sup);color:var(--txt2)}
+.ok{color:var(--ok);background:var(--ok-s);border-color:var(--ok-b)}
+.alerta{color:var(--al);background:var(--al-s);border-color:var(--al-b)}
+.perigo{color:var(--pe-t);background:var(--pe-s);border-color:var(--pe-b)}
+.pri{color:var(--pri-t);background:var(--pri-s);border-color:var(--pri-b)}
+.itens{display:grid;gap:8px}
+.item{display:grid;gap:7px;padding:10px 12px;background:var(--sup);border:1px solid var(--borda);border-radius:12px}
+.item.encerrado{opacity:.82}
+.item-cab{display:flex;align-items:flex-start;gap:9px}
+.item-cab input{margin:3px 0 0;width:15px;height:15px;accent-color:var(--pri)}
+.item-cab>div{flex:1;min-width:0}
+.item-cab>div b{display:block}
+.fraco{font-size:11.5px;color:var(--txt3)}
+.lado{display:grid;justify-items:end;gap:4px}
+.item select{padding:7px 9px;border:1px solid var(--borda2);border-radius:8px;background:var(--campo);color:var(--txt);font-size:12.5px}
+.item select.tab{width:100%}
+.linha{display:flex;gap:8px;font-size:12.5px}
+.linha span:first-child{flex:none;width:84px;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.03em;color:var(--txt3)}
+.er{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 9px;border:1px solid var(--borda);border-radius:9px;background:var(--sup2);font-size:12px;color:var(--txt2)}
+.aviso{padding:6px 9px;border:1px solid var(--borda);border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+.aviso.perigo{border-color:var(--pe-b);font-weight:600}
+.sem{padding:14px;text-align:center;border:1px dashed var(--borda2);border-radius:12px;font-size:12px;color:var(--txt3)}
+dialog{width:min(480px,calc(100vw - 32px));padding:20px;border:1px solid #c3c9d1;border-radius:12px;color:#1f2933}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+dialog p{margin:0 0 16px;white-space:pre-wrap}
+dialog .respostas{display:flex;justify-content:flex-end;gap:8px}
+dialog button{padding:8px 16px;border:1px solid #9aa3af;border-radius:8px;background:#fff;color:inherit;cursor:pointer}
+dialog button[value=sim]{background:#1f2933;border-color:#1f2933;color:#fff}
+
+@media(max-width:1100px){
+  /* janela estreita: uma coluna, na ordem do teste (roteiro, conversa, painel, planilha) */
+  body{display:flex;flex-direction:column;gap:12px;height:auto;padding-bottom:12px}
+  .direita{display:contents}
+  .bloco{margin:0 12px}
+  #painel{position:static;margin:0 12px}
+  .planilha,.instrucao{order:2}
+  #painel{order:1}
+  .cartao{width:100%;max-height:none}
+  .topo{position:static}
+}
+@media(prefers-reduced-motion:no-preference){.bt,.topo button{transition:background-color .2s,border-color .2s}}
+</style>
+</head>
+<body>
+<div class="controle">
+  <strong>Protótipo, dados fictícios: nada é encerrado de verdade</strong>
+  <label>Categorias no RD <select id="cenario">
+    <option value="certo">As 7 já cadastradas (e as antigas ainda ativas)</option>
+    <option value="nome">Uma das 7 com o nome diferente</option>
+    <option value="hoje">Como está hoje: só as 18 antigas</option>
+  </select></label>
+  <button id="recomecar">Recomeçar o teste</button>
+</div>
+
+<div class="direita">
+  <details class="bloco" open><summary>O que testar</summary><ol>
+    <li>Clique em <b>1. Analisar conversas vencidas</b> e veja a tabulação sugerida em cada conversa.</li>
+    <li>No <b>Contato 03</b>, a sugestão está errada de propósito. Abra a conversa na lista <b>Meus atendimentos</b>, leia e corrija no painel.</li>
+    <li>Desmarque uma conversa que você não encerraria.</li>
+    <li>Clique em <b>2. Encerrar marcados</b> e confira o resumo por tabulação antes de confirmar.</li>
+    <li>Clique em <b>Copiar linhas da planilha</b> e confira a coluna L.</li>
+    <li>Recomece com as outras opções de <b>Categorias no RD</b>, para ver o erro quando o nome não existe lá.</li>
+  </ol></details>
+  <section class="bloco rd" aria-label="RD simulado">
+    <div class="lista"><h2>Meus atendimentos</h2><ul id="lista"></ul></div>
+    <div><h2 id="t-conversa"></h2><div class="mensagens" id="mensagens"></div><p class="nota" id="nota"></p></div>
+    <div class="rd-fundo" id="rd-fundo" hidden><div class="rd-janela" role="group" aria-label="Janela do RD simulada"><h3>Encerrar atendimento (RD simulado)</h3><div class="rd-opcoes" id="rd-opcoes" role="listbox" aria-label="Categoria"></div><div class="rd-pe" id="rd-pe"></div></div></div>
+  </section>
+  <section class="bloco planilha" aria-labelledby="t-planilha"><h2 id="t-planilha">Planilha de encerramento (simulada)</h2><div id="planilha"></div></section>
+  <details class="bloco instrucao"><summary>Texto que a IA vai receber sobre as tabulações</summary><pre id="instrucao"></pre></details>
+</div>
+
+<div id="painel"></div>
+<dialog id="pergunta" aria-labelledby="pergunta-txt"><p id="pergunta-txt"></p><div class="respostas"><button value="nao">Cancelar</button><button value="sim">OK</button></div></dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= PROPOSTA: as 7 tabulações (o que for aprovado aqui vai para o script) ================= */
+  const P = 'PaymobiFin - ';
+  const TABULACOES = [
+    { nome: P + 'Boleto e pagamento', entra: 'pedido de boleto ou 2ª via, informação ou confirmação de pagamento e reversão de parcela.',
+      antigas: ['Informações de Pagamento', 'Segunda via de boleto', 'Pagamentos', 'Reversão de Parcela', 'Migração de Boleto Bradesco'] },
+    { nome: P + 'Desbloqueio do aparelho', entra: 'o cliente quer o aparelho liberado, mesmo que também informe um pagamento.',
+      antigas: ['Desbloqueio do aparelho por pagamento'] },
+    { nome: P + 'Negociação e acordo', entra: 'negociação de parcela ou contrato, acordo e mudança da data de vencimento.',
+      antigas: ['Negociação de parcela/contrato', 'Alteração Data de Vencimento de Parcela'] },
+    { nome: P + 'Sem interação', entra: 'o cliente não respondeu, só recebeu mensagens automáticas ou parou antes de dizer o que queria.',
+      antigas: ['Encerrado por Inatividade'] },
+    { nome: P + 'Dúvidas e reclamações', entra: 'dúvida, reclamação, 2ª via do contrato e pedido que não é da PaymobiFin.',
+      antigas: ['Dúvidas e esclarecimentos', 'Segunda via de contrato', 'Solicitação Indevida'] },
+    { nome: P + 'Antecipação e quitação', entra: 'o cliente quer adiantar parcelas ou quitar o contrato, mesmo que peça o boleto para isso.',
+      antigas: ['Antecipação de parcela', 'Quitação de Contrato'] },
+    { nome: P + 'Cancelamento, devolução e loja', entra: 'cancelamento, devolução, roubo, cliente encaminhado para a loja e venda com erro da loja.',
+      antigas: ['Cancelamento', 'Encaminhado para Loja', 'Roubo', 'venda realizada com erro de loja'] },
+  ];
+  const NOMES = TABULACOES.map(t => t.nome), ANTIGAS = TABULACOES.flatMap(t => t.antigas.map(a => P + a)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const norm = t => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // análise guardada com o nome antigo: passa para o novo; nome desconhecido fica como está
+  const converter = nome => (TABULACOES.find(t => [t.nome, ...t.antigas.map(a => P + a)].some(x => norm(x) === norm(nome))) || { nome }).nome;
+  const INSTRUCAO = ['tabulacao: exatamente uma destas categorias, escrita igual:', ...TABULACOES.map(t => '"' + t.nome + '": ' + t.entra),
+    'Escolha pelo assunto principal do pedido, mesmo que ele não tenha sido resolvido.', 'Lojista também é classificado pelo assunto. Falar com uma loja não basta para usar "' + NOMES[6] + '".'].join('\n');
+
+  /* ================= DADOS FICTÍCIOS ================= */
+  const dia = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('pt-BR'); };
+  const [T_BOLETO, T_DESBL, T_NEG, T_SEM, T_DUV, T_ANT, T_CANC] = NOMES;
+  // [antiga, sugestão da IA, solicitação, observação, mensagens (c: cliente, n: equipe, s: automática), extra]
+  const CONVERSAS = [
+    ['Segunda via de boleto', T_BOLETO, '2ª via de boleto', 'Boleto enviado', ['c:Bom dia, perdi o boleto deste mês. Pode mandar de novo?', 'n:Bom dia! Segue o boleto atualizado.']],
+    ['Informações de Pagamento', T_BOLETO, 'Informou pagamento', 'N/A', ['c:Oi, já paguei a parcela de hoje.', 'n:Obrigado! O pagamento é confirmado em até 1 dia útil.']],
+    ['Desbloqueio do aparelho por pagamento', T_BOLETO, 'Desbloqueio por pagamento', 'Comprovante recebido', ['c:Paguei ontem e o celular continua bloqueado.', 'c:Preciso dele liberado para trabalhar.', 'n:Vou verificar a liberação do aparelho.'], { errada: true }],
+    ['Desbloqueio do aparelho por pagamento', T_DESBL, 'Desbloqueio por pagamento', 'N/A', ['c:Boa tarde, quando desbloqueia o aparelho?', 'n:Boa tarde! O desbloqueio acontece depois da confirmação do pagamento.'], { parada: true }],
+    ['Negociação de parcela/contrato', T_NEG, 'Negociação', 'Pediu uma entrada menor', ['c:Estou com 3 parcelas atrasadas, dá para negociar?', 'n:Dá sim. Vou simular um acordo.']],
+    ['Alteração Data de Vencimento de Parcela', T_NEG, 'Mudança de vencimento', 'N/A', ['c:Quero mudar o vencimento do dia 5 para o dia 15.', 'n:Vou verificar as datas possíveis.']],
+    ['Encerrado por Inatividade', T_SEM, 'N/A', 'N/A', ['s:Lembrete: sua parcela vence amanhã.', 's:Lembrete: sua parcela venceu hoje.'], { semER: true }],
+    ['Dúvidas e esclarecimentos', T_DUV, 'Dúvida sobre o aplicativo', 'Informado sobre o App', ['c:Como vejo minhas parcelas pelo aplicativo?', 'n:Na tela inicial, toque em Parcelas.'], { parada: true }],
+    ['Dúvidas e esclarecimentos', T_DUV, 'Reclamação de cobrança', 'N/A', ['c:Recebo mensagem de cobrança todo dia, mesmo com a parcela paga.', 'n:Vou registrar a reclamação e verificar.']],
+    ['Quitação de Contrato', T_ANT, 'Quitação do contrato', 'N/A', ['c:Quero quitar tudo. Me manda o boleto com o valor total?', 'n:Vou calcular o valor para quitação.']],
+    ['Cancelamento', T_CANC, 'Devolução do aparelho', 'N/A', ['c:Comprei há dois dias e quero devolver o aparelho.', 'n:A devolução é feita na loja. Vou explicar o processo.']],
+    ['venda realizada com erro de loja', T_CANC, 'Venda com erro', 'N/A', ['c:Aqui é da loja. Fizemos a venda com o plano errado.', 'n:Vou verificar como corrigir a proposta.'], { tipo: 'Lojista' }],
+    ['Segunda via de boleto', T_BOLETO, '2ª via de boleto', 'N/A', ['c:Aqui é da loja. Meu cliente precisa da 2ª via do boleto.', 'n:Claro, segue o boleto.'], { tipo: 'Lojista' }],
+    ['Solicitação Indevida', T_DUV, 'Pedido de outra empresa', 'N/A', ['c:Quero trocar o plano da minha linha de telefone.', 'n:Esse pedido é com a sua operadora.'], { semER: true }],
+    ['Segunda via de boleto', T_BOLETO, '2ª via de boleto', 'N/A', ['c:Pode mandar o boleto da próxima parcela?', 'n:Segue o boleto.'], { ontem: true }],
+    ['Segunda via de contrato', T_DUV, '2ª via do contrato', 'N/A', ['c:Preciso de uma cópia do meu contrato.', 'n:Vou enviar por aqui.'], { aberta: true }],
+  ].map(([antiga, ia, solicitacao, observacoes, msgs, extra], i) => {
+    const n = String(i + 1).padStart(2, '0');
+    return { nome: 'Contato ' + n, antiga: P + antiga, ia, solicitacao, observacoes, msgs, telefone: '(00) 90000-00' + n, proposta: '0001' + n, tipo: 'Cliente', data: dia(extra && extra.aberta ? 0 : 2), horario: String(8 + i % 10).padStart(2, '0') + ':' + String(i * 7 % 60).padStart(2, '0'), ...extra };
+  });
+
+  /* ================= APOIO ================= */
+  const $ = s => document.querySelector(s);
+  const el = (tag, classe, txt) => { const e = document.createElement(tag); if (classe) e.className = classe; if (txt != null) e.textContent = txt; return e; };
+  const esperar = ms => new Promise(r => setTimeout(r, ms));
+  // a resposta vem do clique (Esc = Cancelar), e não do aviso de janela fechada, que pode chegar atrasado
+  const perguntar = txt => new Promise(r => {
+    const d = $('#pergunta'), fim = sim => { d.close(); r(sim); };
+    $('#pergunta-txt').textContent = txt; d.oncancel = e => { e.preventDefault(); fim(false); };
+    d.querySelectorAll('button').forEach(b => { b.onclick = () => fim(b.value === 'sim'); }); d.showModal();
+  });
+  const RITMO = { analisar: 220, janela: 380 };   // ms
+
+  let analises, linhas, naLista, aberta, rodando = false, parar = false, colado, paradas = true;
+  const analise = nome => analises.find(a => a.nome === nome);
+  const reg = c => ({ nome: c.nome, telefone: c.telefone, data: c.data, horario: c.horario, tipo: c.tipo, tabulacao: c.ia, solicitacao: c.solicitacao, observacoes: c.observacoes, proposta: c.semER ? '' : c.proposta, motivo: c.parada ? '⏱ parada há 2 dias' : c.aberta ? '✋ escolhida' : '🔒 cadeado', dia: dia(0), marcado: true });
+
+  /* ================= PAINEL ================= */
+  const painel = $('#painel'), ui = {};
+  (function montar() {
+    const cartao = el('div', 'cartao'), topo = el('div', 'topo'), titulo = el('div'), corpo = el('div', 'corpo');
+    titulo.append(el('b', '', 'PaymobiFin · Encerramento com IA'), el('span', '', 'RD Atendimento · tabulação e planilha'));
+    const tema = el('button', '', '☀'), fechar = el('button', '', '✕'), abrir = el('button', 'bt bt-pri', '🔒 Encerrar com IA');
+    tema.setAttribute('aria-label', 'Trocar entre modo claro e escuro'); fechar.setAttribute('aria-label', 'Fechar o painel');
+    tema.onclick = () => { tema.textContent = painel.classList.toggle('escuro') ? '☾' : '☀'; };
+    fechar.onclick = () => { cartao.hidden = true; abrir.hidden = false; abrir.focus(); };
+    abrir.onclick = () => { cartao.hidden = false; abrir.hidden = true; }; abrir.hidden = true;
+    topo.append(titulo, tema, fechar);
+    // novo: o critério de cada tabulação, igual para toda a equipe (é o mesmo texto que vai para a IA)
+    const crit = el('details', 'sup'), dl = el('dl', 'criterio');
+    crit.append(el('summary', '', 'O que entra em cada tabulação'), dl);
+    TABULACOES.forEach(t => dl.append(el('dt', '', t.nome.replace(P, '')), el('dd', '', t.entra[0].toUpperCase() + t.entra.slice(1)), el('dd', '', 'Antes: ' + t.antigas.join('; ') + '.')));
+    ui.status = el('div', 'status'); ui.status.setAttribute('role', 'status');
+    const acoes = el('div', 'sup acoes'), aux = el('div', 'aux'), op = el('label'), chk = el('input');
+    const bt = (nome, classe, txt, fn) => { const b = ui[nome] = el('button', 'bt ' + classe, txt); b.onclick = fn; return b; };
+    chk.type = 'checkbox'; chk.checked = true; chk.onchange = () => { paradas = chk.checked; contar(); };
+    op.append(chk, el('span', '', 'Incluir conversas sem cadeado paradas há mais de 24 h (pela data da última mensagem na lista)'));
+    aux.append(bt('copiar', '', 'Copiar linhas da planilha', copiar), bt('parar', '', 'Parar', () => { parar = true; if (rodando) status('Parando depois da conversa atual...'); }), bt('limpar', '', 'Limpar lista', limpar));
+    acoes.append(bt('analisar', 'bt-pri', '1. Analisar conversas vencidas', analisar), bt('aberta', '', '+ Analisar a conversa aberta', analisarAberta), bt('encerrar', 'bt-perigo', '2. Encerrar marcados', encerrar), op, aux);
+    ui.cab = el('div', 'cab-lista'); ui.itens = el('div', 'itens');
+    corpo.append(crit, ui.status, acoes, ui.cab, ui.itens); cartao.append(topo, corpo); painel.append(cartao, abrir);
+  })();
+  function status(t) { ui.status.textContent = t; }
+  function ocupar(sim) { rodando = sim; parar = false; [ui.analisar, ui.aberta, ui.encerrar, ui.copiar, ui.limpar, $('#cenario'), $('#recomecar')].forEach(b => { b.disabled = sim; }); desenhar(); }
+  const vencidas = () => CONVERSAS.filter(c => naLista.has(c.nome) && !c.aberta && (paradas || !c.parada));
+  function contar() {
+    const v = vencidas(), sem = v.filter(c => c.parada).length;
+    status(v.length + ' atendimento(s) vencido(s) em "Meus atendimentos": ' + (v.length - sem) + ' com cadeado' + (paradas ? ' e ' + sem + ' sem cadeado parado(s) há mais de 24 h.' : ' (as paradas sem cadeado estão desligadas).'));
+  }
+
+  function situacao(a) {
+    if (a.encerrado) return ['ok', 'Encerrado'];
+    if (a.erro) return ['perigo', 'Não encerrado'];
+    return a.proposta ? ['ok', 'Analisado · dados conferidos'] : ['alerta', 'Revise antes de encerrar'];
+  }
+  function desenhar() {
+    ui.cab.replaceChildren(el('b', '', 'Conversas analisadas')); ui.itens.replaceChildren();
+    const n = f => analises.filter(f).length, chip = (q, c, um, varios) => { if (q) ui.cab.append(el('span', 'chip ' + c, q + ' ' + (q === 1 ? um : varios))); };
+    chip(analises.length, '', 'analisada', 'analisadas'); chip(n(a => a.marcado && !a.encerrado), 'pri', 'marcada', 'marcadas'); chip(n(a => a.encerrado), 'ok', 'encerrada', 'encerradas'); chip(n(a => a.erro && !a.encerrado), 'perigo', 'com erro', 'com erro');
+    if (!analises.length) ui.itens.append(el('div', 'sem', 'Nenhuma conversa na lista. Clique em "1. Analisar".'));
+    analises.forEach(a => {
+      if (a.encerrado && a.dia !== dia(0)) return ui.itens.append(el('div', 'fraco', '✓ ' + a.nome + ' · encerrada em ' + a.dia + ' · ' + a.tabulacao));
+      const [cor, txt] = situacao(a), item = el('article', 'item' + (a.encerrado ? ' encerrado' : '')), cab = el('div', 'item-cab'), marca = el('input'), quem = el('div'), lado = el('div', 'lado');
+      item.dataset.nome = a.nome;
+      marca.type = 'checkbox'; marca.checked = a.marcado && !a.encerrado; marca.disabled = !!a.encerrado || rodando; marca.setAttribute('aria-label', 'Encerrar ' + a.nome);
+      marca.onchange = () => { a.marcado = marca.checked; desenhar(); foco(a.nome, 'input'); };
+      quem.append(el('b', '', a.nome), el('span', 'fraco', a.telefone + ' · chamou em ' + a.data + ' às ' + a.horario + (a.dia !== dia(0) ? ' · analisada em ' + a.dia : '')));
+      lado.append(el('span', 'chip ' + cor, txt), el('span', 'fraco', a.motivo)); cab.append(marca, quem, lado);
+      const lista = (classe, ops, v, rot, fn) => { const s = el('select', classe); ops.forEach(o => s.append(new Option(o, o))); s.value = v; s.disabled = !!a.encerrado || rodando; s.setAttribute('aria-label', rot + ' de ' + a.nome); s.onchange = () => fn(s.value); return s; };
+      const tab = lista('tab', NOMES, a.tabulacao, 'Tabulação', v => { a.tabulacao = v; abrirConversa(a.nome); });
+      const tipo = el('div'); tipo.append(lista('', ['Cliente', 'Lojista'], a.tipo, 'Tipo', v => { a.tipo = v; }));
+      const info = (r, v) => { const l = el('div', 'linha'); l.append(el('span', '', r), el('span', '', v)); return l; };
+      const er = el('div', 'er'); er.append(el('span', 'chip ' + (a.proposta ? 'ok' : ''), a.proposta ? '✓ Confirmado no ER' : '— Sem dados do ER'), el('span', '', 'Proposta ' + (a.proposta || 'N/A')));
+      item.append(cab, tab, tipo, info('Solicitação', a.solicitacao)); if (a.observacoes !== 'N/A') item.append(info('Observação', a.observacoes)); item.append(er);
+      if (a.convertida) item.append(el('div', 'aviso', 'ℹ Análise de ' + a.dia + ' com o nome antigo "' + a.convertida + '": passou para a tabulação nova.'));
+      if (a.erro && !a.encerrado) item.append(el('div', 'aviso perigo', 'Não encerrado: ' + a.erro + ' (continua marcado: clique em "2. Encerrar marcados" para tentar de novo)'));
+      ui.itens.append(item);
+    });
+    const novas = linhas.filter(l => !l.copiada).length;
+    ui.copiar.textContent = 'Copiar linhas da planilha' + (novas ? ' (' + novas + (novas === 1 ? ' nova)' : ' novas)') : '');
+  }
+  const foco = (nome, s) => { const i = [...ui.itens.children].find(x => x.dataset.nome === nome); if (i) i.querySelector(s).focus(); };
+
+  /* ================= AÇÕES ================= */
+  async function analisar() {
+    const fila = vencidas().filter(c => !analise(c.nome));
+    if (!fila.length) return status('Nenhum atendimento vencido novo para analisar (os já analisados estão abaixo).');
+    ocupar(true);
+    let i = 0;
+    for (const c of fila) { if (parar) break; status('Analisando ' + ++i + ' de ' + fila.length + ': ' + c.nome + '...\nModelo: resposta simulada'); abrirConversa(c.nome); await esperar(RITMO.analisar); analises.push(reg(c)); desenhar(); }
+    const parou = parar; ocupar(false);
+    status((parou ? 'Análise interrompida. ' : 'Análise concluída. ') + analises.filter(a => !a.encerrado).length + ' prontos para encerrar, 0 com erro. Revise as categorias e clique em "2. Encerrar marcados".');
+  }
+  async function analisarAberta() {
+    const c = CONVERSAS.find(x => x.nome === aberta);
+    if (!c || !naLista.has(c.nome)) return status('Análise: abra no RD a conversa que quer encerrar (ela precisa estar na lista "Meus atendimentos") e clique de novo.');
+    const ja = analise(c.nome);
+    if (ja && ja.dia === dia(0)) return status('Análise da conversa aberta: esta conversa já está na lista, pronta para revisar e encerrar.');
+    ocupar(true); status('Analisando a conversa aberta: ' + c.nome + '...'); await esperar(RITMO.analisar);
+    analises = [...analises.filter(a => a.nome !== c.nome), { ...reg(c), motivo: '✋ escolhida' }]; ocupar(false);
+    status('Análise da conversa aberta: ' + c.nome + ' entrou na lista (marcada). Revise e clique em "2. Encerrar marcados".');
+  }
+
+  // o RD de mentira: a lista de categorias muda conforme o cenário escolhido no topo da página
+  const categoriasRD = () => { const v = $('#cenario').value; return v === 'hoje' ? ANTIGAS : [...NOMES.map(n => (v === 'nome' && n === T_ANT ? P + 'Antecipação/Quitação' : n)), ...ANTIGAS]; };
+  async function encerrarNoRD(categoria) {
+    const fundo = $('#rd-fundo'), ops = $('#rd-opcoes'), pe = $('#rd-pe');
+    ops.replaceChildren(...categoriasRD().map(c => { const o = el('div', '', c); o.setAttribute('role', 'option'); o.setAttribute('aria-selected', 'false'); return o; }));
+    pe.textContent = 'Procurando "' + categoria + '"...'; fundo.hidden = false; ops.scrollTop = 0; await esperar(RITMO.janela);
+    const op = [...ops.children].find(o => norm(o.textContent) === norm(categoria));   // a mesma regra do script: o nome inteiro tem que ser igual
+    if (op) { op.setAttribute('aria-selected', 'true'); ops.scrollTop = op.offsetTop - ops.offsetTop - 60; pe.textContent = 'Categoria escolhida. Confirmando...'; } else pe.textContent = 'Não existe na lista. Nada foi encerrado.';
+    await esperar(RITMO.janela); fundo.hidden = true;
+    if (!op) throw new Error('categoria não encontrada na lista do RD: ' + categoria);
+  }
+  async function encerrar() {
+    const alvo = analises.filter(a => a.marcado && !a.encerrado);
+    if (!alvo.length) return status('Nenhum atendimento marcado para encerrar.');
+    const resumo = {}; alvo.forEach(a => { resumo[a.tabulacao] = (resumo[a.tabulacao] || 0) + 1; });
+    if (!(await perguntar('Encerrar ' + alvo.length + ' atendimento(s)?\n\n' + Object.entries(resumo).map(([c, n]) => n + ' × ' + c).join('\n') + '\n\nNão dá para retomar um atendimento encerrado.'))) return;
+    ocupar(true);
+    let ok = 0, falhas = 0;
+    for (const a of alvo) {
+      if (parar) break;
+      status('Encerrando ' + (ok + falhas + 1) + ' de ' + alvo.length + ': ' + a.nome + '...'); abrirConversa(a.nome);
+      try {
+        await encerrarNoRD(a.tabulacao);
+        const er = v => (a.proposta ? v : 'N/A');
+        linhas.push({ copiada: false, cols: [a.telefone, a.data, 'N/A', a.solicitacao, a.proposta || 'N/A', er('Cliente Exemplo'), er('000.000.000-00'), er('Vendedor Exemplo'), er('Loja Exemplo'), 'RD', a.observacoes, a.tabulacao, a.horario, a.tipo] });
+        a.encerrado = true; a.dia = dia(0); delete a.erro; naLista.delete(a.nome); ok++;
+      } catch (e) { a.erro = e.message; falhas++; }
+      desenhar(); desenharLista();
+    }
+    ocupar(false);
+    status('Encerrados: ' + ok + (falhas ? ' · com erro: ' + falhas : '') + '. ' + (ok ? 'Clique em "Copiar linhas da planilha" e cole com Ctrl+Shift+V na planilha de encerramento.' : 'Confira se as tabulações estão cadastradas no RD com o mesmo nome.'));
+  }
+  async function copiar() {
+    if (!linhas.length) return status('Nenhuma linha guardada: nenhum atendimento encerrado por aqui desde o último "Limpar lista".');
+    const novas = linhas.filter(l => !l.copiada);
+    if (!novas.length) return status('Nada copiado: as linhas guardadas já tinham sido copiadas.');
+    let ok = true; try { await navigator.clipboard.writeText(novas.map(l => l.cols.join('\t')).join('\n')); } catch (_) { ok = false; }
+    novas.forEach(l => { l.copiada = true; colado.push(l.cols); }); desenhar(); desenharPlanilha();
+    status(novas.length + (ok ? ' linha(s) nova(s) copiada(s) (colunas A a N da planilha de encerramento). O resultado aparece na planilha simulada.' : ' linha(s) nova(s) na planilha simulada. O navegador não deixou copiar para colar fora desta página.'));
+  }
+  async function limpar() {
+    const n = linhas.filter(l => !l.copiada).length;
+    if (!(await perguntar('Limpar a lista de conversas analisadas e as linhas da planilha?' + (n ? '\n\nAtenção: ' + n + ' linha(s) de atendimentos encerrados ainda NÃO foram copiadas e vão ser perdidas. Clique em Cancelar e use "Copiar linhas da planilha" antes.' : '')))) return;
+    analises = []; linhas = []; desenhar(); contar();
+  }
+
+  /* ================= CENÁRIO ================= */
+  function abrirConversa(nome) {
+    aberta = nome;
+    const c = CONVERSAS.find(x => x.nome === nome), a = analise(nome), classe = { c: '', n: 'nos', s: 'sis' };
+    $('#t-conversa').textContent = c.nome + (naLista.has(nome) ? '' : ' (encerrada)');
+    $('#mensagens').replaceChildren(...c.msgs.map(m => el('p', classe[m[0]], m.slice(2))));
+    $('#nota').textContent = 'Só no protótipo. Nas categorias de hoje, seria: ' + c.antiga + '.' + (c.errada && a && !a.encerrado && a.tabulacao === c.ia ? ' A sugestão da IA nesta conversa está errada de propósito.' : '');
+    desenharLista();
+  }
+  function desenharLista() {
+    const rolagem = $('#lista').scrollTop;
+    $('#lista').replaceChildren(...CONVERSAS.filter(c => naLista.has(c.nome)).map(c => { const li = el('li'), b = el('button'); b.setAttribute('aria-pressed', String(c.nome === aberta)); b.append(el('span', '', c.nome), el('small', '', c.aberta ? 'hoje' : c.parada ? 'parada há 2 dias' : '🔒 janela fechada')); b.onclick = () => { if (!rodando) abrirConversa(c.nome); }; li.append(b); return li; }));
+    $('#lista').scrollTop = rolagem;
+  }
+  function desenharPlanilha() {
+    const cab = ['Telefone', 'Data Contato', 'Etiqueta', 'Solicitação', 'Proposta', 'Nome', 'CPF', 'Vendedor', 'Filial', 'Canal', 'Observação', 'Tabulação', 'Horário', 'Tipo'];
+    if (!colado.length) return $('#planilha').replaceChildren(el('p', 'vazio', 'As linhas copiadas aparecem aqui.'));
+    const t = el('table'), linha = (tag, cols) => { const tr = el('tr'); cols.forEach((c, i) => tr.append(el(tag, i === 11 ? 'col-l' : '', c))); return tr; }, rolar = el('div', 'rolar');
+    rolar.tabIndex = 0; rolar.setAttribute('role', 'region'); rolar.setAttribute('aria-label', 'Planilha simulada');
+    t.append(linha('th', cab.map((c, i) => String.fromCharCode(65 + i) + ' · ' + c)), ...colado.map(c => linha('td', c))); rolar.append(t);
+    // a coluna L é a que muda: já aparece na tela, sem precisar rolar
+    $('#planilha').replaceChildren(rolar); const l = t.querySelector('.col-l'); rolar.scrollLeft = l.offsetLeft - 40;
+  }
+  function recomecar() {
+    // o que ficou guardado de ontem, com os nomes antigos: uma análise ainda não encerrada (é convertida) e uma já encerrada (não muda)
+    const ontem = CONVERSAS.find(c => c.ontem);
+    analises = [{ ...reg(ontem), tabulacao: ontem.antiga, dia: dia(1) }, { nome: 'Contato 17', tabulacao: P + 'Pagamentos', dia: dia(1), encerrado: true }]
+      .map(a => (a.encerrado || NOMES.includes(a.tabulacao) ? a : { ...a, convertida: a.tabulacao, tabulacao: converter(a.tabulacao) }));
+    linhas = []; colado = []; naLista = new Set(CONVERSAS.map(c => c.nome));
+    desenhar(); abrirConversa('Contato 01'); desenharPlanilha(); contar();
+  }
+  $('#recomecar').onclick = recomecar; $('#cenario').onchange = recomecar;
+  $('#instrucao').textContent = INSTRUCAO;
+  recomecar();
+})();
+</script>
+</body>
+</html>

@@ -111,7 +111,7 @@ Atalho usado abaixo: `SPC` = `Biros.SPCBrasil.result.return_object.resultado`.
 | `qtd` | `QuantidadeRestritivos` dentro de `calculaRisco` (P1); reserva `quantidadeTotal` em `pendenciaFinanceira` | `fluxos_P1[0].RegrasDeNegocios.calculaRisco.QuantidadeRestritivos`; reserva `SPC.pendenciaFinanceira.resumo.quantidadeTotal` | `3` |
 | `val` | `ValorRestritivos` dentro de `calculaRisco`; reserva `valorTotal` em `pendenciaFinanceira` | `fluxos_P1[0].RegrasDeNegocios.calculaRisco.ValorRestritivos`; reserva `SPC.pendenciaFinanceira.resumo.valorTotal` | `2063.12` |
 | `score` | `valorScore` / `score` / `quantidadeTotal` dentro de `scoreCadastroPositivo`; reserva `(score=N)` na mensagem | `SPC.scoreCadastroPositivo.detalheScoreCadastroPositivo[0].score`; reserva `SPC.scoreCadastroPositivo.resumo.quantidadeTotal` | `478` |
-| `consultas` | `quantidadeTotal` dentro de `consultaRealizada` (P2 primeiro) | `fluxos_P2[0]` → `SPC.consultaRealizada.resumo.quantidadeTotal` (reserva: P1) | `0` |
+| `consultas` | `quantidadeTotal` dentro de `consultaRealizada` (P1) | `fluxos_P1[0]` → `SPC.consultaRealizada.resumo.quantidadeTotal` | `0` |
 | `cpf` | Nó `Cpf` (11 dígitos) | `fluxos_P1[0].Cpf` | `00000000000` |
 | `reprov` | Texto da página: `(Pn) Reprovar: ... (atual=...)` | Itens de `data["Resumo proposta"].motivoStatus` (e `MotivoStatus` de cada fluxo) que contêm `Reprovar:` | `(P1) Reprovar: renda inferior ... (atual=R$1300)` |
 | `rendaBiro` | Nó `RendaCalculo` | `fluxos_P1[0].RegrasDeNegocios.validaRendavalores.RendaCalculo` | `5000` |
@@ -135,7 +135,7 @@ Diferenças em relação a uma proposta que passou pelos dois fluxos:
 
 Conclusões para o leitor:
 - Regras de negócio podem vir `null`: tratar `null` como "não calculado" e usar a reserva, nunca como zero.
-- `consultas` usa P2 quando existe e P1 quando não existe, como o código já faz.
+- **P1 e P2 são os dois processos de análise da proposta:** o P1 é a análise de crédito (score, restritivos, consultas, renda) e o P2 confere documentos e contato, só depois do cadastro completo. `consultas` sai do P1, a mesma análise do score e dos restritivos.
 - `score` também está em `RegrasDeNegocios.classificacaoRiscoDeCredito.valorScore` (texto). É o `valorScore` que o código atual procura primeiro.
 - `reprov`: juntar os itens de `motivoStatus` que contêm `Reprovar:` com ` ¦ `, como o código atual.
 
@@ -170,7 +170,7 @@ Nos dois casos não há requisição entre domínios, então não é preciso `@c
 
 ## Rotas do ER
 
-### Onde cada rota é usada (código v13.29.0)
+### Onde cada rota é usada
 
 Função = onde a rota aparece (pode ser uma função interna).
 
@@ -178,9 +178,12 @@ Função = onde a rota aparece (pode ser uma função interna).
 |---|---|---|---|
 | `/MesaCredito/MesaCreditoLista` | HTML | `erGuardarBase`, `erMesa` (também pelo painel Parcela Já, `rnDadosBuscar`), busca (`pg`), `bsMesa` (também pela lista PEFIN) | Base / RD / Busca / PEFIN |
 | `/MesaCredito/MesaAnaliseCliente` | HTML | `buscarDetalhe`, `dadosCliente`, `erCadastro` (também pelo painel Parcela Já), `pfMontar` (cadastro e endereço) | Diário / Aba Cliente / RD / PEFIN |
-| `/MesaCredito/MesaAnaliseProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor`, `rnDadosDetalhe` | Diário / RD |
-| `/MesaCredito/DetalheProposta` | HTML | `telExtrair` (`DETALHES`), `erVendedor` | Diário / RD |
-| `/MesaCredito/MesaAnaliseMobFacil` | HTML (iframe do motor) | `coletarEtapas` | Coleta |
+| `/MesaCredito/MesaAnaliseProposta` | HTML | `buscarDetalhe` (`DETALHES`), `anLerPagina`, `erVendedor`, `rnDadosDetalhe` | Relatórios / Analisar proposta / RD |
+| `/MesaCredito/DetalheProposta` | HTML | `buscarDetalhe` (`DETALHES`), `erVendedor`, `rnDadosDetalhe` | Relatórios / RD |
+| `/MesaCredito/MesaAnaliseMobFacil` | HTML (iframe do motor) | `coletarEtapas`, `anLerMotor` | Coleta / Analisar proposta |
+| `/MesaCredito/MesaAnaliseHistorico` | HTML | `ibEfetivacao` (data da efetivação), `anHistorico` (inclusão, quem aprovou, efetivação) | Impeditivos BMP / Analisar proposta |
+| `/FilaPropostas/DetalhePropostaAnalise` | HTML | `itensAnalise` (itens da análise da proposta) | Coleta / Analisar proposta |
+| `/FilaPropostas/DetalhePropostaFormalizacao` | HTML | `anPontoAtendimento` | Analisar proposta |
 | `/FilaPendencias/FilaPendenciasLista` | HTML | `pdLista` | Pendências |
 | `/FilaPendencias/DetalheCompra` | HTML | `pdDetalhe` | Pendências |
 | `/FilaPropostas/FilaPropostasLista` | HTML | `erFilaLista` (CCBs: leitura e pesquisa direta, todas as situações, desde 12/2026), `ibLista`, `anFila` | CCBs / Impeditivos BMP / Análise em massa |
@@ -192,7 +195,7 @@ Função = onde a rota aparece (pode ser uma função interna).
 | `/CentralAtendimento/CentralInicio` | HTML | `cacAbrir` | CAC |
 | `/CentralAtendimento/CentralCompras` | HTML | `cacAbrir`, `pfCac`, `rnDadosParcelas` | CAC / PEFIN / RD |
 | `/CentralAtendimento/DetalheCompra` | HTML | `cacAbrir`, `pfCac`, `rnDadosParcelas` | CAC / PEFIN / RD |
-| `/FilaPropostas/FilaPropostasLista` (direto, `erFilaReq`; até a v13.54.0 pelo modelo aprendido `filaReqModelo`) | HTML | `bsFila` | Busca |
+| `/FilaPropostas/FilaPropostasLista` (direto, `erFilaReq`) | HTML | `bsFila` | Busca |
 
 **Dependências da tela ao vivo:** árvore React do motor MobFacil (`arvoreReact`, `listaReact`, cliques), `PAGINA.eval` nos CCBs, login/troca de conta, navegação automática, "Ler da tela".
 

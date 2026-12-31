@@ -246,7 +246,9 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
     }));
 
     test('sem atraso, paga no meio e saldo parcial', () => com({ clientes: com1(contrato('70001', { pagas: 4 }), contrato('70002', { pagas: 2, parciais: [4000], valor: 128450 })) }, async p => {
-      await ficha(p); await ver(p); await p.vejo('Em dia');
+      // os dois têm a data da proposta: abre o mais atrasado e pede para conferir
+      await ficha(p); await ver(p); await p.vejo('Em atraso'); await p.vejo('Há mais de um contrato com a data desta proposta.');
+      await p.na(() => teste.digitar('#rn-contrato', '0')); await p.vejo('Em dia');
       assert.equal(await resumo(p), 'Valor da parcela R$ 100,00 Parcelas em atraso 0 Dias de atraso 0 Vencimento mais antigo —');
       await p.vejo('O cliente tem 2 contratos. Confira qual está em negociação.');
       assert.deepEqual(await p.na(() => [...teste.um('#rn-contrato').options].map(o => o.text)), ['70001, de 10/08/2026, 12 parcelas', '70002, de 10/08/2026, 12 parcelas']);
@@ -256,6 +258,14 @@ describe('painel no RD, em página simulada', { skip: !navegador && 'sem Chrome 
       assert.deepEqual(l.map(x => [x[0], x[2], x[4]]), [['1', '1.284,50', '1.284,50'], ['2', '1.284,50', '1.284,50'], ['3', '1.284,50', '40,00'], ['4', '1.284,50', '—Sem pagamento']]);
       assert.equal((await cac(p)).filter(r => r === 'BuscaCartao').length, 1);   // trocar de contrato não consulta de novo
     }));
+
+    test('vários contratos: abre o da proposta da ficha; outro de data diferente avisa', () => com({ clientes: com1(contrato('70002', { data: '05/01/2025', valor: 128450, mesesAtras: 9 }), contrato('70001', { pagas: 4 })) }, async p => {
+      await ficha(p); await ver(p); await p.vejo('Em dia');
+      assert.deepEqual(await p.na(() => [teste.valor('#rn-contrato'), teste.texto().includes('pode não ser o da proposta')]), ['1', false]);
+      await p.na(() => teste.digitar('#rn-contrato', '0')); await p.vejo('Este contrato pode não ser o da proposta');
+      await p.vejo('O contrato 70002 é de 05/01/2025 e a proposta 10101 é de 10/08/2026');
+    }));
+    test('um contrato só, de outra data: também avisa', () => com({ clientes: com1(contrato('70002', { data: '05/01/2025' })) }, async p => { await ficha(p); await ver(p); await p.vejo('Este contrato pode não ser o da proposta'); }));
 
     test('tabela ausente: avisa e não estima', () => com({ clientes: com1(contrato('70001', { semTabela: true })) }, async p => {
       await ficha(p); await ver(p); await p.vejo('O ER não trouxe a lista de parcelas');

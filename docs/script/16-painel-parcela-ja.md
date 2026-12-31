@@ -49,6 +49,8 @@ Arrastar pelo topo ou com as setas, redimensionar pelas bordas, minimizar e reab
 | Só a proposta citada | Sugere a proposta |
 | A pessoa já digitou | Não troca o que foi digitado |
 | Telefone fora do padrão (DDD + número) | Mostra e pede para conferir |
+| Conversa aberta que não está na lista do RD (busca ou filtro) e sem nome no topo | Vale o telefone. Se ela voltar para a lista, o telefone e as mensagens dela continuam aceitos |
+| Ficha aberta e a pessoa troca de conversa | O acordo iniciado por essa ficha é da conversa em que ela foi aberta, não da que está na tela |
 
 O telefone só preenche o “Número Contato”. **Nunca é usado para buscar.**
 
@@ -116,7 +118,7 @@ CentralPesquisaCliente → BuscaCartao (abre o protocolo) → CentralCompras →
 - Não usa a Posição Geral, que é POST.
 - **Trocou de conversa no meio:** a sequência para. Se ainda não tinha chegado ao `BuscaCartao`, nenhum protocolo é aberto.
 - **CPF com mais de uma conta:** a pessoa escolhe qual abrir, um protocolo por conta.
-- **Mais de um contrato:** mostra o primeiro e um seletor com número, data e quantidade de parcelas. Nunca troca sozinho. O painel do ER escolhe o mais atrasado; este, não.
+- **Mais de um contrato:** mostra o que corresponde à proposta aberta (pelo número ou pela data, `cacContratoDaProposta`) e um seletor com número, data e quantidade de parcelas. Nunca troca sozinho. Se nenhum bater com a data da proposta, avisa, mesmo com um contrato só.
 - Contrato de outro CPF fica de fora, com aviso.
 - O resumo usa `cacCalcular` e a lista usa `cacParcelas`, os mesmos do painel do ER.
 - Sem a tabela de parcelas: aviso, sem estimar.
@@ -144,7 +146,7 @@ Cada aviso é provocado em um teste de `tests/painel-rd-pagina.test.mjs`.
 
 Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedido, Simulador, Liberado, Mensagens, Parcelas e Planilha. No Fôlego, Simulador e Liberado não se aplicam. As regras estão na [especificação](../painel-rd/especificacao.md); o fluxo, em [15-fluxo-renegociacao](./15-fluxo-renegociacao.md).
 
-- **Valores do ER são sugestão:** todos os campos são editáveis, e o Pedido mostra o aviso do contrato original.
+- **Valores do ER são sugestão:** os valores e as datas do acordo são editáveis, e o Pedido mostra o aviso do contrato original. São só de leitura os dados que vieram do ER e identificam o cliente e o contrato, o FPD calculado pelas parcelas e o restante do Fôlego, que é uma conta. O telefone corrigido na ficha chega ao acordo já iniciado, e o corrigido no acordo volta para a ficha.
 - **O que o cliente pediu começa em branco:** valor, quantidade e entrada. A pessoa digita ou clica em [“Preencher pela conversa”](#preencher-pela-conversa).
 - **Liberado não herda** valor, quantidade nem entrada do pedido. Só as datas seguem a regra do limite, até serem alteradas. Pela conversa, só entra o que a equipe respondeu.
 - **Limite de dias para a entrada:** 20, em Configurações. Só em memória (D8 pendente).
@@ -155,8 +157,11 @@ Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedi
 - **Plano:** cada parcela é um resumo que abre os campos. Com valor inválido ou sem data, vem aberta.
 - **Data renegociação:** vem da data da entrada paga, até a pessoa alterar.
 - **Entrada paga com a operação em “Cliente solicitou”:** avisa em Parcelas e na mensagem do grupo, com o botão para mudar para “Cliente fechou”.
-- **Textos da planilha:** texto apagado vai em branco, com aviso. “Gerar textos” traz de volta.
-- **Fôlego:** “Valor total com juros” é digitado à mão.
+- **Textos da planilha:** texto apagado vai em branco, com aviso. “Gerar textos” traz de volta. Texto escrito à mão não é trocado sozinho: se os dados mudarem depois, o painel avisa e a troca é no clique.
+- **Data mudada depois de “Usar no Liberado”:** as mensagens, as parcelas e a planilha avisam que o Liberado ficou com a conta antiga.
+- **Fôlego:** “Valor total com juros” é digitado à mão. O vencimento e o valor original acompanham a parcela negociada, até serem alterados à mão. Pago maior que o total bloqueia as mensagens e as parcelas. A data do restante que já passou, ou que não vem depois do pagamento, aparece como aviso, sem bloquear (`avisosFolego`).
+- **1ª linha das parcelas no Fôlego:** sai sempre como “Efetivado (Entrada)”, com o valor pago, tanto no fechado quanto no que o cliente só pediu. É a regra da equipe, igual ao painel do ER (confirmada em 31/12/2026).
+- **Parcelas negociadas:** “3 a 5” vira “às 3ª a 5ª parcelas” no texto ao cliente e “3° a 5° parcelas” na planilha.
 - **Excel:** conferência opcional. Só avisa.
 - **Lido do armazenamento, sem gravar:** `negPagamento` (chave PIX e conta) e `equipeNome` (responsável). Sem a chave PIX, a mensagem de pagamento fica bloqueada e diz onde cadastrar.
 - **Copiar só copia.** Não avisa a equipe nem envia nada. A exceção é o Fôlego fechado, que vai para o histórico.
@@ -166,7 +171,7 @@ Começa em “Iniciar acordo”, depois de “Ver parcelas”. Seis etapas: Pedi
 | Negociação | 1 | 30 |
 | Renegociação | 1 por parcela | 27 |
 
-**Falta algo para copiar:** o painel lista o que falta e não copia. A Renegociação exige também a entrada paga, com data e valor.
+**Falta algo para copiar:** o painel lista o que falta e não copia. A modalidade Renegociação exige também o Liberado completo e a entrada paga, com data e valor. No **Fôlego** essas duas exigências não existem: ele não tem Liberado, e o pagamento é o próprio valor parcial.
 
 | Situação | O que o painel faz |
 |---|---|
@@ -211,7 +216,9 @@ No Pedido, a pessoa clica e a IA (Gemini) aponta onde está escrito o que foi ne
 | A conversa é sobre a outra modalidade | Troca sozinho, se a pessoa ainda não trabalhou no acordo. Se já, avisa, com o botão |
 | A equipe respondeu um valor diferente da conta | “Diferente da simulação”, com “Usar a conta” |
 | A equipe disse a quantidade, mas não o valor | Calcula pela simulação e diz isso no campo |
-| O cliente pediu outra condição depois da resposta da equipe | Liberado em branco, com aviso |
+| O cliente pediu outra condição ou outra data depois da resposta da equipe | Liberado em branco, com aviso |
+| “Entrada + 11x” | São 12 parcelas: a entrada conta |
+| Outra pessoa com o mesmo sobrenome do cliente | Vira `[NOME]`, não `[CLIENTE]`: a negociação dela não é usada |
 | O cliente aceitou ou disse que pagou | Só avisa. Quem muda a operação é a pessoa |
 | Mais de um CPF na conversa | Pede para conferir se os valores são deste cliente |
 | Negociação mais de 30 dias antes do fim da conversa (`RN_IA_DIAS`) | Avisa a data dela |
@@ -260,5 +267,7 @@ No Pedido, a pessoa clica e a IA (Gemini) aponta onde está escrito o que foi ne
 | `tests/painel-rd-interface.test.mjs` | Arrastar o painel, aberto e minimizado, cabeçalho e rodapé presos, foco, etapas, plano, duplo clique e botão bloqueado |
 | `tests/painel-rd-ia.test.mjs` | “Preencher pela conversa”: a mesma chave do “Encerrar com IA”, o que é escondido, o que vale da resposta e o preenchimento, com um Gemini falso |
 | `tests/painel-rd-pagina.test.mjs` | O script inteiro em página simulada, da busca à cópia do acordo |
+| `tests/parcela-ja.test.mjs` | Acordo e “Preencher pela conversa”: conversa certa, Fôlego, avisos de dado que mudou depois e frases |
+| `tests/dados-pessoais.test.mjs` | A máscara única do que vai para o Gemini, formato por formato |
 
-Os quatro últimos usam o Chrome ou Edge instalado; sem navegador, a parte em página é pulada. A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD, ER e Gemini falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste de `painel-rd-pagina` termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada foi gravado além da moldura e do registro do Fôlego, sem CPF. Os de `painel-rd-ia` conferem também que nem a conversa nem a chave aparecem no console.
+Os que abrem uma página usam o Chrome ou Edge instalado; sem navegador, a parte em página é pulada. A página simulada (`tests/pagina-simulada.mjs`) abre o navegador sem rede, com RD, ER e Gemini falsos. As respostas do ER são montadas **a partir do que o código já lê**, não de uma captura: não provam como o ER real responde. Todo teste de `painel-rd-pagina` termina conferindo que não houve erro nem acesso à rede, que o ER só recebeu GET e que nada foi gravado além da moldura e do registro do Fôlego, sem CPF. Os de `painel-rd-ia` conferem também que nem a conversa nem a chave aparecem no console.

@@ -6,6 +6,7 @@
 
 - **Funciona:** script em produção, com o painel Parcela Já no RD desde a v13.56.0 (26/12/2026): consulta (entrega 1) e acordo (entrega 2). O painel só foi testado em página simulada: não há registro de teste no RD e no ER reais.
 - **Melhorias de 29/12/2026:** oito correções, a interface nova e o “Preencher pela conversa” (T11), com IA. Lista na seção 7 do plano. Em produção desde a v13.57.0. A IA só foi testada com um Gemini falso.
+- **Revisão geral (31/12/2026):** 114 pontos do script revistos, 111 corrigidos no código. O que mudou, por módulo, e a lista do que conferir nos sistemas reais: `docs/atualizacoes/2026-12-revisao-geral.md`. Testado só em página simulada. Todos os computadores precisam atualizar: acordo grande agora vai em partes para a equipe.
 - **Próximo passo (T10):** conferir a consulta, o acordo e o preenchimento pela conversa no RD e no ER reais, com a versão da `development` e uma ou duas pessoas, antes de integrar o PR de release.
 - **Especificada, sem código (P4.20):** renegociação sem voltar ao Pedido e 7 tabulações no fechamento. Começa pelo protótipo. O painel minimizado móvel, da mesma tarefa, foi feito em 30/12/2026, sem protótipo.
 
@@ -24,7 +25,13 @@ As decisões D1 a D10 (a D8 está pendente) ficam na seção 2 do plano; as de v
 - 29/12/2026: a IA do painel do RD usa a mesma chave do “Encerrar com IA”, que é a do plano pago, e nunca uma própria. Motivo: privacidade e um lugar só para trocar.
 - 29/12/2026: na confirmação do painel do RD, a pessoa escolhe “Senhor” ou “Senhora”. Motivo: o padrão “Senhor” saía errado para quem não conferia.
 
+- 31/12/2026: a 1ª linha das parcelas é sempre a entrada paga, também na renegociação sem entrada e no Fôlego que o cliente só pediu. Vale nos dois painéis: não é erro.
+- 31/12/2026: o Fôlego fica 60 dias no histórico; os outros acordos, 30.
+- 31/12/2026: antecipação de uma parcela só não fala em quitar o contrato.
+- P1 e P2 do MobFacil são os dois processos de análise da proposta: P1, crédito; P2, documentos e contato. A quantidade de consultas sai do P1.
+
 ## Problemas conhecidos
+
 
 - Em janela de até 256px de largura (320px com zoom de 125% ou mais), o painel cobre o campo de mensagem já na busca.
 - Painel do RD sem teste de: cópia real para a área de transferência, toque em tela, zoom real do navegador e leitor de tela.
