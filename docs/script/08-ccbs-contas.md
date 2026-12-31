@@ -39,7 +39,11 @@ Quando os documentos da proposta têm mais de uma `CCB ASSINADA_*.PDF` **diferen
 
 O resumo final lista essas propostas para a conferência manual, em que a equipe escolhe uma. Antes da v13.36.6 a proposta era recusada com "mais de uma CCB assinada".
 
-A regra de **uma** proposta efetivada e assinada por nome/número continua igual (com mais de uma, a proposta não é baixada).
+A regra de **uma** proposta efetivada e assinada por nome/número continua igual (com mais de uma, a proposta não é baixada). Canceladas e de teste não contam. **Pelo nome**, a pesquisa é feita sempre direto no ER: se houver duas pessoas com o nome igual (CPFs diferentes), nada é baixado e o painel pede o número da proposta.
+
+### Lote interrompido
+
+Se o lote parar no meio (sessão expirada, erro ou "Parar"), a caixa fica só com as propostas **que faltam**: basta entrar no ER de novo, em outra aba, e clicar em Baixar CCBs. Se a lista foi alterada durante o lote, ela não é mexida.
 
 ### Tabela da Fila (conferida no ER real em 09/12/2026)
 
@@ -66,7 +70,7 @@ Cada passo espera a resposta do sistema (`aguardarResposta`). Se a resposta for 
 
 ## Contas (Troca rápida)
 
-**Linhas:** 4648 – 4939
+**Linhas:** 4875 – 5205 (aprox.)
 
 ---
 
@@ -76,11 +80,15 @@ Permite trocar rapidamente entre as contas cadastradas no ER sem precisar fazer 
 
 ### Comportamento
 
-- Lista as contas disponíveis na sessão atual
-- Ao selecionar uma conta, executa a troca diretamente via objetos do site (`PAGINA`)
-- Se `trocaSemConfirmacao = true` (padrão), a troca é feita sem janela de confirmação do script
+- Lista as contas **cadastradas no painel** (GM `contas`: usuário e apelido; as senhas em `senhasContas`, só neste navegador, sem criptografia)
+- Ao trocar, o painel clica no "Sair" do ER e, na tela de login, preenche o usuário e a senha salva e entra. O "Sair" encerra a sessão em **todas as abas** do ER deste navegador
+- **Só digita a senha** na tela de login do ER e com conexão segura (https)
+- Se `trocaSemConfirmacao = true` (padrão), a troca é feita sem janela de confirmação do script, menos quando há algo a perder (abaixo)
+- **Outra aba ocupada:** cada aba publica em `abasOcupadas` só o nome do que tem aberto, nunca dado de cliente. Com coleta, download de CCBs, análise de proposta, Pendências, impeditivos ou consulta da PEFIN em andamento, a troca **não acontece** e o painel diz o motivo. Com a lista PEFIN ou a ficha do Atendimento preenchida, **pergunta** antes, mesmo com a confirmação desligada
+- **Entrou em outra conta:** a troca é dada como encerrada, e a busca, o CAC e as Pendências não ficam esperando
+- **Lista alterada em outra aba:** "Excluir" e "Trocar para esta conta" valem pelo usuário escolhido, não pela posição. Se a conta já foi excluída, o painel avisa
 - A conta anterior é memorizada para que módulos como a CAC possam retornar a ela
-- **Volta rápida:** ao trocar, `trocarPara()` grava em `contaAnterior` o usuário da conta de onde se saiu. Na página seguinte, `contaPadraoIndice()` já deixa essa conta escolhida em "Trocar de conta" (ex.: entrou na master → o menu mostra a conta da mesa, basta clicar em "Trocar para esta conta"). Sem conta anterior, escolhe a primeira conta que não é a ativa
+- **Volta rápida:** ao trocar, `trocarPara()` grava em `contaAnterior` o usuário da conta de onde se saiu. Na página seguinte, `contaPadrao()` já deixa essa conta escolhida em "Trocar de conta" (ex.: entrou na master → o menu mostra a conta da mesa, basta clicar em "Trocar para esta conta"). Sem conta anterior, escolhe a primeira conta que não é a ativa
 
 ### Integração com a CAC
 

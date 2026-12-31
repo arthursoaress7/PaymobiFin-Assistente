@@ -72,6 +72,11 @@ test('alguém mexeu no registro: volta a perguntar, mesmo sendo o deste acordo',
   assert.equal(H.juntar(mexido, conteudo(), eu({ meu, escolha: { fazer: 'atualizar', id: um.id, rev: 2 } })).base.itens[0].status, 'realizado');
 });
 
+test('prazo do histórico: 30 dias; o Fôlego, 60', () => {
+  const x = (modalidade, dias) => H.juntar(base(outro({ modalidade, atualizadoEm: AGORA - dias * DIA })), conteudo(), eu()).situacao;
+  assert.deepEqual([x('entrada', 29), x('entrada', 31), x('folego', 31), x('folego', 59), x('folego', 61)], ['perguntar', 'novo', 'perguntar', 'perguntar', 'novo']);
+});
+
 test('anulado, com mais de 30 dias ou de outra proposta: não conta', () => {
   for (const x of [outro({ status: 'anulado' }), outro({ atualizadoEm: AGORA - 31 * DIA }), outro({ cliente: { nome: 'Cliente Exemplo A', proposta: '101', contato: '' } })]) assert.equal(H.juntar(base(x), conteudo(), eu()).situacao, 'novo');
 });

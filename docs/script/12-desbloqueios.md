@@ -91,7 +91,8 @@ A funcionalidade de Desbloqueios compartilha a mesma ficha em memória (`ngValor
 
 - Os campos de cliente (proposta, nome, cpf, imei, data_proposta, filial, atendente) preenchidos em um contexto aparecem nos outros
 - Os campos específicos de desbloqueio (`tipo_desbloqueio`, `data_desbloqueio`, etc.) não interferem com os campos de negociação
-- O botão "Novo desbloqueio" limpa apenas os campos do desbloqueio, preservando dados de negociação se houver
+- O botão "Novo desbloqueio" limpa só os campos do desbloqueio. Os dados do cliente saem junto se não houver acordo dele em andamento; se houver, ficam, e o painel avisa. "Nova baixa" segue a mesma regra (`atLimparTela`)
+- Aplicar outro cliente apaga tudo do anterior, em todas as telas, depois de perguntar (ver `04-atendimento.md`)
 
 ---
 

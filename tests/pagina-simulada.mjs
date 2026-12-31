@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const RD = 'https://app.tallos.com.br/', ER = 'https://paymobi-app.ercard.com.br/ErCardWeb/';
-const scriptAtual = fs.readFileSync(new URL('../paymobifin-assistente.user.js', import.meta.url), 'utf8');
+export const scriptAtual = fs.readFileSync(new URL('../paymobifin-assistente.user.js', import.meta.url), 'utf8');
 export const navegador = [process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -42,7 +42,7 @@ function dentroDaPagina() {
     const u = new URL(url, location.href), rota = u.pathname.split('/').pop(), metodo = o.method || 'GET', p = Object.fromEntries(metodo === 'GET' ? u.searchParams : new URLSearchParams(o.body));
     t.pedidos.push({ metodo, rota, p, corpo: o.body || null });
     const r = t.responder(rota, p) || { status: 404, texto: '' };
-    await new Promise(ok => setTimeout(ok, r.atraso ?? 20));
+    await new Promise((ok, erro) => { setTimeout(ok, r.atraso ?? 20); if (o.signal) o.signal.addEventListener('abort', () => erro(new DOMException('cancelado', 'AbortError'))); });
     return new Response(r.texto || '', { status: r.status || 200 });
   };
 
@@ -149,6 +149,7 @@ function dentroDaPagina() {
 export async function abrirNavegador() {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-rd-'));
   const proc = spawn(navegador, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + pasta, '--no-first-run', '--no-default-browser-check',
+    '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',   // páginas em paralelo: as que não estão na frente não ficam lentas
     '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const endereco = await new Promise((ok, erro) => {
     let t = ''; const limite = setTimeout(() => erro(new Error('o navegador não abriu')), 20000);
@@ -165,8 +166,7 @@ export async function abrirNavegador() {
   const mandar = (method, params = {}, sessionId) => new Promise((ok, erro) => { espera.set(++n, { ok, erro }); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
 
   // cada página nova começa do zero. `ajuste` roda antes do script: cenário, conversas e clientes.
-  async function pagina({ conversas = [], clientes = [], cenario = {}, dados = {}, largura = 1366, altura = 768, er = false, script = scriptAtual } = {}) {
-    const endereco = er ? ER : RD;
+  async function pagina({ conversas = [], clientes = [], cenario = {}, dados = {}, largura = 1366, altura = 768, er = false, script = scriptAtual, endereco = er ? ER : RD, antes = null } = {}) {
     const { targetId } = await mandar('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await mandar('Target.attachToTarget', { targetId, flatten: true });
     const cdp = (m, p) => mandar(m, p, sessionId), rede = [];
@@ -176,7 +176,7 @@ export async function abrirNavegador() {
       if (m.method !== 'Fetch.requestPaused') return;
       const { requestId, request } = m.params;
       if (request.url === endereco) return cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body: Buffer.from('<!DOCTYPE html><link rel="icon" href="data:,"><title>Página simulada</title><body></body>').toString('base64') });
-      rede.push(request.url); cdp('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+      rede.push(request.url); cdp('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {});   // o iframe pode ter sido fechado antes da resposta
     }));
     await cdp('Page.enable'); await cdp('Runtime.enable');
     await cdp('Fetch.enable', { patterns: [{ urlPattern: 'http*' }] });
@@ -190,7 +190,8 @@ export async function abrirNavegador() {
     // dá para passar uma função com argumentos simples
     const na = (f, ...args) => rodar(`(${f})(${args.map(x => JSON.stringify(x)).join(',')})`);
     await na(dentroDaPagina);
-    await na((c, k, d, rd) => { Object.assign(teste, { conversas: c, clientes: k }); Object.assign(teste.dados, d); if (rd) teste.montarRD(); }, conversas, clientes, dados, !er);
+    await na((c, k, d, rd) => { Object.assign(teste, { conversas: c, clientes: k }); Object.assign(teste.dados, d); if (rd) teste.montarRD(); }, conversas, clientes, dados, endereco === RD);
+    if (antes) await na(antes);   // monta a página (motor do MobFacil, site da Paymobi, tabela da Mesa) antes de o script começar
     await rodar(`teste.cenario = ${texto(cenario)}`);
     await rodar(script + '\n;0');
     const ate = async (f, ...args) => { // espera a condição ficar verdadeira
@@ -210,8 +211,8 @@ export async function abrirNavegador() {
   const texto = v => typeof v === 'function' ? v.toString() : v && typeof v === 'object' ? (Array.isArray(v) ? '[' + v.map(texto) + ']' : '{' + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ':' + texto(x)) + '}') : JSON.stringify(v) ?? 'undefined';
   async function fechar() {
     const saiu = new Promise(ok => proc.on('exit', ok));
-    try { await mandar('Browser.close'); } catch (_) { proc.kill(); }
-    await Promise.race([saiu, dormir(5000)]); ws.close();
+    try { await Promise.race([mandar('Browser.close'), dormir(5000)]); } catch (_) { /* já fechou */ }
+    await Promise.race([saiu, dormir(5000)]); proc.kill(); ws.close();   // com o computador cheio, o navegador às vezes não responde ao pedido de fechar
     try { fs.rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (_) { /* o Windows pode segurar a pasta por instantes */ }
   }
   return { pagina, fechar };

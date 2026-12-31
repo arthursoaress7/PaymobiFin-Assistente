@@ -23,7 +23,8 @@ Cada computador mantém sua cópia local. Quando dois funcionários estão onlin
 
 - **Canal:** `presence-paymobifin-equipe` (canal de presença, privado)
 - **Autenticação:** cada entrada no canal é assinada com HMAC-SHA256 usando a **secret** do Pusher
-- A secret fica **apenas no navegador de cada funcionário** — nunca vai para o código (que é público)
+- A secret fica **apenas no navegador de cada funcionário** — nunca vai para o código (que é público). A outra metade do par, a **key** do Pusher, é fixa no código (`EQ`)
+- **Só conecta com alguém logado no ER:** na tela de login, o navegador não entra no canal e não recebe nada
 
 ---
 
@@ -51,19 +52,26 @@ O Pusher (e o painel de debug dele) vê **apenas texto cifrado**. Mensagens adul
 | `eqDecifrar(env)` | Decifra e valida uma mensagem recebida |
 | `eqMd5(str)` | Calcula MD5 (usado na assinatura das requisições) |
 
+**Sem criptografia:** o nome do funcionário e o verificador da chave, que são os dados de presença do canal. O Pusher vê os dois.
+
 ---
 
 ## Envio e recebimento
 
 - **Envio:** API REST do Pusher (`/batch_events`), assinada com HMAC-SHA256, via `GM_xmlhttpRequest`
-- **Recebimento:** conexão Pusher (`pusher.min.js 8.4.0`) em **uma aba por navegador**; as outras abas acompanham pelo armazenamento compartilhado do Tampermonkey
+- **Recebimento:** conexão Pusher (`pusher.min.js 8.4.0`) em **uma aba por navegador**; as outras abas acompanham pelo armazenamento compartilhado do Tampermonkey e mostram "conectado, por outra aba"
+- **Registro grande** (acordo com muitas parcelas): vai em partes (evento `mf-parte`), juntadas por quem recebe. Lote incompleto por 5 minutos é descartado. Computador com versão anterior do script ignora as partes: **todos precisam atualizar**
+- **"Enviado para a equipe"** só aparece depois que o Pusher aceita. Se falhar, o painel diz que o registro está salvo aqui e vai na próxima sincronização
 
 ---
 
 ## Resolução de conflitos
 
 - Vence a **versão maior**; em empate, a **alteração mais recente** (timestamp)
-- Pagamentos, acompanhamentos e revisões **se somam** — dois funcionários registrando ao mesmo tempo não perdem dados
+- **Lembretes:** pagamentos e acompanhamento **se somam**
+- **Acordos:** as revisões **se somam**; dos campos do acordo vale a cópia que venceu, inteira. A situação é a da última mudança de situação, então "finalizado" não volta para "em aberto"
+- **Os dois ficam iguais:** quem recebe um registro e, depois de juntar, tem algo a mais devolve o registro completo (`eqDevolver`), sem esperar a próxima sincronização. Cada conteúdo é devolvido uma vez só, então não vira vai e vem
+- **Computador parado por mais de 30 dias:** não devolve lembrete que a equipe já concluiu ou excluiu. Cada navegador guarda em `equipeEncerrados` só o id, a versão e a data do que já saiu (400 dias, nenhum dado de cliente)
 
 ---
 
@@ -81,13 +89,13 @@ As funções `eqTodos()`, `eqAplicar()`, `eqUnir()` e `eqExpirado()` gerenciam a
 ## Quem está online
 
 - Listado em Configurações → Equipe e na aba Histórico
-- O campo "online" usa presença do Pusher
+- O campo "online" usa presença do Pusher: aparece quem está com uma página do ER aberta e logada, pelo nome escrito em Configurações
 
 ---
 
 ## Detecção de chave diferente
 
-O verificador (6 caracteres derivados da chave) é exibido na tela de cada funcionário. Se dois funcionários mostram verificadores diferentes, um deles está com a chave errada. A chave em si **nunca é revelada**.
+O painel compara sozinho o verificador (6 caracteres derivados da chave) de quem está online. O verificador **não aparece na tela**: o que aparece, em Configurações → Equipe e no Histórico, é "⚠ chave da equipe diferente de: NOME". Os dois não conseguem ler as mensagens um do outro até combinarem a mesma chave. A chave em si **nunca é revelada**.
 
 ---
 
@@ -121,9 +129,10 @@ Marque "Compartilhar lembretes e histórico com a equipe" e clique **Salvar e co
 
 | Situação | Ação recomendada |
 |---|---|
-| Secret vazou | Gere outra no painel do Pusher e atualize nos computadores |
+| **Alguém saiu da equipe** | Troquem a secret **e** a chave da equipe em todos os computadores. Enquanto o navegador da pessoa tiver as duas, ele continua podendo receber lembretes e os acordos do histórico |
+| Secret vazou | No painel do Pusher (App Keys), crie outro par, atualize os computadores e apague o par antigo. No Pusher, key e secret vêm **juntas**: com um par novo, a key do código (`EQ.key`) também muda, em uma versão nova do script |
 | Chave da equipe vazou | Combinem outra entre todos |
-| Computador perdeu os dados | Conectar enquanto um colega estiver online — recebe tudo dentro dos 30 dias |
+| Computador perdeu os dados | Conectar enquanto um colega estiver online — recebe tudo dentro do prazo (30 dias; Fôlego, 60) |
 
 - A secret e a chave ficam no armazenamento do Tampermonkey, que **não é criptografado**
 - Quem usa o mesmo perfil de navegador consegue lê-las
@@ -134,6 +143,6 @@ Marque "Compartilhar lembretes e histórico com a equipe" e clique **Salvar e co
 ## Backup e importação
 
 "Exportar backup" (Configurações → Equipe) gera um arquivo JSON com todos os registros da equipe.  
-"Importar" soma os registros sem apagar os existentes.
+"Importar" soma os registros. O arquivo traz também as **exclusões** feitas pela equipe: se um lembrete que ainda está neste navegador foi excluído por ela, o painel mostra quais são e só exclui com o "OK". Registros com mais de 30 dias (Fôlego, 60) não entram.
 
 > O arquivo contém dados de clientes: guarde em local restrito.

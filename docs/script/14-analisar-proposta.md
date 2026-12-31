@@ -13,7 +13,7 @@ Cada conferência sai com um de quatro resultados, sempre com o motivo:
 | ⚠️ | alerta: o MobFacil só alerta (contato, renda não validada, mensagens de derivação) |
 | ❔ | não confirmado: o dado não foi lido (MobFacil fora, fluxo P2 ainda não rodou, ícone da BMP que pode ter sumido) |
 
-O veredito só é **"Tudo certo"** quando **todas** as conferências são ✅. O que não deu para confirmar **nunca vira ok**: aparece como ❔ e o veredito pede para conferir à mão.
+O veredito só é **"Tudo certo"** quando **todas** as conferências são ✅. O que não deu para confirmar **nunca vira ok**: aparece como ❔ e o veredito pede para conferir à mão. Exemplos: sem a aba Cliente, a conferência do CPF sai ❔ (antes sumia da lista).
 
 ## Fontes
 
@@ -54,7 +54,7 @@ O veredito só é **"Tudo certo"** quando **todas** as conferências são ✅. O
 
 **Reanálise:** quando a proposta foi reanalisada, o motor só tem `fluxos_reanalise`, uma lista de rodadas em que cada uma traz todas as regras (crédito, documentos e contato). Vale a rodada mais recente (`Timestamp`), no lugar do P1 e do P2. Ex.: 5555. Nos fluxos normais também vale a rodada mais recente.
 
-**Impeditivo da BMP:** sem o ícone na Fila só vale como ✅ quando a proposta está efetivada ou cancelada e tem até `CONFIG.AN_KYC_DIAS` dias, porque o KYC da BMP roda na efetivação e o ícone some da Fila com o tempo. Fora disso, ❔.
+**Impeditivo da BMP:** sem o ícone na Fila só vale como ✅ quando a proposta **apareceu** na Fila lida daquele dia, está efetivada ou cancelada e tem até `CONFIG.AN_KYC_DIAS` dias, porque o KYC da BMP roda na efetivação e o ícone some da Fila com o tempo. Fora disso, ❔.
 
 ## Saída
 
@@ -68,7 +68,7 @@ Seção **Analisar várias propostas**, na mesma aba. Os números podem ser digi
 
 | Tipo | Resultado |
 |---|---|
-| Reprovada | ✅ "Reprovação confere" quando há problema de política ou divergência (fora o próprio "reprovado" do MobFacil). ❌ "o MobFacil reprovou errado" quando a reprovação foi pelo crédito e os dados estão dentro da política da equipe (ex.: 5545, 5557, 5569 e 5580, reprovadas com o limite antigo do MobFacil). ⚠️ quando nenhum motivo foi encontrado |
+| Reprovada | ✅ "Reprovação confere" quando há problema de política ou divergência (fora o próprio "reprovado" do MobFacil). ❌ "o MobFacil reprovou errado" quando a reprovação foi pelo crédito e os dados estão dentro da política da equipe (ex.: 5545, 5557, 5569 e 5580, reprovadas com o limite antigo do MobFacil). ⚠️ quando nenhum motivo foi encontrado. Aparelho fora da base, impeditivo da BMP e CPF trocado **não são motivo de reprovação**: aparecem em "confira também" e não confirmam uma reprovação errada. "Dentro da política" só é dito quando o crédito está mesmo dentro |
 | Efetivada / aprovada | ❌ com qualquer problema (fora da política, divergência, ou o MobFacil aprovou fora da política); ⚠️ só alertas; ❔ conferências não confirmadas; ✅ tudo certo |
 
 A lista fica ordenada por gravidade, e cada proposta abre os detalhes ao clicar. Cópias:
@@ -77,6 +77,8 @@ A lista fica ordenada por gravidade, e cada proposta abre os detalhes ao clicar.
 - **Copiar conferência (formato da equipe):** `5545 - Score 602, Faixa C, R$2238,64 (Intervalo: 552 a 674)`, com o título "CONFERÊNCIA DE REPROVAÇÕES:" quando todas são reprovadas.
 
 Os resultados ficam só na memória da aba (somem ao recarregar).
+
+**Parar, demora e outra aba:** "Parar" solta a análise na hora, mesmo com o ER sem responder. Cada consulta tem tempo máximo (`CONFIG.TIMEOUT_REDE`, 30 s): passou disso, a análise segue com o que deu para ler. O pedido ao MobFacil é um só no navegador, então só uma aba analisa por vez; a outra avisa.
 
 **Calibração (25/11/2026):** a análise foi rodada em 26 propostas reais de 24 e 25/11 (10 reprovadas, 8 efetivadas, 7 aprovadas, 1 reprovada manual). Daí saíram os ajustes de nome (espaço/acento, nome cortado), documentos frente/verso, aparelho e tipos "para a mesa" como alerta, parcela e reanálise.
 ## Base de aparelhos da equipe
@@ -92,10 +94,10 @@ Toda análise (uma ou em massa) lê também o **histórico** da proposta (`anHis
   - documento: o **CPF** foi encontrado no documento e o facematch e a biometria estão ok = "Documento conferido" (o nome que o MobFacil não leu no documento não impede, ex.: 5491); sem o CPF = ⚠️;
   - nome / nascimento: o dado atual do ER bate com a Receita ("corrigido no ER"); nome cortado no fim ou **incompleto** (todas as palavras da proposta estão no nome da Receita, ex.: 5508, faltava o último sobrenome) é explicado; diferente de verdade = ⚠️;
   - crédito: dentro da política da equipe (`CONFIG.FAIXAS`), mesmo acima do limite do MobFacil (ex.: 5536, que foi só por passagens); fora = ⚠️ "Crédito FORA da política";
-  - IMEI/modelo não cadastrado no MobFacil: confere o TAC (8 primeiros dígitos do IMEI) na **base de aparelhos da equipe** (`CONFIG.APARELHOS`, planilha de 28/11/2026, 65 modelos): na base = "IMEI na base da equipe (modelo, limite)"; fora = ⚠️ "conferir no site da Paymobi";
+  - IMEI/modelo não cadastrado no MobFacil: confere o TAC (8 primeiros dígitos do IMEI) na **base de aparelhos da equipe** (`CONFIG.APARELHOS`, planilha de 28/11/2026, 65 modelos): na base = "IMEI na base da equipe (modelo, limite)"; fora = ⚠️ "conferir no site da Paymobi". Na tabela da equipe, valor médio = média entre base e teto, e limite = 80% do médio (um teste confere todas as linhas);
   - sem derivação: "aprovada na mesa sem pendência apontada pelo motor".
 - **Buscar na Fila > "Aprovadas manualmente (efetivadas e não efetivadas)"**: pega as efetivadas e aprovadas do período e confere no histórico de cada uma (6 por vez) quais foram aprovadas por um analista.
-- **Copiar Excel (aprovadas manualmente)**: só as manuais, sem cabeçalho, colunas A a I: CPF (000.000.000-00), Nome Cliente, N° Proposta, Ponto Atendimento, Vendedor (digitador), DataInclusao (dd/mm/aaaa hh:mm:ss), Analista, Motivo Derivação, Motivo Aprovação.
+- **Copiar Excel (aprovadas manualmente)**: só as manuais, sem cabeçalho, colunas A a I: CPF (000.000.000-00), Nome Cliente, N° Proposta, Ponto Atendimento, Vendedor (digitador), DataInclusao (dd/mm/aaaa hh:mm:ss), Analista, Motivo Derivação, Motivo Aprovação. Com o MobFacil não lido, o motivo sai N/A, não "Sem derivação". Proposta com o **histórico não lido** não entra no Excel, e o aviso diz quais são: ela pode ter sido manual.
 
 Testado em 25-26/11/2026 com 10 aprovadas na mesa (5487, 5488, 5491, 5508, 5511, 5512, 5515, 5536, 5537, 5597).
 ## Armazenamento
