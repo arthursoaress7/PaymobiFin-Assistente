@@ -1,6 +1,6 @@
 # Feature: renegociação e tabulações de atendimento
 
-> 29/12/2026 · Tarefa **P4.20** do [`PRIORIDADES.md`](../../PRIORIDADES.md). Situação: especificada. Só a melhoria 3 foi implementada (30/12/2026). A melhoria 2 tem [protótipo em teste](../../prototipos/encerramento-tabulacoes/index.html) desde 30/12/2026.
+> 29/12/2026 · Tarefa **P4.20** do [`PRIORIDADES.md`](../../PRIORIDADES.md). Situação: especificada. Só a melhoria 3 foi implementada (30/12/2026). A melhoria 2 tem [protótipo aprovado](../../prototipos/encerramento-tabulacoes/README.md) em 30/12/2026 e espera o cadastro das 7 tabulações no RD.
 
 ## Objetivo
 
@@ -65,7 +65,7 @@ As 18 categorias atuais passam a ser 7. Dezesseis são reunidas nas novas, e dua
 | PaymobiFin - Antecipação e quitação | Antecipação de parcela; Quitação de Contrato |
 | PaymobiFin - Cancelamento, devolução e loja | Cancelamento; Encaminhado para Loja; Roubo; venda realizada com erro de loja |
 
-As duas que deixam de existir entram pelo assunto da conversa. No protótipo, para aprovar: Migração de Boleto Bradesco em **Boleto e pagamento** e Solicitação Indevida em **Dúvidas e reclamações**.
+As duas que deixam de existir entram pelo assunto da conversa. Aprovado com o protótipo: Migração de Boleto Bradesco em **Boleto e pagamento** e Solicitação Indevida em **Dúvidas e reclamações**.
 
 ### Requisitos
 

@@ -2,7 +2,7 @@
 
 Protótipo da melhoria 2 da [P4.20](../../docs/renegociacao-tabulacoes/especificacao.md): o encerramento de atendimento no RD passa de 18 categorias para 7, com o mesmo critério para toda a equipe.
 
-**Situação:** em teste desde 30/12/2026. O script ainda usa as 18 categorias.
+**Situação:** aprovado em 30/12/2026. O script ainda usa as 18 categorias: a mudança espera o cadastro das 7 no RD.
 
 ![Mapa das 18 categorias de hoje reunidas nas 7 tabulações da proposta](./imagens/0-mapa.png)
 
